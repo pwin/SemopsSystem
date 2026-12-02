@@ -83,6 +83,23 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
 # ---------------------------------------------------------------- RDF 1.2 and SPARQL 1.2
 
 
+def test_owl_rl_entailment_and_its_inconsistencies():
+    store = Store()
+    store.update(
+        PREFIXES
+        + """PREFIX owl: <http://www.w3.org/2002/07/owl#>
+        INSERT DATA {
+          ex:ancestor a owl:TransitiveProperty .
+          ex:a ex:ancestor ex:b . ex:b ex:ancestor ex:c .
+          ex:Cat owl:disjointWith ex:Dog . ex:felix a ex:Cat , ex:Dog .
+        }"""
+    )
+    report = store.entail(profile="owl-rl")
+    assert report["added"] > 0
+    assert ask(store, f"GRAPH <{report['graph']}> {{ ex:a ex:ancestor ex:c }}")
+    assert [c["rule"] for c in report["inconsistencies"]] == ["cax-dw"]
+
+
 def test_rdf12_triple_terms_and_annotations():
     store = Store()
     store.update(PREFIXES + 'INSERT DATA { ex:alice ex:age 42 {| ex:source ex:census |} }')

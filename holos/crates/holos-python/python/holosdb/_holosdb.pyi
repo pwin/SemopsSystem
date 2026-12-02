@@ -103,6 +103,15 @@ class Store:
         policy: Policy | None = None,
         base_iri: str | None = None,
     ) -> dict[str, int]: ...
+    def entail(
+        self,
+        *,
+        profile: Literal["rdfs", "owl-rl"] = "rdfs",
+        graph: str | None = None,
+        budget: int | None = None,
+        principal: Principal | None = None,
+        policy: Policy | None = None,
+    ) -> dict[str, Any]: ...
     def validate(
         self, shapes: str, *, engine: Literal["native", "adapted"] = "adapted"
     ) -> dict[str, Any]: ...

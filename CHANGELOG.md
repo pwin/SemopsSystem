@@ -15,7 +15,9 @@ and `tarka/`, for their history before the workspace.
   `owl:sameAs` with `owl:differentFrom`, a property characteristic broken, a negative
   property assertion contradicted. Left out, as RDFS leaves out rdfs4: every term
   `owl:sameAs` itself, and the rules about literals, which RDF cannot write as subjects. In
-  the library, `entailment::materialise_profile` with `Profile::OwlRl`.
+  the library, `entailment::materialise_profile` with `Profile::OwlRl`; in Python,
+  `Store.entail(profile="owl-rl")` in `holosdb` and `semops_system.holos`, which returns
+  what was added and the inconsistencies.
 - An RDFS closure run twice no longer adds
   `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` the second time, on data that
   did not already use `rdfs:subPropertyOf`.
