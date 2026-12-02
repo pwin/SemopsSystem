@@ -25,6 +25,7 @@
 //! literal quotes the rewrite, or is lost. Here the graph is read as written, and the finding
 //! quotes what the author wrote.
 
+pub mod conformance;
 mod literal;
 mod merge;
 mod shacl;
@@ -176,6 +177,34 @@ pub fn check_with(
     queries: &[crate::Query],
     engine: Engine,
 ) -> Result<Run, Error> {
+    run_arms(triples, None, registry, queries, engine)
+}
+
+/// [`check_with`] over an ontology and data given apart: every check over the two together,
+/// as when they are one graph, and `CNF-001` to `CNF-005`, which compare the data with the
+/// ontology's declarations and need to tell the two apart (see [`conformance`]).
+///
+/// # Errors
+///
+/// As [`check`].
+pub fn check_with_data(
+    ontology: &[Triple],
+    data: &[Triple],
+    registry: &crate::Registry,
+    queries: &[crate::Query],
+    engine: Engine,
+) -> Result<Run, Error> {
+    let both: Vec<Triple> = ontology.iter().chain(data).cloned().collect();
+    run_arms(&both, Some((ontology, data)), registry, queries, engine)
+}
+
+fn run_arms(
+    triples: &[Triple],
+    apart: Option<(&[Triple], &[Triple])>,
+    registry: &crate::Registry,
+    queries: &[crate::Query],
+    engine: Engine,
+) -> Result<Run, Error> {
     let shacl = if engine == Engine::Sparql {
         Vec::new()
     } else {
@@ -188,8 +217,9 @@ pub fn check_with(
     };
     let literals = merge::extract(&literal::check(triples), registry, literal::SOURCE);
     let vocabulary = merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE);
+    let conformance = apart.map_or_else(Vec::new, |(o, d)| conformance::check(o, d));
     Ok(Run {
-        findings: merge::unify(vec![shacl, sparql, literals, vocabulary]),
+        findings: merge::unify(vec![shacl, sparql, literals, vocabulary, conformance]),
         queries: outcomes,
     })
 }
@@ -211,6 +241,9 @@ pub struct Coverage {
     pub shacl: bool,
     /// Native code, which runs under every engine: the source its findings carry.
     pub native: Option<&'static str>,
+    /// Native code that needs the data given apart from the ontology (`semops check
+    /// --data`, [`check_with_data`]), and runs under every engine when it is.
+    pub with_data: bool,
     /// Why nothing runs it, when nothing does.
     pub not_run: Option<&'static str>,
 }
@@ -219,24 +252,31 @@ impl Coverage {
     /// Whether anything runs the check, under some engine.
     #[must_use]
     pub fn runs(&self) -> bool {
-        self.sparql || self.shacl || self.native.is_some()
+        self.sparql || self.shacl || self.native.is_some() || self.with_data
     }
 
-    /// Whether the check runs under `engine`: native code always, a query under
-    /// [`Engine::Sparql`] and [`Engine::Both`], a shape under [`Engine::Shacl`] and
-    /// [`Engine::Both`].
+    /// Whether the check runs under `engine`, with or without the data given apart: native
+    /// code always, a query under [`Engine::Sparql`] and [`Engine::Both`], a shape under
+    /// [`Engine::Shacl`] and [`Engine::Both`], and a check that needs the data when it is.
     #[must_use]
-    pub fn runs_under(&self, engine: Engine) -> bool {
+    pub fn runs_under(&self, engine: Engine, data: bool) -> bool {
         self.native.is_some()
+            || (self.with_data && data)
             || (self.sparql && engine != Engine::Shacl)
             || (self.shacl && engine != Engine::Sparql)
     }
 
-    /// Why the check does not run under `engine`, or `None` when it does.
+    /// Why the check does not run under `engine`, with or without the data given apart, or
+    /// `None` when it does.
     #[must_use]
-    pub fn not_run_under(&self, engine: Engine) -> Option<&'static str> {
-        if self.runs_under(engine) {
+    pub fn not_run_under(&self, engine: Engine, data: bool) -> Option<&'static str> {
+        if self.runs_under(engine, data) {
             return None;
+        }
+        if self.with_data {
+            return Some(
+                "compares a data graph with the ontology, and runs when one is given with --data",
+            );
         }
         self.not_run.or(Some(match engine {
             Engine::Shacl => "has no SHACL formulation, and --engine shacl runs only the shapes",
@@ -246,13 +286,15 @@ impl Coverage {
         }))
     }
 
-    /// `sparql`, `shacl` and `native`, those that apply, joined with `+`; `not run` for none.
+    /// `sparql`, `shacl`, `native` and `with --data`, those that apply, joined with `+`;
+    /// `not run` for none.
     #[must_use]
     pub fn summary(&self) -> String {
         let parts: Vec<&str> = [
             (self.sparql, "sparql"),
             (self.shacl, "shacl"),
             (self.native.is_some(), "native"),
+            (self.with_data, "with --data"),
         ]
         .into_iter()
         .filter_map(|(on, name)| on.then_some(name))
@@ -323,6 +365,7 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     .iter()
                     .find(|(n, _)| *n == id)
                     .map(|(_, source)| *source),
+                with_data: conformance::IDS.contains(&id),
                 not_run: None,
             };
             if !coverage.runs() {
@@ -330,10 +373,6 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     "reads the TARQL BIND facts graph, which semops does not build"
                 } else {
                     match check.category.as_str() {
-                        "conformance" => {
-                            "compares a data graph with an ontology's declarations, which \
-                             semops check does not yet take separately"
-                        }
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
                             "needs a reasoner or an OWL 2 profile checker, which semops does not \

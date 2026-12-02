@@ -1,0 +1,21 @@
+@prefix ex:   <https://example.org/cnf/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+
+ex:alice a ex:Employee ; ex:worksFor ex:acme ; ex:name "Alice" ; ex:age 30 ; ex:manages ex:bob .
+ex:acme a ex:Organisation ; ex:locatedIn ex:york .
+ex:york a ex:Place ; ex:locatedIn ex:uk .
+
+# CNF-004 three ways: a tagged literal for xsd:string, a string for xsd:integer, and a
+# place for an organisation. CNF-003: managing needs an Employee, and Bob is a Person.
+ex:bob a ex:Person ; ex:name "Bob"@en ; ex:age "thirty" ; ex:worksFor ex:york ;
+    ex:manages ex:carol ; ex:note "any literal"@de .
+
+# CNF-001 (an undeclared class), CNF-002 twice, CNF-003 (a contractor is no Person).
+ex:carol a ex:Contractor ; ex:nickname "Caz" ; ex:worksFor ex:acme ; ex:knows ex:dave ;
+    ex:mentors ex:alice .
+
+# Untyped, so its domain cannot be judged: no finding.
+ex:dave ex:worksFor ex:acme .
+
+# A built-in type is never "undeclared".
+ex:thing1 a owl:NamedIndividual .

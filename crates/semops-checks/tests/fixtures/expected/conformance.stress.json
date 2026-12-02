@@ -1,0 +1,482 @@
+[
+ {
+  "check_id": "CNF-001",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/UndeclaredTypeOne",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/UndeclaredTypeOne is used with rdf:type in the data graph but is never declared owl:Class/rdfs:Class in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-001",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/UndeclaredTypeThree",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/UndeclaredTypeThree is used with rdf:type in the data graph but is never declared owl:Class/rdfs:Class in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-001",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/UndeclaredTypeTwo",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/UndeclaredTypeTwo is used with rdf:type in the data graph but is never declared owl:Class/rdfs:Class in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/undeclaredPredicateOne",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://example.org/stress/undeclaredPredicateOne is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/undeclaredPredicateThree",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://example.org/stress/undeclaredPredicateThree is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://example.org/stress/undeclaredPredicateTwo",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://example.org/stress/undeclaredPredicateTwo is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/BaseA",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/BaseA is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/BaseB",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/BaseB is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/BaseC",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/BaseC is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA1",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA1 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA2",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA2 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA3",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA3 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA4",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA4 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA5",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA5 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA6",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA6 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainA7",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainA7 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainARoot",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainARoot is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB1",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB1 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB2",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB2 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB3",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB3 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB4",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB4 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB5",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB5 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB6",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB6 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainB7",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainB7 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ChainBRoot",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ChainBRoot is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ContraA",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ContraA is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ContraB",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ContraB is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/ContraC",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/ContraC is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqA",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqA is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqB",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqB is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqBaseA",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqBaseA is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqBaseB",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqBaseB is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqBaseC",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqBaseC is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/EqC",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/EqC is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/NoLabelClassOne",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/NoLabelClassOne is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/bad_class_alpha",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/bad_class_alpha is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/bad_class_beta",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/bad_class_beta is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/stress/bad_class_gamma",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/stress/bad_class_gamma is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "nc47a28215b0a4c3f932cc9f2a4fcd1d1b1",
+  "focus_is_blank": true,
+  "path": null,
+  "value": null,
+  "message": "Class nc47a28215b0a4c3f932cc9f2a4fcd1d1b1 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "nc47a28215b0a4c3f932cc9f2a4fcd1d1b4",
+  "focus_is_blank": true,
+  "path": null,
+  "value": null,
+  "message": "Class nc47a28215b0a4c3f932cc9f2a4fcd1d1b4 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ }
+]

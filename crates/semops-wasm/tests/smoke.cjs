@@ -89,7 +89,8 @@ test('the quality checks run', () => {
   assert.strictEqual(byId['VOC-001'].native, 'vocabulary');
   assert.strictEqual(byId['TQL-004'].runs, false);
   assert.ok(byId['TQL-004'].notRun.includes('BIND facts graph'));
-  assert.strictEqual(checks.filter((c) => c.runs).length, 43);
+  assert.strictEqual(checks.filter((c) => c.runs).length, 48);
+  assert.strictEqual(checks.filter((c) => c.withData).length, 5);
   const run = semops.check(ONTOLOGY, 'turtle', 'both', undefined);
   assert.strictEqual(run.complete, true, JSON.stringify(run.failed));
   assert.ok(run.findings.length > 0, 'an undeclared range class and unlabelled terms');
