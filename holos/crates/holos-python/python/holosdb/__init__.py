@@ -42,6 +42,7 @@ from ._holosdb import (  # noqa: F401
     geosparql_functions,
     has_rocksdb,
     prefixes,
+    prefixes_text,
 )
 
 __all__ = [
@@ -56,6 +57,7 @@ __all__ = [
     "DEFAULT_GRAPH",
     "DefaultGraph",
     "prefixes",
+    "prefixes_text",
     "HolosError",
     "SyntaxError",
     "PolicyError",

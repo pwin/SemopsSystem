@@ -12,8 +12,9 @@ and `tarka/`, for their history before the workspace.
   default one (`DEFAULT_GRAPH`) or a named one, under `principal` and `policy` as `query` is.
   An `IRI` compares and hashes equal to its plain string. `holosdb.prefixes(path)` reads the
   prefixes a document declares, and `Store.serialize()` and `dump(prefixes=...)` write them;
-  `Store.add()` takes term objects, a blank node subject included. In `holosdb` and
-  `semops_system.holos`.
+  `Store.add()` takes term objects, a blank node subject included, and `Store.load_text()`
+  loads RDF from a `str` or `bytes` (`prefixes_text()` reads its prefixes). In `holosdb`
+  and `semops_system.holos`.
 - `semops check --list` says how each check runs: `sparql`, `shacl`, `native` (under every
   engine), or `not run`, and ends with the reasons for the 18 it does not run. It listed all
   61 alike, which read as a promise to run checks that only the Python suite or the VS

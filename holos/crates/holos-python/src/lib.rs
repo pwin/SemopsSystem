@@ -678,6 +678,48 @@ impl PyStore {
         })
     }
 
+    /// Load RDF held in memory, a `str` or `bytes`, as `load` loads a file, and return how
+    /// many quads it added.
+    ///
+    /// `format` names the syntax, Turtle unless given; `base` resolves relative IRIs; and
+    /// `graph`, an IRI, loads into that named graph rather than the default one. Blank nodes
+    /// are renamed on the way in, as `load` renames them, so two texts' `_:b` stay two nodes.
+    #[pyo3(signature = (data, *, format="turtle", base=None, graph=None))]
+    fn load_text(
+        &self,
+        py: Python<'_>,
+        data: &Bound<'_, PyAny>,
+        format: &str,
+        base: Option<&str>,
+        graph: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<usize> {
+        let bytes: Vec<u8> = match data.extract::<String>() {
+            Ok(text) => text.into_bytes(),
+            Err(_) => data
+                .extract::<Vec<u8>>()
+                .map_err(|_| PyValueError::new_err("load_text() takes a str or bytes"))?,
+        };
+        let rdf_format = format_by_name(format)?;
+        let graph_name = match graph {
+            None => None,
+            Some(g) => match graph::resource(g)? {
+                Term::NamedNode(n) => Some(oxrdf::GraphName::NamedNode(n)),
+                _ => return Err(PyValueError::new_err("a graph to load into is an IRI")),
+            },
+        };
+        let base = base.map(ToOwned::to_owned);
+        py.detach(move || {
+            let mut outer = self.engine.write().map_err(|_| poisoned())?;
+            let guard = outer.as_mut().ok_or_else(closed)?;
+            let reader = std::io::Cursor::new(bytes);
+            let result = match &graph_name {
+                None => guard.bulk_load(reader, rdf_format, base.as_deref()),
+                Some(name) => guard.bulk_load_into_graph(reader, rdf_format, base.as_deref(), name),
+            };
+            result.map_err(|e| map_engine_error(&e))
+        })
+    }
+
     /// Write everything the store holds -- the default graph and every named graph -- to a
     /// file, and return how many quads went into it.
     ///
@@ -1655,6 +1697,7 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
         Py::new(module.py(), graph::PyDefaultGraph)?,
     )?;
     module.add_function(wrap_pyfunction!(graph::prefixes, module)?)?;
+    module.add_function(wrap_pyfunction!(graph::prefixes_text, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())

@@ -901,3 +901,20 @@ def test_prefixes_are_read_from_the_document_and_written_back(tmp_path):
     back = Store()
     back.load(str(out))
     assert len(back) == len(s), "the dump reads back whole"
+
+
+def test_load_text_reads_rdf_from_memory():
+    s = Store()
+    turtle = f'@prefix ex: <{EX}> . ex:a ex:p "x" ; ex:q <rel> .'
+    assert s.load_text(turtle, base=f"{EX}base/") == 2
+    assert s.value(f"{EX}a", f"{EX}q") == IRI(f"{EX}base/rel")
+    # Bytes, into a named graph. A relative IRI with no base is a parse error, as in a file.
+    assert s.load_text(turtle.encode("utf-8"), base=f"{EX}base/", graph=f"{EX}g") == 2
+    assert s.triples(predicate=f"{EX}p", graph=f"{EX}g") == [(IRI(f"{EX}a"), IRI(f"{EX}p"), Literal("x"))]
+    nt = f'<{EX}b> <{EX}p> "y" .\n'
+    assert s.load_text(nt, format="ntriples") == 1
+    assert holosdb.prefixes_text(turtle, base=f"{EX}base/") == {"ex": EX}
+    with pytest.raises(holosdb.HolosError):
+        s.load_text(turtle)
+    with pytest.raises(holosdb.HolosError):
+        s.load_text("this is not turtle")

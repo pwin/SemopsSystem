@@ -86,8 +86,9 @@ dict key; a `Literal` is equal only to the same literal. A subject or predicate 
 `str` is an IRI; an object given as a `str` is a plain literal, as `add` takes it, so pass an
 `IRI` to match an IRI there. `principal` and `policy` apply as they do to `query`.
 
-`holosdb.prefixes("ontology.ttl")` gives the prefixes a document declares, which a store does
-not keep, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes
+`store.load_text(turtle, format="turtle", base=...)` loads RDF held in a `str` or `bytes`, as
+`load` loads a file. `holosdb.prefixes("ontology.ttl")` (or `prefixes_text(turtle)`) gives the
+prefixes a document declares, which a store does not keep, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes
 them back.
 
 ## Memory as the store, a file as the backup

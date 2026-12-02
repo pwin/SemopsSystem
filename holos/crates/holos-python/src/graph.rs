@@ -508,14 +508,16 @@ pub(crate) fn scan(
 ///
 /// Read from the document itself, so the prefixes are the ones its author wrote. A store
 /// keeps none of them, and a graph merged from several documents can only guess. The format
-/// is `format`, or the one the file name implies; a `.gz` suffix is read through. A format
+/// is `format`, or the one the file name implies; a `.gz` suffix is read through. `base`
+/// resolves relative IRIs, which the document is read through to find every prefix. A format
 /// with no prefixes gives an empty dict.
 #[pyfunction]
-#[pyo3(signature = (path, *, format=None))]
+#[pyo3(signature = (path, *, format=None, base=None))]
 pub fn prefixes<'py>(
     py: Python<'py>,
     path: &str,
     format: Option<&str>,
+    base: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let (implied, reader) = holos_engine::source::open(std::path::Path::new(path))
         .map_err(|e| pyo3::exceptions::PyIOError::new_err(format!("{path}: {e}")))?;
@@ -523,17 +525,58 @@ pub fn prefixes<'py>(
         Some(name) => crate::format_by_name(name)?,
         None => implied,
     };
-    let declared = py.detach(|| -> PyResult<Vec<(String, String)>> {
-        let mut parser = oxrdfio::RdfParser::from_format(format).for_reader(reader);
-        // The prefixes are known once the document has been read.
-        for quad in parser.by_ref() {
-            quad.map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
-        }
-        Ok(parser
-            .prefixes()
-            .map(|(prefix, namespace)| (prefix.to_owned(), namespace.to_owned()))
-            .collect())
-    })?;
+    let declared = py
+        .detach(|| declared(format, reader, base))
+        .map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
+    to_dict(py, declared)
+}
+
+/// The prefixes a document held in memory, a `str` or `bytes`, declares, as `prefixes` reads
+/// them from a file. `format` is Turtle unless given.
+#[pyfunction]
+#[pyo3(signature = (data, *, format="turtle", base=None))]
+pub fn prefixes_text<'py>(
+    py: Python<'py>,
+    data: &Bound<'py, PyAny>,
+    format: &str,
+    base: Option<&str>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let bytes: Vec<u8> = match data.extract::<String>() {
+        Ok(text) => text.into_bytes(),
+        Err(_) => data
+            .extract::<Vec<u8>>()
+            .map_err(|_| PyValueError::new_err("prefixes_text() takes a str or bytes"))?,
+    };
+    let format = crate::format_by_name(format)?;
+    let declared = py
+        .detach(|| declared(format, bytes.as_slice(), base))
+        .map_err(PyValueError::new_err)?;
+    to_dict(py, declared)
+}
+
+/// The prefixes a document declares, read through to its end, where they are all known.
+fn declared(
+    format: oxrdfio::RdfFormat,
+    reader: impl std::io::Read,
+    base: Option<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    let mut parser = oxrdfio::RdfParser::from_format(format);
+    if let Some(base) = base {
+        parser = parser
+            .with_base_iri(base)
+            .map_err(|e| format!("base <{base}>: {e}"))?;
+    }
+    let mut parser = parser.for_reader(reader);
+    for quad in parser.by_ref() {
+        quad.map_err(|e| e.to_string())?;
+    }
+    Ok(parser
+        .prefixes()
+        .map(|(prefix, namespace)| (prefix.to_owned(), namespace.to_owned()))
+        .collect())
+}
+
+fn to_dict(py: Python<'_>, declared: Vec<(String, String)>) -> PyResult<Bound<'_, PyDict>> {
     let dict = PyDict::new(py);
     for (prefix, namespace) in declared {
         dict.set_item(prefix, namespace)?;
