@@ -91,6 +91,15 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
 # ---------------------------------------------------------------- RDF 1.2 and SPARQL 1.2
 
 
+def test_the_graph_api_reads_terms_that_keep_their_kind():
+    store = Store()
+    store.update(PREFIXES + 'INSERT DATA { ex:alice ex:age 42 ; ex:name "Alice"@en ; ex:knows ex:bob }')
+    IRI, Literal = so.holos.IRI, so.holos.Literal
+    assert store.value(f"{EX}alice", f"{EX}age") == Literal(42)
+    assert store.objects(f"{EX}alice", f"{EX}name") == [Literal("Alice", language="en")]
+    assert store.objects(f"{EX}alice", f"{EX}knows") == [IRI(f"{EX}bob")] == [f"{EX}bob"]
+
+
 def test_rdf12_triple_terms_and_annotations():
     store = Store()
     store.update(PREFIXES + 'INSERT DATA { ex:alice ex:age 42 {| ex:source ex:census |} }')

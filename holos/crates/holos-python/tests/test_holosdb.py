@@ -702,3 +702,134 @@ def test_a_duration_adds_to_a_date_time_in_either_order():
     row = s.query(prefixes + 'SELECT ?v WHERE { BIND("2025-03-08T00:00:00Z"^^xsd:dateTime'
                   ' + "P2Y"^^xsd:yearMonthDuration AS ?v) }')[0]
     assert row.term("v") == '"2027-03-08T00:00:00Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>'
+
+
+# The graph API: terms as objects, the store read triple by triple.
+
+from holosdb import DEFAULT_GRAPH, IRI, BlankNode, Literal, TripleTerm  # noqa: E402
+
+RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+XSD_NS = "http://www.w3.org/2001/XMLSchema#"
+
+
+def _graph_file(tmp_path):
+    path = tmp_path / "people.ttl"
+    path.write_text(
+        f"""@prefix ex: <{EX}> .
+@prefix rdf: <{RDF_NS}> .
+@prefix xsd: <{XSD_NS}> .
+ex:alice a ex:Person ; ex:name "Alice" , "Alicia"@es ; ex:age 30 ; ex:knows ex:bob ;
+    ex:tags ( ex:a ex:b ex:c ) .
+ex:bob a ex:Person ; ex:name "Bob" ; ex:homepage "http://bob.example" .
+[] ex:note "anonymous" .
+ex:source rdf:reifies <<( ex:alice ex:knows ex:bob )>> .
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _graph_store(tmp_path):
+    s = Store()
+    s.load(str(_graph_file(tmp_path)))
+    s.add(IRI(f"{EX}carol"), IRI(f"{EX}name"), Literal("Carol"), graph=f"{EX}hr")
+    return s
+
+
+def test_triples_returns_terms_that_keep_their_kind(tmp_path):
+    s = _graph_store(tmp_path)
+    found = s.triples(IRI(f"{EX}alice"), IRI(f"{EX}age"))
+    assert found == [(IRI(f"{EX}alice"), IRI(f"{EX}age"), Literal(30))]
+    (_, _, age) = found[0]
+    assert age.datatype == f"{XSD_NS}integer" and age.to_python() == 30 and age.value == "30"
+    # A literal that looks like an IRI stays a literal.
+    (homepage,) = s.objects(f"{EX}bob", f"{EX}homepage")
+    assert isinstance(homepage, Literal) and homepage != IRI("http://bob.example")
+
+
+def test_an_iri_stands_in_for_its_string_and_a_literal_does_not():
+    assert IRI(f"{EX}a") == f"{EX}a" and f"{EX}a" == IRI(f"{EX}a")
+    assert f"{EX}a" in {IRI(f"{EX}a")} and IRI(f"{EX}a") in {f"{EX}a"}
+    assert {IRI(f"{EX}a"): 1}[f"{EX}a"] == 1
+    assert Literal("x") != "x" and Literal("x") == Literal("x")
+    assert Literal("x") != Literal("x", language="en")
+    assert Literal("x", language="en").datatype == f"{RDF_NS}langString"
+    assert IRI(f"{EX}a").n3() == f"<{EX}a>" and Literal("a", language="en").n3() == '"a"@en'
+    with pytest.raises(ValueError):
+        IRI("not an iri")
+
+
+def test_subjects_predicates_objects_and_value(tmp_path):
+    s = _graph_store(tmp_path)
+    people = s.subjects(f"{RDF_NS}type", IRI(f"{EX}Person"))
+    assert sorted(map(str, people)) == [f"{EX}alice", f"{EX}bob"]
+    names = s.objects(f"{EX}alice", f"{EX}name")
+    assert set(names) == {Literal("Alice"), Literal("Alicia", language="es")}
+    assert IRI(f"{EX}knows") in s.predicates(f"{EX}alice", IRI(f"{EX}bob"))
+    assert s.value(f"{EX}alice", f"{EX}age") == Literal(30)
+    assert s.value(f"{EX}nobody", f"{EX}age") is None
+    assert s.value(f"{EX}nobody", f"{EX}age", default=0) == 0
+    with pytest.raises(ValueError, match="exactly two"):
+        s.value(f"{EX}alice")
+
+
+def test_items_reads_an_rdf_list(tmp_path):
+    s = _graph_store(tmp_path)
+    head = s.value(f"{EX}alice", f"{EX}tags")
+    assert isinstance(head, BlankNode)
+    assert s.items(head) == [IRI(f"{EX}a"), IRI(f"{EX}b"), IRI(f"{EX}c")]
+
+
+def test_graph_selects_every_graph_the_default_or_one(tmp_path):
+    s = _graph_store(tmp_path)
+    name = IRI(f"{EX}name")
+    every = {o for (_, _, o) in s.triples(predicate=name)}
+    assert Literal("Carol") in every and Literal("Bob") in every
+    default = {o for (_, _, o) in s.triples(predicate=name, graph=DEFAULT_GRAPH)}
+    assert Literal("Carol") not in default and Literal("Bob") in default
+    assert s.triples(predicate=name, graph=f"{EX}hr") == [
+        (IRI(f"{EX}carol"), name, Literal("Carol"))
+    ]
+    # A term the store has never seen matches nothing.
+    assert s.triples(predicate=f"{EX}never") == []
+    assert s.triples(predicate=name, graph=f"{EX}nograph") == []
+
+
+def test_blank_nodes_and_triple_terms_round_trip(tmp_path):
+    s = _graph_store(tmp_path)
+    (anon,) = s.subjects(f"{EX}note")
+    assert isinstance(anon, BlankNode)
+    assert s.objects(anon, f"{EX}note") == [Literal("anonymous")]
+    (statement,) = s.objects(f"{EX}source", f"{RDF_NS}reifies")
+    assert isinstance(statement, TripleTerm)
+    assert (statement.subject, statement.predicate, statement.object) == (
+        IRI(f"{EX}alice"),
+        IRI(f"{EX}knows"),
+        IRI(f"{EX}bob"),
+    )
+    assert s.subjects(f"{RDF_NS}reifies", statement) == [IRI(f"{EX}source")]
+    assert s.add(BlankNode("fresh"), IRI(f"{EX}note"), Literal("new", language="en"))
+    assert s.value(BlankNode("fresh"), f"{EX}note") == Literal("new", language="en")
+
+
+def test_graph_reads_follow_the_policy(tmp_path):
+    s = _graph_store(tmp_path)
+    policy = Policy().deny_predicate(f"{EX}age")
+    assert s.triples(f"{EX}alice", f"{EX}age") != []
+    assert s.triples(f"{EX}alice", f"{EX}age", policy=policy) == []
+    assert s.value(f"{EX}alice", f"{EX}age", policy=policy) is None
+
+
+def test_prefixes_are_read_from_the_document_and_written_back(tmp_path):
+    path = _graph_file(tmp_path)
+    assert holosdb.prefixes(str(path)) == {"ex": EX, "rdf": RDF_NS, "xsd": XSD_NS}
+    s = Store()
+    s.load(str(path))
+    text = s.serialize(prefixes={"ex": EX})
+    assert f"@prefix ex: <{EX}> ." in text and "ex:alice" in text
+    out = tmp_path / "out.ttl"
+    s.dump(str(out), prefixes={"ex": EX})
+    assert holosdb.prefixes(str(out)) == {"ex": EX}
+    back = Store()
+    back.load(str(out))
+    assert len(back) == len(s), "the dump reads back whole"

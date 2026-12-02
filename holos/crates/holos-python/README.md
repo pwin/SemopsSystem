@@ -59,6 +59,35 @@ holosdb.geosparql_functions()             # 45 of them
 holosdb.has_rocksdb()                     # what this wheel actually contains
 ```
 
+## Walking the graph
+
+`query` answers SPARQL. For code that walks a graph pattern by pattern, as code written
+for an in-memory graph library does, the store reads triple by triple and hands back terms
+that keep their kind: `IRI`, `BlankNode`, `Literal` (with `datatype`, `language` and
+`to_python()`) and `TripleTerm`.
+
+```python
+from holosdb import IRI, Literal, DEFAULT_GRAPH
+
+EX = "http://example.com/"
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+store.triples(IRI(EX + "alice"), None, None)   # [(IRI, IRI, Term), ...]; None matches anything
+store.objects(EX + "alice", EX + "name")       # [Literal('Alice'), Literal('Alicia', language='es')]
+store.subjects(RDF_TYPE, IRI(EX + "Person"))   # distinct, in the order first met
+store.value(EX + "alice", EX + "age")          # Literal('30', datatype=xsd:integer), or None
+store.items(head)                              # the members of an RDF list
+store.triples(predicate=EX + "name", graph=DEFAULT_GRAPH)  # or graph=EX + "g"; None is every graph
+```
+
+An `IRI` compares and hashes equal to its plain string, so either works as a set member or a
+dict key; a `Literal` is equal only to the same literal. A subject or predicate given as a
+`str` is an IRI; an object given as a `str` is a plain literal, as `add` takes it, so pass an
+`IRI` to match an IRI there. `principal` and `policy` apply as they do to `query`.
+
+`holosdb.prefixes("ontology.ttl")` gives the prefixes a document declares, which a store does
+not keep, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes
+them back.
+
 ## Memory as the store, a file as the backup
 
 An in-memory `Store()` is the fastest arrangement and needs no directory, and `dump` makes it a

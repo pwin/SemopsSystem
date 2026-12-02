@@ -41,13 +41,34 @@ pub fn write<W: Write>(
     format: RdfFormat,
     writer: W,
 ) -> Result<(u64, W), EngineError> {
+    write_prefixed(view, format, &[], writer)
+}
+
+/// [`write`], declaring `prefixes` (`(prefix, namespace)` pairs) in a format that has them,
+/// Turtle and `TriG` among them, and writing names in those namespaces short.
+///
+/// # Errors
+///
+/// As [`write`], and [`EngineError::BadRequest`] for a namespace that is not an IRI.
+pub fn write_prefixed<W: Write>(
+    view: &DatasetView<'_>,
+    format: RdfFormat,
+    prefixes: &[(String, String)],
+    writer: W,
+) -> Result<(u64, W), EngineError> {
     let QueryResults::Solutions(solutions) = Engine::query(view, EVERY_QUAD, None)? else {
         return Err(EngineError::BadRequest(
             "the dump query did not return solutions".to_owned(),
         ));
     };
 
-    let mut serializer = RdfSerializer::from_format(format).for_writer(writer);
+    let mut serializer = RdfSerializer::from_format(format);
+    for (prefix, namespace) in prefixes {
+        serializer = serializer.with_prefix(prefix, namespace).map_err(|e| {
+            EngineError::BadRequest(format!("prefix {prefix}: <{namespace}> is not an IRI: {e}"))
+        })?;
+    }
+    let mut serializer = serializer.for_writer(writer);
     let mut written = 0_u64;
     for solution in solutions {
         let solution = solution?;
@@ -115,6 +136,20 @@ pub fn to_file(
     path: &Path,
     format: Option<RdfFormat>,
 ) -> Result<u64, EngineError> {
+    to_file_prefixed(view, path, format, &[])
+}
+
+/// [`to_file`], declaring `prefixes` as [`write_prefixed`] does.
+///
+/// # Errors
+///
+/// As [`to_file`] and [`write_prefixed`].
+pub fn to_file_prefixed(
+    view: &DatasetView<'_>,
+    path: &Path,
+    format: Option<RdfFormat>,
+    prefixes: &[(String, String)],
+) -> Result<u64, EngineError> {
     let format = match format {
         Some(format) => format,
         None => crate::source::format_for_path(path).ok_or_else(|| {
@@ -126,12 +161,17 @@ pub fn to_file(
         })?,
     };
     let partial = partial_path(path);
-    let result = write_file(view, &partial, crate::source::is_compressed(path), format).and_then(
-        |written| {
-            std::fs::rename(&partial, path)?;
-            Ok(written)
-        },
-    );
+    let result = write_file(
+        view,
+        &partial,
+        crate::source::is_compressed(path),
+        format,
+        prefixes,
+    )
+    .and_then(|written| {
+        std::fs::rename(&partial, path)?;
+        Ok(written)
+    });
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
@@ -143,12 +183,14 @@ fn write_file(
     partial: &Path,
     compressed: bool,
     format: RdfFormat,
+    prefixes: &[(String, String)],
 ) -> Result<u64, EngineError> {
     let file = BufWriter::new(File::create(partial)?);
     if compressed {
-        let (written, encoder) = write(
+        let (written, encoder) = write_prefixed(
             view,
             format,
+            prefixes,
             GzEncoder::new(file, flate2::Compression::default()),
         )?;
         encoder
@@ -158,7 +200,7 @@ fn write_file(
             .sync_all()?;
         Ok(written)
     } else {
-        let (written, file) = write(view, format, file)?;
+        let (written, file) = write_prefixed(view, format, prefixes, file)?;
         file.into_inner()
             .map_err(std::io::IntoInnerError::into_error)?
             .sync_all()?;
