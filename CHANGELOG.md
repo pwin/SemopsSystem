@@ -5,6 +5,12 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- `scripts/check_pins.py --repos DIR` finds a consumer's checkout by its git remote when it is
+  not cloned under the repository's name, as `consolidated_ontology_suite_python` for
+  `consolidated-ontology-quality-suite-python`. It skipped such a checkout as absent, so a
+  local run checked nothing for most consumers. The remote is read from the git config, both
+  `https://` and `git@` forms, and a worktree's too.
+
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
   them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.
