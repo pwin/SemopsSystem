@@ -33,6 +33,7 @@ use holos_security::Session;
 use oxrdf::vocab::xsd;
 use oxrdf::{GraphName, Literal, NamedNode, Quad};
 use spareval::QueryResults;
+use std::time::Duration;
 
 // The server is a binary, so its modules reach a test through a path include rather than as
 // a library, the same way `gsp.rs` does.
@@ -45,8 +46,10 @@ static ALLOCATOR: alloc::Counting<std::alloc::System> = alloc::Counting(std::all
 
 const EX: &str = "http://holos.example/";
 
-/// Enough rows that a `DISTINCT` over them is worth tens of megabytes, and enough work that
-/// the query outlives several 10 ms watchdog ticks.
+/// Enough rows that a `DISTINCT` over them is worth tens of megabytes. Not enough work to be
+/// sure of outliving the watchdog: a fast runner finishes the query a few tens of
+/// milliseconds after it passes the ceiling, inside the three samples the guard waits for,
+/// so the capped cases use [`runaway_query`], which never finishes.
 const ROWS: usize = 400_000;
 
 /// The ceiling the cases below share. Small enough that `DISTINCT` passes it quickly.
@@ -97,6 +100,22 @@ fn distinct_query() -> String {
     format!("PREFIX ex: <{EX}> SELECT DISTINCT ?s ?p ?o WHERE {{ ?s ?p ?o }}")
 }
 
+/// A query whose buffer grows until something stops it: `DISTINCT` over every pair of rows,
+/// 160 billion of them. The same shape as [`distinct_query`] -- a hash set holding every
+/// solution -- but its growth is sustained, so the guard's three consecutive samples over
+/// the ceiling come however fast the machine is. Run capped only.
+fn runaway_query() -> String {
+    format!("PREFIX ex: <{EX}> SELECT DISTINCT ?s ?o WHERE {{ ?s ?p ?x . ?t ?p ?o }}")
+}
+
+/// The capped options: the ceiling, and a timeout behind it, so a guard that failed to fire
+/// on [`runaway_query`] fails the test with a timeout rather than running it for ever.
+fn capped() -> QueryOptions {
+    QueryOptions::new()
+        .with_memory_limit(CEILING)
+        .with_timeout(Duration::from_secs(60))
+}
+
 fn count_query() -> String {
     format!("PREFIX ex: <{EX}> SELECT (COUNT(*) AS ?n) WHERE {{ ?s ?p ?o }}")
 }
@@ -130,17 +149,19 @@ fn the_counter_is_live_in_this_binary() {
 fn the_ceiling_stops_a_runaway_and_leaves_everything_else_alone() {
     memory::mark_tracking();
     let engine = engine();
-    let capped = QueryOptions::new().with_memory_limit(CEILING);
+    let capped = capped();
 
     // -----------------------------------------------------------------------------
     // 1. The shape that killed a real server is cancelled rather than fatal.
     //
-    // `spareval` answers `SELECT DISTINCT ?s ?p ?o` by holding every distinct solution in
-    // a `HashSet<InternalTuple<TermId>>` — 24 bytes of table per row plus a heap `Vec`
-    // behind each — so it grows without bound, and the allocation that finally fails
-    // aborts the process rather than failing the request.
+    // `spareval` answers a `SELECT DISTINCT` by holding every distinct solution in a
+    // `HashSet<InternalTuple<TermId>>` — 24 bytes of table per row plus a heap `Vec`
+    // behind each — so over a large enough store it grows without bound, and the
+    // allocation that finally fails aborts the process rather than failing the request.
+    // The store here is not large enough to be sure of that on a fast machine, so the
+    // query is the cross-product `DISTINCT`, which is.
     // -----------------------------------------------------------------------------
-    let error = drain(&engine, &distinct_query(), &capped).expect_err("the ceiling should fire");
+    let error = drain(&engine, &runaway_query(), &capped).expect_err("the ceiling should fire");
     assert!(
         error.contains("over the") && error.contains("limit"),
         "cancelled, but not for the stated reason: {error}"
@@ -224,7 +245,7 @@ fn the_ceiling_stops_a_runaway_and_leaves_everything_else_alone() {
     // The whole feature is the difference between a failed request and a dead server.
     // -----------------------------------------------------------------------------
     for _ in 0..2 {
-        assert!(drain(&engine, &distinct_query(), &capped).is_err());
+        assert!(drain(&engine, &runaway_query(), &capped).is_err());
     }
     assert!(
         drain(&engine, "ASK { }", &QueryOptions::new()).is_ok(),
@@ -242,8 +263,11 @@ fn the_ceiling_stops_a_runaway_and_leaves_everything_else_alone() {
 fn an_order_by_that_buffers_everything_is_still_stopped() {
     memory::mark_tracking();
     let engine = engine();
-    let capped = QueryOptions::new().with_memory_limit(CEILING);
-    let query = format!("PREFIX ex: <{EX}> SELECT ?s ?o WHERE {{ ?s ?p ?o }} ORDER BY ?o");
+    let capped = capped();
+    // Over every pair of rows, for the reason `runaway_query` gives: the buffer has to keep
+    // growing for longer than the guard's three samples, however fast the machine.
+    let query =
+        format!("PREFIX ex: <{EX}> SELECT ?s ?o WHERE {{ ?s ?p ?x . ?t ?p ?o }} ORDER BY ?o");
     let error = drain(&engine, &query, &capped)
         .expect_err("a buffering query must hit the ceiling like any other");
     assert!(
