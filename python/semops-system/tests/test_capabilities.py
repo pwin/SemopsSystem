@@ -335,8 +335,33 @@ def test_a_severity_set_per_check(tmp_path):
     assert voc(so.check_text(ONTOLOGY_TEXT, severity={"VOC-001": "Violation"})) == {"Violation"}
     path = tmp_path / "o.ttl"
     path.write_text(ONTOLOGY_TEXT, encoding="utf-8")
-    assert voc(so.check(str(path), severity={"VOC-001": "info"})) == {"Info"}
-    with pytest.raises(ValueError, match="unknown check"):
+    assert voc(so.check(str(path), severity={"VOC-001": "Info"})) == {"Info"}
+    with pytest.raises(ValueError, match="is not a check in this registry"):
         so.check_text(ONTOLOGY_TEXT, severity={"VOC-01": "Violation"})
-    with pytest.raises(ValueError, match="unknown severity"):
+    with pytest.raises(ValueError, match="is not a severity"):
         so.check(str(path), severity={"VOC-001": "Fatal"})
+
+
+def test_a_severity_policy_as_the_suite_reads_it(tmp_path):
+    policy = tmp_path / "severities.json"
+    policy.write_text(
+        '{ "stages": { "draft": { "VOC-001": "Info" },'
+        ' "release": { "extends": "draft", "VOC-001": "Violation" } } }',
+        encoding="utf-8",
+    )
+    run = so.check_text(ONTOLOGY_TEXT, severity_policy=str(policy), stringency="release")
+    (voc,) = [f for f in run["findings"] if f["check_id"] == "VOC-001"]
+    assert voc["severity"] == "Violation" and voc["declared_severity"] == "Warning"
+    assert run["severity_changes"] == [
+        {"check_id": "VOC-001", "declared": "Warning", "applied": "Violation", "findings": 1}
+    ]
+    assert all(f["declared_severity"] is None for f in run["findings"] if f["check_id"] != "VOC-001")
+    # severity goes on top; off drops the check's findings.
+    run = so.check_text(ONTOLOGY_TEXT, severity_policy=str(policy), stringency="draft", severity={"VOC-001": "off"})
+    assert not any(f["check_id"] == "VOC-001" for f in run["findings"])
+    with pytest.raises(ValueError, match="--stringency|stringency"):
+        so.check_text(ONTOLOGY_TEXT, severity_policy=str(policy))
+    with pytest.raises(ValueError, match="needs severity_policy"):
+        so.check_text(ONTOLOGY_TEXT, stringency="release")
+    with pytest.raises(ValueError, match="did you mean VOC-001"):
+        so.check_text(ONTOLOGY_TEXT, severity={"VOC-0001": "Info"})

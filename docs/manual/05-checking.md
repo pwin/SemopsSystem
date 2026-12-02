@@ -104,9 +104,43 @@ through, and `--fail-on Warning` would fail on every other warning too:
 semops check module.ttl --severity VOC-001=Violation
 ```
 
-It applies to every format and to `--fail-on`. Repeat it for several checks. A check id that
-`--list` does not name, or a level other than `Violation`, `Warning` or `Info`, stops the
-run with status 2 rather than being a setting that matches nothing.
+It applies to every format and to `--fail-on`. Repeat it for several checks. `off` drops a
+check's findings: "we did not ask", where `Info` is "we looked, and here it is".
+
+For more than a check or two, or a stringency per stage of a project, put them in a policy
+file, in the Ontology Quality Suite's format, which `semops check` reads the same way:
+
+```json
+{ "stages": {
+    "sketch":  { "STR-003": "Info", "QUA-004": "off" },
+    "draft":   { "extends": "sketch", "STR-003": "Warning" },
+    "release": { "extends": "draft", "STR-003": "Violation", "VOC-001": "Violation" } } }
+```
+
+```sh
+semops check module.ttl --severity-policy severities.json --stringency release
+```
+
+`extends` pulls another stage in and applies the rest on top, the nearest winning. A file
+with no `stages` is one stage and needs no `--stringency`: `{ "VOC-001": "Violation" }`. A
+list of single-key objects works too. `--severity` goes on top of the policy.
+
+Nothing is relabelled quietly. Every re-mapping is printed on standard error, a finding that
+was moved keeps the check's own severity in the CSV's `declared_severity` column (and in
+JSON), and a policy that changes nothing says so:
+
+```text
+Severity policy 'release' from severities.json: 2 check(s) re-mapped
+  QUA-004 Warning -> off (1 finding(s) dropped)
+  STR-003 Warning -> Violation (2 finding(s))
+```
+
+What stops the run with status 2, so it is never a setting that silently matches nothing: a
+check id `--list` does not name (`STR-0003 is not a check in this registry -- did you mean
+STR-003?`), a level other than `Violation`, `Warning`, `Info` or `off` (spelt exactly, in a
+file), several stages and no `--stringency`, a stage the file does not have, `--stringency`
+with no policy, a check listed twice in one stage, and stages that extend each other in a
+cycle.
 
 A check that fails to execute finds nothing, and nothing looks like a clean graph. So a
 check that did not run fails the command with status 2, whatever `--fail-on` says, and the

@@ -5,6 +5,22 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- `semops check --severity-policy FILE [--stringency STAGE]` reads the Ontology Quality
+  Suite's severity policy, ported from its `checks/severity_policy.py` rule for rule, so one
+  file means the same in both: named stages with `extends`, a bare `{"ID": "level"}` object
+  or a list of them as one stage, and `off` to drop a check's findings. `--severity` goes on
+  top, and takes `off` too. Every re-mapping is printed on standard error; a moved finding
+  keeps the check's own severity in `declared_severity` (the CSV column, which was always
+  empty, and JSON); a policy that changes nothing warns. Refused with status 2, naming every
+  problem: an unknown check (with the near misses, as `STR-0003` for `STR-003`), a level that
+  is not one of the four, spelt as the registry spells it in a file, several stages and no
+  `--stringency`, an unknown stage, `--stringency` without a policy, a check listed twice in
+  a stage, and an `extends` cycle. Python's `check()` and `check_text()` take
+  `severity_policy=` and `stringency=`, return `severity_changes`, and give each finding
+  `declared_severity`; their `severity=` is as exact as a policy file. In the library,
+  `run::Policy`, and `Run::set_severities` returns each `Change`. The manual no longer lists
+  severity policies as not finished.
+
 - `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
   first declares them. The parsers keep them in a hash map, so the order changed from run to
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside

@@ -114,7 +114,10 @@ fn an_unknown_check_in_severity_is_an_error() {
     let domain = domain.to_str().expect("path");
     let (code, _, stderr) = semops(&["check", domain, "--severity", "VOC-01=Violation"]);
     assert_eq!(code, 2, "{stderr}");
-    assert!(stderr.contains("unknown check `VOC-01`"), "{stderr}");
+    assert!(
+        stderr.contains("VOC-01 is not a check in this registry -- did you mean VOC-001?"),
+        "{stderr}"
+    );
     let (code, _, stderr) = semops(&["check", domain, "--severity", "VOC-001"]);
     assert_eq!(code, 2, "{stderr}");
     assert!(stderr.contains("ID=LEVEL"), "{stderr}");
@@ -418,4 +421,89 @@ fn data_given_apart_is_checked_against_the_ontology() {
         "never",
     ]);
     assert!(!json.contains("\"CNF-"));
+}
+
+#[test]
+fn a_severity_policy_is_applied_and_every_remapping_printed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let module = dir.path().join("module.ttl");
+    std::fs::write(&module, NO_VIOLATION).expect("write");
+    let policy = dir.path().join("severities.json");
+    std::fs::write(
+        &policy,
+        r#"{ "stages": {
+            "draft":   { "VOC-001": "Info" },
+            "release": { "extends": "draft", "VOC-001": "Violation" } } }"#,
+    )
+    .expect("write");
+    let (module, policy) = (
+        module.to_str().expect("path"),
+        policy.to_str().expect("path"),
+    );
+
+    let (code, stdout, stderr) = semops(&[
+        "check",
+        module,
+        "--severity-policy",
+        policy,
+        "--stringency",
+        "release",
+    ]);
+    assert_eq!(code, 1, "the release stage blocks on it: {stdout}{stderr}");
+    assert!(
+        stderr.contains("Severity policy 'release' from severities.json: 1 check(s) re-mapped"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("  VOC-001 Warning -> Violation (1 finding(s))"),
+        "{stderr}"
+    );
+
+    // The CSV keeps what the check declared, where the policy moved it.
+    let (_, csv, _) = semops(&[
+        "check",
+        module,
+        "--severity-policy",
+        policy,
+        "--stringency",
+        "release",
+        "--format",
+        "csv",
+    ]);
+    let voc = csv
+        .lines()
+        .find(|l| l.starts_with("VOC-001,"))
+        .expect("a VOC-001 row");
+    assert!(voc.contains(",Violation,Warning,"), "{voc}");
+
+    // Several stages and none named; a stage it does not have; a stage with no policy.
+    let (code, _, stderr) = semops(&["check", module, "--severity-policy", policy]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("--stringency"), "{stderr}");
+    let (code, _, stderr) = semops(&[
+        "check",
+        module,
+        "--severity-policy",
+        policy,
+        "--stringency",
+        "prod",
+    ]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("no stage 'prod'"), "{stderr}");
+    let (code, _, stderr) = semops(&["check", module, "--stringency", "release"]);
+    assert_eq!(code, 2);
+    assert!(
+        stderr.contains("--stringency needs --severity-policy"),
+        "{stderr}"
+    );
+
+    // off drops the findings; a setting that changes nothing says so.
+    let (_, stdout, stderr) = semops(&["check", module, "--severity", "VOC-001=off"]);
+    assert!(!stdout.contains("VOC-001"), "{stdout}");
+    assert!(
+        stderr.contains("VOC-001 Warning -> off (1 finding(s) dropped)"),
+        "{stderr}"
+    );
+    let (_, _, stderr) = semops(&["check", module, "--severity", "VOC-001=Warning"]);
+    assert!(stderr.contains("changed nothing"), "{stderr}");
 }

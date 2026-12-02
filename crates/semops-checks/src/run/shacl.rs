@@ -157,6 +157,7 @@ pub fn check(data: &[Triple], registry: &crate::Registry) -> Result<Vec<Finding>
             remediation: check.map(|c| c.remediation.clone()),
             check_id,
             severity,
+            declared_severity: None,
             message: merge::substitute(
                 message,
                 Some(&focus),
