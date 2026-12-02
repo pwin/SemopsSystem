@@ -94,13 +94,9 @@ fn run_checks<'py>(
     let mut outcome = py
         .detach(|| match data {
             None => run::check_with(triples, registry, &semops_checks::queries(), engine),
-            Some(data) => run::check_with_data(
-                triples,
-                data,
-                registry,
-                &semops_checks::queries(),
-                engine,
-            ),
+            Some(data) => {
+                run::check_with_data(triples, data, registry, &semops_checks::queries(), engine)
+            }
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     outcome.set_severities(severities);

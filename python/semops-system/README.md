@@ -44,15 +44,17 @@ applies as it stands:
 [SHACL engine](https://github.com/pwin/SemopsSystem/tree/main/shacl/crates/shacl-python),
 [tarka](https://github.com/pwin/SemopsSystem/tree/main/tarka/crates/tarka-python).
 
-`so.check(*paths, engine="both", data=None)` reads the files into one graph and runs each check as a
-SHACL shape and as a SPARQL query, merging the findings. `so.check_text(text, format)` does
-the same for text, and `so.list_checks()` lists the registry, each check with how `check`
-runs it (`sparql`, `shacl`, `native`), and `runs` and `not_run` for the 13 that only the
-suite or the extension runs. With `data`, a list of files, the data is also checked
-against the ontology the paths give (CNF-001 to CNF-005, `with_data` in the list), as
-`semops check --data` does. A run is a dict: `findings`,
-`failed` (the checks whose query did not run) and `complete`, which is false when any did
-not.
+`so.check(*paths, engine="both", data=None, severity=None)` reads the files into one graph
+and runs each check as a SHACL shape and as a SPARQL query, merging the findings.
+`so.check_text(text, format)` does the same for text, and `so.list_checks()` lists the
+registry, each check with how `check` runs it (`sparql`, `shacl`, `native`), and `runs` and
+`not_run` for the 13 that only the suite or the extension runs. With `data`, a list of
+files, the data is also checked against the ontology the paths give (CNF-001 to CNF-005,
+`with_data` in the list), as `semops check --data` does; `check_text(text, data=...)` takes
+the data as text, so data held in memory needs no file. `severity`, such as
+`{"VOC-001": "Violation"}`, sets a check's severity over the registry's default, as
+`semops check --severity` does. A run is a dict: `findings`, `failed` (the checks whose
+query did not run) and `complete`, which is false when any did not.
 
 ## The `semops` command
 

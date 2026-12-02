@@ -77,7 +77,10 @@ fn a_severity_set_per_check_moves_the_gate() {
     let file = path.to_str().expect("path");
 
     let (code, stdout, stderr) = semops(&["check", file]);
-    assert_eq!(code, 0, "a Warning passes a gate on Violations: {stdout}{stderr}");
+    assert_eq!(
+        code, 0,
+        "a Warning passes a gate on Violations: {stdout}{stderr}"
+    );
 
     let (code, stdout, _) = semops(&["check", file, "--severity", "VOC-001=Violation"]);
     assert_eq!(code, 1, "{stdout}");
@@ -93,10 +96,16 @@ fn a_severity_set_per_check_moves_the_gate() {
         "VOC-001=violation",
     ]);
     let findings: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a JSON array");
-    let voc: Vec<_> = findings.iter().filter(|f| f["check_id"] == "VOC-001").collect();
+    let voc: Vec<_> = findings
+        .iter()
+        .filter(|f| f["check_id"] == "VOC-001")
+        .collect();
     assert!(!voc.is_empty());
     assert!(voc.iter().all(|f| f["severity"] == "Violation"));
-    assert_eq!(findings[0]["check_id"], "VOC-001", "ordered first, as a Violation");
+    assert_eq!(
+        findings[0]["check_id"], "VOC-001",
+        "ordered first, as a Violation"
+    );
 }
 
 #[test]

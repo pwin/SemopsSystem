@@ -154,7 +154,7 @@ impl Severities {
                 _ => {
                     return Err(Error::new(format!(
                         "unknown severity `{level}` for {id}; expected Violation, Warning or Info"
-                    )))
+                    )));
                 }
             };
             map.insert(id.to_owned(), level);
@@ -175,7 +175,9 @@ impl Severities {
                 p.split_once('=')
                     .map(|(id, level)| (id.trim(), level.trim()))
                     .ok_or_else(|| {
-                        Error::new(format!("`{p}`: a severity is ID=LEVEL, as VOC-001=Violation"))
+                        Error::new(format!(
+                            "`{p}`: a severity is ID=LEVEL, as VOC-001=Violation"
+                        ))
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;

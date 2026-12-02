@@ -6,8 +6,8 @@
 //! that its pinned dependency's version does not declare, and a gate on Violations let it
 //! through: failing on every Warning to catch it would fail on everything else too.
 
-use semops_checks::run::{self, Severities};
 use semops_checks::Registry;
+use semops_checks::run::{self, Severities};
 
 /// `ex:Missing` is in a namespace the graph declares terms in, and nothing declares it:
 /// VOC-001. `ex:A` also has no label, which other checks report.
@@ -61,9 +61,16 @@ fn a_set_severity_applies_to_that_check_only_and_reorders() {
         .filter(|f| f.check_id.as_deref() != Some("VOC-001"))
         .cloned()
         .collect();
-    assert_eq!(after, others, "every other finding as it was, in the same order");
+    assert_eq!(
+        after, others,
+        "every other finding as it was, in the same order"
+    );
     // Ordered by severity first, as the run orders them.
-    let rank = |s: &str| ["Violation", "Warning", "Info"].iter().position(|l| *l == s);
+    let rank = |s: &str| {
+        ["Violation", "Warning", "Info"]
+            .iter()
+            .position(|l| *l == s)
+    };
     let ranks: Vec<_> = run.findings.iter().map(|f| rank(&f.severity)).collect();
     let mut sorted = ranks.clone();
     sorted.sort();
@@ -121,10 +128,19 @@ fn the_cli_fixture_has_no_violation_and_a_voc_001_warning() {
 fn a_misspelt_check_or_level_is_an_error_not_a_setting_that_matches_nothing() {
     let registry = Registry::builtin();
     let unknown = Severities::new(registry, [("VOC-01", "Violation")]).unwrap_err();
-    assert!(unknown.to_string().contains("unknown check `VOC-01`"), "{unknown}");
+    assert!(
+        unknown.to_string().contains("unknown check `VOC-01`"),
+        "{unknown}"
+    );
     let level = Severities::new(registry, [("VOC-001", "Error")]).unwrap_err();
-    assert!(level.to_string().contains("unknown severity `Error`"), "{level}");
+    assert!(
+        level.to_string().contains("unknown severity `Error`"),
+        "{level}"
+    );
     let pair = Severities::parse(registry, &["VOC-001"]).unwrap_err();
     assert!(pair.to_string().contains("ID=LEVEL"), "{pair}");
-    assert!(Severities::parse(registry, &[" VOC-001 = Warning "]).is_ok(), "spaces trimmed");
+    assert!(
+        Severities::parse(registry, &[" VOC-001 = Warning "]).is_ok(),
+        "spaces trimmed"
+    );
 }
