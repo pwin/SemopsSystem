@@ -53,6 +53,8 @@ enum State {
         quote: u8,
         long: bool,
     },
+    /// One quote seen: a short string, unless a second follows.
+    OneQuote(u8),
     /// Two of a quote seen: an empty short string, or the start of a long one.
     TwoQuotes(u8),
     /// After a keyword, before the name.
@@ -112,6 +114,19 @@ impl Scanner {
                 long,
                 run: 0,
             },
+            State::OneQuote(quote) => {
+                if b == quote {
+                    State::TwoQuotes(quote)
+                } else {
+                    // A short string's first byte, read as one.
+                    self.state = State::Str {
+                        quote,
+                        long: false,
+                        run: 0,
+                    };
+                    return self.turtle(b);
+                }
+            }
             State::TwoQuotes(quote) => {
                 if b == quote {
                     State::Str {
@@ -129,9 +144,7 @@ impl Scanner {
                 if b == b'\\' {
                     State::Escape { quote, long }
                 } else if b == quote {
-                    if !long {
-                        State::Normal
-                    } else if run == 2 {
+                    if !long || run == 2 {
                         State::Normal
                     } else {
                         State::Str {
@@ -187,18 +200,12 @@ impl Scanner {
             }
             return State::Normal;
         }
-        let keyword =
-            self.word == b"@prefix" || self.word.eq_ignore_ascii_case(b"prefix");
+        let keyword = self.word == b"@prefix" || self.word.eq_ignore_ascii_case(b"prefix");
         self.word.clear();
         match b {
             b'#' => State::Comment,
             b'<' => State::Iri,
-            b'"' | b'\'' => State::Str {
-                quote: b,
-                long: false,
-                run: 0,
-            }
-            .opening(),
+            b'"' | b'\'' => State::OneQuote(b),
             _ if keyword && b.is_ascii_whitespace() => State::AfterKeyword,
             _ => State::Normal,
         }
@@ -259,13 +266,6 @@ impl Scanner {
     }
 }
 
-impl State {
-    /// A quote opens a short string; a second one straight after is checked for a third.
-    fn opening(self) -> Self {
-        self
-    }
-}
-
 /// A reader that shows the scanner every byte the parser reads.
 pub(crate) struct Tee<'a, R> {
     pub(crate) inner: R,
@@ -302,13 +302,18 @@ mod tests {
     #[test]
     fn document_order_both_spellings() {
         let text = "@prefix zz: <http://z/> .\nPREFIX aa: <http://a/>\nprefix : <http://e/>\n@prefix mm: <http://m/> .\n";
-        assert_eq!(order(TTL, text, &["aa", "", "mm", "zz"]), ["zz", "aa", "", "mm"]);
+        assert_eq!(
+            order(TTL, text, &["aa", "", "mm", "zz"]),
+            ["zz", "aa", "", "mm"]
+        );
     }
 
     #[test]
     fn strings_iris_and_comments_are_skipped() {
-        let text = r#"@prefix b: <http://b/> .
-# @prefix a: <http://not-here/> .
+        let text = r#"# @prefix a: <http://not-here/> .
+<http://s> <http://p> '@prefix a: <http://not/> .' , '''
+@prefix a: <x> .''' , "" , ''.
+@prefix b: <http://b/> .
 b:x b:says "@prefix a: <http://not/> ." ; b:long """
 @prefix a: <x> ." still a string
 """ ; b:empty "" ; b:iri <http://h/#@prefix> .
@@ -326,7 +331,8 @@ b:x b:says "@prefix a: <http://not/> ." ; b:long """
 
     #[test]
     fn a_redeclared_prefix_keeps_its_first_place() {
-        let text = "@prefix b: <http://b/> .\n@prefix a: <http://a/> .\n@prefix b: <http://b2/> .\n";
+        let text =
+            "@prefix b: <http://b/> .\n@prefix a: <http://a/> .\n@prefix b: <http://b2/> .\n";
         assert_eq!(order(TTL, text, &["a", "b"]), ["b", "a"]);
     }
 
@@ -342,7 +348,13 @@ b:x b:says "@prefix a: <http://not/> ." ; b:long """
     #[test]
     fn a_format_without_order_is_sorted_by_name() {
         assert_eq!(
-            order(oxrdfio::RdfFormat::JsonLd { profile: oxrdfio::JsonLdProfileSet::empty() }, "{}", &["b", "a"]),
+            order(
+                oxrdfio::RdfFormat::JsonLd {
+                    profile: oxrdfio::JsonLdProfileSet::empty()
+                },
+                "{}",
+                &["b", "a"]
+            ),
             ["a", "b"]
         );
     }
