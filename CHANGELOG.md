@@ -5,6 +5,12 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- OWL 2 RL reports one contradiction of equality once. `a owl:sameAs b . a owl:differentFrom b`
+  gave three `eq-diff1` clashes, since equality replacement also derives `a differentFrom a`
+  and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
+  individual gave one `eq-diff2` clash per pair. Each is now reported once per pair of
+  equality classes, by the asserted pair of distinct terms where there is one.
+
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
   them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.

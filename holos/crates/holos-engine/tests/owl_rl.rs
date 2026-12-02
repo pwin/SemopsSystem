@@ -385,6 +385,34 @@ fn eq_diff1_reports_same_and_different() {
 }
 
 #[test]
+fn one_contradiction_of_equality_is_reported_once() {
+    // Equality replacement copies the differentFrom onto each equal term, giving
+    // `a differentFrom a` and `b differentFrom b` as well: three pairs, one contradiction.
+    let report = clashes("ex:a owl:sameAs ex:b . ex:a owl:differentFrom ex:b .");
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    let message = &report.clashes[0].message;
+    assert!(
+        message.contains("http://example.com/a") && message.contains("http://example.com/b"),
+        "the asserted pair, not a term different from itself: {message}"
+    );
+    // Three members all the same individual: one contradiction, not one per pair.
+    let report = clashes(
+        "[] a owl:AllDifferent ; owl:distinctMembers ( ex:x ex:y ex:z ) .
+         ex:x owl:sameAs ex:y , ex:z .",
+    );
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    // Two contradictions stay two.
+    let report = clashes(
+        "ex:a owl:sameAs ex:b . ex:a owl:differentFrom ex:b .
+         ex:c owl:sameAs ex:d . ex:c owl:differentFrom ex:d .",
+    );
+    assert_eq!(report.clash_count, 2, "{:?}", report.clashes);
+    // A term asserted different from itself is still a contradiction.
+    let report = clashes("ex:a owl:differentFrom ex:a .");
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+}
+
+#[test]
 fn property_characteristics_that_forbid_a_statement() {
     let report = clashes("ex:parentOf a owl:IrreflexiveProperty . ex:a ex:parentOf ex:a .");
     assert_clash(&report, "prp-irp", "http://example.com/parentOf");
