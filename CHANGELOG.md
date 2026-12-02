@@ -3,6 +3,23 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- OWL 2 RL entailment. `holos entail --entail-profile owl-rl` (and `semops entail`)
+  materialises the OWL 2 RL/RDF rules of the OWL 2 Profiles recommendation on top of RDFS,
+  into the entailment graph as before: transitive, symmetric, inverse and functional
+  properties, property chains, keys, `owl:sameAs`, equivalent classes and properties,
+  intersections, unions, enumerations, and `someValuesFrom`, `allValuesFrom`, `hasValue` and
+  maximum-cardinality restrictions. The rules that conclude `false` are reported as
+  inconsistencies, with the terms involved: an instance of two disjoint classes,
+  `owl:sameAs` with `owl:differentFrom`, a property characteristic broken, a negative
+  property assertion contradicted. Left out, as RDFS leaves out rdfs4: every term
+  `owl:sameAs` itself, and the rules about literals, which RDF cannot write as subjects. In
+  the library, `entailment::materialise_profile` with `Profile::OwlRl`.
+- An RDFS closure run twice no longer adds
+  `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` the second time, on data that
+  did not already use `rdfs:subPropertyOf`.
+
 ## 0.31.1, 26 November 2026
 
 - A pre-bound `$this` inside an RDF 1.2 triple term, as in
