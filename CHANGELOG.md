@@ -15,6 +15,11 @@ and `tarka/`, for their history before the workspace.
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside
   strings, IRIs and comments) and RDF/XML, and other formats are sorted by name. Writing is
   unchanged: the Turtle and TriG writers sort prefixes by name (#60).
+- `scripts/check_pins.py --repos DIR` finds a consumer's checkout by its git remote when it is
+  not cloned under the repository's name, as `consolidated_ontology_suite_python` for
+  `consolidated-ontology-quality-suite-python`. It skipped such a checkout as absent, so a
+  local run checked nothing for most consumers. The remote is read from the git config, both
+  `https://` and `git@` forms, and a worktree's too.
 - `Store.query()` and `Store.explain()` take `default_graph`, a list of `DEFAULT_GRAPH` and
   IRIs that together are the query's default graph, as the CLI's `--default-graph` does:
   `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` reads what `entail()` concluded

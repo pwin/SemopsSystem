@@ -3,8 +3,9 @@
 
     python scripts/check_pins.py --repos DIR
 
-DIR holds a checkout of each consumer repository, named as in versions.toml. A consumer
-whose checkout is absent is reported and skipped. The packages checked are the platform's
+DIR holds a checkout of each consumer repository: DIR/NAME, NAME as in versions.toml, or else
+any directory directly under DIR whose git remote is that repository, so a checkout cloned
+under another name is found too. A consumer whose checkout is absent is reported and skipped. The packages checked are the platform's
 (semops-system, semops-wasm, semops-wasm-node) and each engine's. A consumer whose lockfiles
 name none of them is reported as unchecked, since it cannot be said to be in line. The exit
 status is 1 if any locked version differs from versions.toml or a consumer is unchecked, 2 if
@@ -17,11 +18,51 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def remote_names(checkout: Path) -> set[str]:
+    """The repository names a checkout's git remotes point at: `turtle-editor-viewer` for
+    `https://github.com/pwin/turtle-editor-viewer.git` or `git@github.com:pwin/...`.
+
+    Read from the git config directly, so no git is needed. A worktree's `.git` is a file
+    naming its git directory, whose `commondir` holds the shared config.
+    """
+    git = checkout / ".git"
+    if git.is_file():
+        line = git.read_text(encoding="utf-8", errors="replace").strip()
+        if not line.startswith("gitdir:"):
+            return set()
+        git = (checkout / line.removeprefix("gitdir:").strip()).resolve()
+        common = git / "commondir"
+        if common.is_file():
+            git = (git / common.read_text(encoding="utf-8").strip()).resolve()
+    config = git / "config"
+    if not config.is_file():
+        return set()
+    names = set()
+    for url in re.findall(r"^\s*url\s*=\s*(\S+)", config.read_text(encoding="utf-8", errors="replace"), re.M):
+        last = re.split(r"[/:]", url.rstrip("/"))[-1]
+        names.add(last.removesuffix(".git"))
+    return names
+
+
+def find_checkout(repos: Path, consumer: str) -> tuple[Path | None, bool]:
+    """The consumer's checkout, and whether it was found by its remote rather than its name.
+    Several checkouts of one repository: the first by name, so the choice is the same on every
+    run."""
+    named = repos / consumer
+    if named.is_dir():
+        return named, False
+    for child in sorted(p for p in repos.iterdir() if p.is_dir()):
+        if consumer in remote_names(child):
+            return child, True
+    return None, False
 
 
 def expected_versions(pins: dict) -> dict[tuple[str, str], str]:
@@ -78,10 +119,12 @@ def main() -> int:
     unchecked = 0
 
     for consumer, spec in pins["consumers"].items():
-        repo = args.repos / consumer
-        if not repo.is_dir():
-            print(f"skip  {consumer}: no checkout at {repo}")
+        repo, by_remote = find_checkout(args.repos, consumer)
+        if repo is None:
+            print(f"skip  {consumer}: no checkout at {args.repos / consumer}, nor one under {args.repos} whose remote is it")
             continue
+        if by_remote:
+            print(f"found {consumer} at {repo}, by its git remote")
         checked_before = checked
         read_any = False
         for lockfile in spec["lockfiles"]:
