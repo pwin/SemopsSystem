@@ -3,7 +3,7 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.32.0, 2 December 2026
 
 - A graph API in Python, for code that walks a graph rather than querying it: terms as
   objects that keep their kind (`IRI`, `BlankNode`, `Literal` with `datatype`, `language`,
@@ -14,21 +14,20 @@ and `tarka/`, for their history before the workspace.
   prefixes a document declares, and `Store.serialize()` and `dump(prefixes=...)` write them;
   `Store.add()` takes term objects, a blank node subject included, and `Store.load_text()`
   loads RDF from a `str` or `bytes` (`prefixes_text()` reads its prefixes). In `holosdb`
-  and `semops_system.holos`.
+  and `semops_system.holos` (#50).
 - `semops check --list` says how each check runs: `sparql`, `shacl`, `native` (under every
-  engine), or `not run`, and ends with the reasons for the 18 it does not run. It listed all
+  engine), or `not run`, and ends with the reasons for the 13 it does not run. It listed all
   61 alike, which read as a promise to run checks that only the Python suite or the VS
   Code extension runs. `list_checks()` in Python and `listChecks()` in WASM carry the same
   as `sparql`, `shacl`, `native`, `runs` and `not_run` (`notRun`). The `--list` column sits
-  before the title, so a script that splits the old lines by position needs updating.
+  before the title, so a script that splits the old lines by position needs updating (#47).
 - JUnit marks a check that does not run under the chosen `--engine` as skipped, with the
-  reason, instead of as passed.
+  reason, instead of as passed (#47).
 - `VOC-001`, "undeclared term referenced by an axiom", runs: native code under every engine,
   ported from the VS Code extension, which was the only place it ran. It flags an IRI that
   nothing declares, in a namespace the graph declares terms in, as the object of a
   subclass, domain, range, restriction, shape target or path. Unlike the extension it also
-  reads restrictions and property shapes written as blank nodes. `semops check` runs 43
-  checks, up from 42.
+  reads restrictions and property shapes written as blank nodes (#47).
 - OWL 2 RL entailment. `holos entail --entail-profile owl-rl` (and `semops entail`)
   materialises the OWL 2 RL/RDF rules of the OWL 2 Profiles recommendation on top of RDFS,
   into the entailment graph as before: transitive, symmetric, inverse and functional
@@ -41,17 +40,17 @@ and `tarka/`, for their history before the workspace.
   `owl:sameAs` itself, and the rules about literals, which RDF cannot write as subjects. In
   the library, `entailment::materialise_profile` with `Profile::OwlRl`; in Python,
   `Store.entail(profile="owl-rl")` in `holosdb` and `semops_system.holos`, which returns
-  what was added and the inconsistencies.
+  what was added and the inconsistencies (#48).
 - An RDFS closure run twice no longer adds
   `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` the second time, on data that
-  did not already use `rdfs:subPropertyOf`.
+  did not already use `rdfs:subPropertyOf` (#48).
 - `scripts/check_pins.py` checks the platform's packages, `semops-system`, `semops-wasm` and
   `semops-wasm-node`, at the workspace version, as well as each engine's. It checked the
   engines' packages only, so the editor and the VS Code extension disappeared from its report
   when they moved to `semops-wasm` 0.31.0: their lockfiles named nothing it looked for. A
   consumer whose lockfiles name no pinned package is now reported as unchecked and fails the
   check, rather than passing by saying nothing. In `versions.toml`, `[platform]` lists its
-  packages, and `pypi` is a list, as the engines' is.
+  packages, and `pypi` is a list, as the engines' is (#42).
 - `semops check --data FILE...`: data checked against the ontology the other files give.
   Every check reads the two together, as before, and CNF-001 to CNF-005 now run too: a class
   or property the data uses that the ontology never declares, a domain or range broken
@@ -59,8 +58,9 @@ and `tarka/`, for their history before the workspace.
   `rangeIncludes`), and a declared class the data never uses. A port of the suite's data
   stage, matching its findings on three fixture pairs. In Python, `check(..., data=[...])`;
   `--list`, `list_checks()` and `listChecks()` mark the five `with --data` (`with_data`,
-  `withData`), and JUnit skips them, with the reason, when there is no data. `semops check`
-  runs 48 checks.
+  `withData`), and JUnit skips them, with the reason, when there is no data (#49).
+- With VOC-001 and the five CNF checks, `semops check` runs 48 of the registry's 61 checks,
+  up from 42 in 0.31.1, five of them only with `--data`.
 
 ## 0.31.1, 26 November 2026
 
