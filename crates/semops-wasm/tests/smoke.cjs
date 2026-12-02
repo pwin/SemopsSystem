@@ -83,6 +83,13 @@ test('the quality checks run', () => {
   const checks = semops.listChecks();
   assert.strictEqual(checks.length, 61);
   assert.ok(checks.every((c) => c.id && c.title && c.defaultSeverity));
+  // Each check says how check() runs it; some only the suite or the extension runs.
+  const byId = Object.fromEntries(checks.map((c) => [c.id, c]));
+  assert.ok(byId['STR-001'].sparql && byId['STR-001'].shacl && byId['STR-001'].runs);
+  assert.strictEqual(byId['VOC-001'].native, 'vocabulary');
+  assert.strictEqual(byId['TQL-004'].runs, false);
+  assert.ok(byId['TQL-004'].notRun.includes('BIND facts graph'));
+  assert.strictEqual(checks.filter((c) => c.runs).length, 43);
   const run = semops.check(ONTOLOGY, 'turtle', 'both', undefined);
   assert.strictEqual(run.complete, true, JSON.stringify(run.failed));
   assert.ok(run.findings.length > 0, 'an undeclared range class and unlabelled terms');

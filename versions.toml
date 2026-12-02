@@ -14,24 +14,24 @@
 # under it, to PyPI. The packages that carry the whole platform are pinned at it, as each
 # engine's are at the engine's version: a consumer on semops-wasm is checked as one on
 # holos-wasm is.
-version = "0.31.0"
+version = "0.31.1"
 pypi = ["semops-system"]
 npm = ["semops-wasm", "semops-wasm-node"]
 
 [engines.holos]
-version = "0.31.0"
+version = "0.31.1"
 source = "holos/"
 pypi = ["holosdb"]
 npm = ["holos-wasm", "holos-wasm-node"]
 
 [engines.shacl]
-version = "0.31.0"
+version = "0.31.1"
 source = "shacl/"
 pypi = ["shacl"]
 npm = ["shacl-wasm", "shacl-wasm-node"]
 
 [engines.tarka]
-version = "0.31.0"
+version = "0.31.1"
 source = "tarka/"
 pypi = ["tarka-rdf"]
 

@@ -142,9 +142,14 @@ fn actual(files: &[&str], engine: run::Engine) -> (Vec<Comparable>, run::Run) {
     let registry = semops_checks::Registry::builtin();
     let report =
         run::check_with(&triples, registry, &semops_checks::queries(), engine).expect("run");
+    // VOC-001 is the extension's check, which the suite lists as extension-only and never
+    // runs, so its output cannot hold one. It fires once here, on `property_axioms`'s
+    // `ex:worksAt rdfs:domain ex:NeverDeclared`, and is held by its own tests in
+    // `src/run/vocabulary.rs` and by `vocabulary_fires_on_the_suites_fixtures` below.
     let rows = report
         .findings
         .iter()
+        .filter(|f| f.check_id.as_deref() != Some("VOC-001"))
         .map(|f| comparable(Row::from(f)))
         .collect();
     (rows, report)
@@ -257,5 +262,46 @@ fn the_shapes_match_the_suite() {
 fn both_formulations_merged_match_the_suite() {
     for (set, files) in SETS {
         parity(set, files, run::Engine::Both);
+    }
+}
+
+/// What VOC-001, left out of the comparison above, finds on the suite's fixtures: under every
+/// engine, since it is native code, the one undeclared axiom target they hold.
+#[test]
+fn vocabulary_fires_on_the_suites_fixtures() {
+    for engine in [run::Engine::Sparql, run::Engine::Shacl, run::Engine::Both] {
+        let mut found = Vec::new();
+        for (_, files) in SETS {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            let paths: Vec<_> = files.iter().map(|f| root.join(f)).collect();
+            let refs: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
+            let triples = run::load(&refs).expect("fixtures load");
+            let report = run::check_with(
+                &triples,
+                semops_checks::Registry::builtin(),
+                &semops_checks::queries(),
+                engine,
+            )
+            .expect("run");
+            found.extend(
+                report
+                    .findings
+                    .into_iter()
+                    .filter(|f| f.check_id.as_deref() == Some("VOC-001"))
+                    .map(|f| (f.focus_node, f.path, f.value, f.severity, f.sources)),
+            );
+        }
+        assert_eq!(
+            found,
+            [(
+                "https://example.org/axioms/worksAt".to_owned(),
+                Some("http://www.w3.org/2000/01/rdf-schema#domain".to_owned()),
+                Some("https://example.org/axioms/NeverDeclared".to_owned()),
+                "Warning".to_owned(),
+                vec!["vocabulary".to_owned()],
+            )],
+            "{}",
+            engine_name(engine)
+        );
     }
 }

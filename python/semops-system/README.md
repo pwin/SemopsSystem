@@ -46,7 +46,9 @@ applies as it stands:
 
 `so.check(*paths, engine="both")` reads the files into one graph and runs each check as a
 SHACL shape and as a SPARQL query, merging the findings. `so.check_text(text, format)` does
-the same for text, and `so.list_checks()` lists the registry. A run is a dict: `findings`,
+the same for text, and `so.list_checks()` lists the registry, each check with how `check`
+runs it (`sparql`, `shacl`, `native`), and `runs` and `not_run` for the 18 that only the
+suite or the extension runs. A run is a dict: `findings`,
 `failed` (the checks whose query did not run) and `complete`, which is false when any did
 not.
 
@@ -74,6 +76,8 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.31.1 fixes SHACL-SPARQL for a `$this` inside an RDF 1.2 triple term, and
+  HOLOS's `SERVICE` for the variables inside one.
 - 0.31.0 needs Polars only with `[polars]`, adds `upload` and `download` and reads Azure Blob
   Storage URLs as inputs, and carries the SHACL fix for a computed `?value`.
 - 0.30.0 installs the `semops` command, which now has `diff` and `repair`.

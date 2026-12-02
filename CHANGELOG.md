@@ -5,11 +5,20 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
-- A pre-bound `$this` inside an RDF 1.2 triple term, as in
-  `?r rdf:reifies <<( $this ?p ?o )>>`, is the focus node. SHACL-SPARQL substituted the focus
-  node everywhere but there, so the pattern matched other focus nodes' reified statements:
-  a constraint reported the wrong nodes, and the right ones more than once. In `shacl` and in
-  HOLOS, for `sh:select` and `sh:ask` validators alike.
+- `semops check --list` says how each check runs: `sparql`, `shacl`, `native` (under every
+  engine), or `not run`, and ends with the reasons for the 18 it does not run. It listed all
+  61 alike, which read as a promise to run checks that only the Python suite or the VS
+  Code extension runs. `list_checks()` in Python and `listChecks()` in WASM carry the same
+  as `sparql`, `shacl`, `native`, `runs` and `not_run` (`notRun`). The `--list` column sits
+  before the title, so a script that splits the old lines by position needs updating.
+- JUnit marks a check that does not run under the chosen `--engine` as skipped, with the
+  reason, instead of as passed.
+- `VOC-001`, "undeclared term referenced by an axiom", runs: native code under every engine,
+  ported from the VS Code extension, which was the only place it ran. It flags an IRI that
+  nothing declares, in a namespace the graph declares terms in, as the object of a
+  subclass, domain, range, restriction, shape target or path. Unlike the extension it also
+  reads restrictions and property shapes written as blank nodes. `semops check` runs 43
+  checks, up from 42.
 - `scripts/check_pins.py` checks the platform's packages, `semops-system`, `semops-wasm` and
   `semops-wasm-node`, at the workspace version, as well as each engine's. It checked the
   engines' packages only, so the editor and the VS Code extension disappeared from its report
@@ -17,6 +26,20 @@ and `tarka/`, for their history before the workspace.
   consumer whose lockfiles name no pinned package is now reported as unchecked and fails the
   check, rather than passing by saying nothing. In `versions.toml`, `[platform]` lists its
   packages, and `pypi` is a list, as the engines' is.
+
+## 0.31.1, 26 November 2026
+
+- A pre-bound `$this` inside an RDF 1.2 triple term, as in
+  `?r rdf:reifies <<( $this ?p ?o )>>`, is the focus node. SHACL-SPARQL substituted the focus
+  node everywhere but there, so the pattern matched other focus nodes' reified statements:
+  a constraint reported the wrong nodes, and the right ones more than once. In `shacl` and in
+  HOLOS, for `sh:select` and `sh:ask` validators alike (#35).
+- HOLOS binds the variables inside an RDF 1.2 triple term in a `SERVICE` clause. They were
+  left out of the query sent to the service, so in
+  `SERVICE <…> { ?r rdf:reifies <<( ?s ?p ?o )>> }` only `?r` came back bound (#43).
+- HOLOS refuses a rule whose `CONSTRUCT` template has a blank node inside a triple term, as
+  it already refused one outside: the blank node is fresh every round, so the rule would
+  never stop deriving (#43).
 
 ## 0.31.0, 25 November 2026
 

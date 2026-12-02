@@ -7,7 +7,7 @@
 //! appears in the input, and names the node itself as the result's logical location.
 
 use semops_checks::Registry;
-use semops_checks::run::{Finding, Run};
+use semops_checks::run::{Coverage, Engine, Finding, Run};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -47,8 +47,18 @@ fn finding_line(f: &Finding) -> String {
 /// JUnit XML: one test case per check in the registry, in the registry's order, and one for
 /// any finding no check claims. `gate` is the rank at or below which a finding fails its
 /// case (0 Violation, 1 Warning, 2 Info), or `None` when nothing fails.
+///
+/// A check that does not run under `engine` (see [`Coverage::runs_under`]) is skipped, with
+/// the reason: shown as passing, it would read as a check the graph had passed.
 #[must_use]
-pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str) -> u8) -> String {
+pub fn junit(
+    report: &Run,
+    registry: &Registry,
+    coverage: &[Coverage],
+    engine: Engine,
+    gate: Option<u8>,
+    rank: fn(&str) -> u8,
+) -> String {
     let mut by_check: BTreeMap<Option<&str>, Vec<&Finding>> = BTreeMap::new();
     for f in &report.findings {
         by_check.entry(f.check_id.as_deref()).or_default().push(f);
@@ -60,8 +70,12 @@ pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str)
         .collect();
 
     let mut cases = String::new();
-    let (mut tests, mut failures, mut error_count) = (0usize, 0usize, 0usize);
-    let mut case = |classname: &str, name: &str, findings: &[&Finding], error: Option<&str>| {
+    let (mut tests, mut failures, mut error_count, mut skipped) = (0usize, 0usize, 0usize, 0usize);
+    let mut case = |classname: &str,
+                    name: &str,
+                    findings: &[&Finding],
+                    error: Option<&str>,
+                    skip: Option<&str>| {
         tests += 1;
         let (failing, passing): (Vec<&Finding>, Vec<&Finding>) = findings
             .iter()
@@ -72,6 +86,10 @@ pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str)
             xml(classname),
             xml(name)
         );
+        if let Some(reason) = skip {
+            skipped += 1;
+            let _ = write!(cases, "\n      <skipped message=\"{}\"/>", xml(reason));
+        }
         if let Some(error) = error {
             error_count += 1;
             let _ = write!(
@@ -105,7 +123,7 @@ pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str)
                 xml(&body.join("\n"))
             );
         }
-        if error.is_some() || !findings.is_empty() {
+        if skip.is_some() || error.is_some() || !findings.is_empty() {
             cases.push_str("\n    ");
         }
         cases.push_str("</testcase>\n");
@@ -115,11 +133,16 @@ pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str)
         let findings = by_check
             .remove(&Some(check.id.as_str()))
             .unwrap_or_default();
+        let skip = coverage
+            .iter()
+            .find(|c| c.id == check.id)
+            .and_then(|c| c.not_run_under(engine));
         case(
             &format!("semops.check.{}", check.category),
             &format!("{}: {}", check.id, check.title),
             &findings,
             errors.get(check.id.as_str()).copied(),
+            skip,
         );
     }
     // Findings whose check id is not in the registry, or that no check claims.
@@ -130,14 +153,17 @@ pub fn junit(report: &Run, registry: &Registry, gate: Option<u8>, rank: fn(&str)
             "results no registered check claims",
             &rest,
             None,
+            None,
         );
     }
 
-    let counts = format!("tests=\"{tests}\" failures=\"{failures}\" errors=\"{error_count}\"");
+    let counts = format!(
+        "tests=\"{tests}\" failures=\"{failures}\" errors=\"{error_count}\" skipped=\"{skipped}\""
+    );
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <testsuites name=\"semops check\" {counts}>\n  \
-         <testsuite name=\"semops check\" {counts} skipped=\"0\">\n{cases}  </testsuite>\n\
+         <testsuite name=\"semops check\" {counts}>\n{cases}  </testsuite>\n\
          </testsuites>\n"
     )
 }

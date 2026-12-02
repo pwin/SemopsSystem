@@ -201,3 +201,59 @@ fn the_embedded_copy_matches_the_suite_checkout() {
         );
     }
 }
+
+/// Which checks run, and how. The registry lists every check the suite and the extension
+/// know; `coverage` is what keeps `semops check --list` from implying it runs them all.
+#[test]
+fn coverage_says_which_checks_run() {
+    let registry = Registry::builtin();
+    let all = semops_checks::run::coverage(registry).expect("coverage");
+    let ids: Vec<&str> = all.iter().map(|c| c.id.as_str()).collect();
+    let order: Vec<&str> = registry.checks().iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, order, "in the registry's order");
+    let get = |id: &str| all.iter().find(|c| c.id == id).expect(id);
+
+    // Both formulations; one; native code alongside them; native code alone.
+    assert_eq!(get("STR-001").summary(), "sparql+shacl");
+    assert_eq!(get("STR-005").summary(), "sparql");
+    assert_eq!(get("DAT-001").summary(), "sparql+shacl+native");
+    assert_eq!(get("DAT-001").native, Some("literal-typing"));
+    assert_eq!(get("VOC-001").summary(), "native");
+    assert_eq!(get("VOC-001").native, Some("vocabulary"));
+
+    // Every portable query runs, so every check with one runs.
+    let portable: Vec<&str> = queries()
+        .iter()
+        .filter(|q| !q.subject_specific)
+        .map(|q| q.id)
+        .collect();
+    assert!(portable.iter().all(|id| get(id).sparql));
+
+    let not_run: Vec<&str> = all
+        .iter()
+        .filter(|c| !c.runs())
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        not_run,
+        [
+            "REA-005", "REA-006", "REA-010", "REA-011", "REA-012", "REA-020", "REA-021", "REA-022",
+            "CNF-001", "CNF-002", "CNF-003", "CNF-004", "CNF-005", "TQL-001", "TQL-002", "TQL-003",
+            "TQL-004", "TQL-005",
+        ]
+    );
+    assert!(
+        all.iter().all(|c| c.runs() == c.not_run.is_none()),
+        "a reason exactly when nothing runs it"
+    );
+    assert!(get("TQL-004").not_run.unwrap().contains("BIND facts graph"));
+    assert!(
+        get("TQL-001")
+            .not_run
+            .unwrap()
+            .contains("TARQL query files")
+    );
+    assert!(get("CNF-001").not_run.unwrap().contains("data graph"));
+    assert!(get("REA-010").not_run.unwrap().contains("profile checker"));
+    assert_eq!(all.iter().filter(|c| c.runs()).count(), 43);
+}

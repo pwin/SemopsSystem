@@ -36,6 +36,17 @@ output by tests:
 | `src/diff.rs` | `versioning/diff.py`: version comparison and the suggested bump | `tests/diff.rs`, against `version-diff --exclude-imports --json` output in `tests/fixtures/expected/diff/` |
 | `src/repair.rs` | `checks/repair.py`: binding a repair template to a finding and running it | `tests/repair.rs`, against `compute_repair`'s added and removed triples in `tests/fixtures/expected/repair-shop.json` |
 
+## Code ported from the VS Code extension
+
+| Here | There | Held by |
+| --- | --- | --- |
+| `src/run/vocabulary.rs` | [consolidated-ontology-quality-suite-webapp](https://github.com/pwin/consolidated-ontology-quality-suite-webapp) 0.18.2, `src/checks/vocabularyChecks.ts`: `VOC-001`, which the suite lists as the extension's and has no formulation of | its own tests, which carry the extension's `vocabularyChecks.test.ts` cases over, and `vocabulary_fires_on_the_suites_fixtures` in `tests/parity.rs` |
+
+One difference is deliberate. The extension skips a triple whose subject is a blank node,
+so it never reads `owl:onProperty`, `owl:someValuesFrom` and the other restriction
+predicates, nor `sh:path` in a property shape, though the registry's description of
+`VOC-001` lists them. The port reads them, and the finding's focus node is the blank node.
+
 `diff.rs` computes a domain or range's subclass closure by a plain reachability search
 where the suite uses a memoised walk with a cycle guard. The two give the same union for
 any set of classes, cycles included (the `cycle` fixture). The suite's text report sorts

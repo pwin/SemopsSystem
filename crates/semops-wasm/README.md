@@ -30,7 +30,7 @@ report.results();     // the results, as objects
 const run = semops.check(ontology, 'turtle');
 run.findings;         // [{ checkId, severity, focusNode, message, ... }]
 run.complete;         // false if a check's query did not run
-semops.listChecks();  // the 61 checks
+semops.listChecks();  // the 61 checks, each with how check() runs it (`runs`, `notRun`, ...)
 ```
 
 ## What is in it

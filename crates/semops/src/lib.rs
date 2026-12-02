@@ -662,22 +662,43 @@ fn run_check(command: Command) -> Result<ExitCode> {
     }
 }
 
+/// The registry's checks, each with how it runs here: `sparql`, `shacl` and `native` (under
+/// every engine), joined with `+`, or `not run`, with the reasons at the end.
 fn list_checks() -> Result<()> {
     let registry = semops_checks::Registry::builtin();
+    let coverage = run::coverage(registry)?;
     let mut stdout = std::io::stdout().lock();
-    for check in registry.checks() {
+    for (check, how) in registry.checks().iter().zip(&coverage) {
         writeln!(
             stdout,
-            "{:<8} {:<10} {:<12} {}",
-            check.id, check.default_severity, check.category, check.title
+            "{:<8} {:<10} {:<12} {:<19} {}",
+            check.id,
+            check.default_severity,
+            check.category,
+            how.summary(),
+            check.title
         )?;
     }
+    let running = coverage.iter().filter(|c| c.runs()).count();
     writeln!(
         stdout,
-        "{} checks, from {}",
+        "{} checks, from {}; {running} run, {} do not:",
         registry.checks().len(),
-        semops_checks::SUITE
+        semops_checks::SUITE,
+        coverage.len() - running
     )?;
+    // Grouped by reason, in the order the reasons first appear.
+    let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
+    for c in coverage.iter().filter(|c| !c.runs()) {
+        let reason = c.not_run.unwrap_or("not run");
+        match reasons.iter_mut().find(|(r, _)| *r == reason) {
+            Some((_, ids)) => ids.push(&c.id),
+            None => reasons.push((reason, vec![&c.id])),
+        }
+    }
+    for (reason, ids) in reasons {
+        writeln!(stdout, "  {}: {reason}", ids.join(", "))?;
+    }
     Ok(())
 }
 
@@ -712,7 +733,10 @@ fn check(files: &[PathBuf], options: Options) -> Result<ExitCode> {
         }
         Format::Csv => write_csv(&mut buffer, &report.findings)?,
         Format::Junit => {
-            buffer.extend_from_slice(reports::junit(&report, registry, threshold, rank).as_bytes());
+            let coverage = run::coverage(registry)?;
+            buffer.extend_from_slice(
+                reports::junit(&report, registry, &coverage, engine, threshold, rank).as_bytes(),
+            );
         }
         Format::Sarif => {
             serde_json::to_writer_pretty(&mut buffer, &reports::sarif(&report, registry, files))?;
