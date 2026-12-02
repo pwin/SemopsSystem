@@ -792,6 +792,28 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         None => std::io::stdout().lock().write_all(&buffer)?,
     }
 
+    // What did not run, on standard error, so no format's report reads as every check's. One
+    // line per reason; `--list` names the checks.
+    let skipped = run::not_run(registry, engine, !data.is_empty())?;
+    if !skipped.is_empty() {
+        let total = registry.checks().len();
+        eprintln!(
+            "semops: {} of the registry's {total} checks ran; `semops check --list` names the {} that did not:",
+            total - skipped.len(),
+            skipped.len()
+        );
+        let mut reasons: Vec<(&str, usize)> = Vec::new();
+        for (_, why) in &skipped {
+            match reasons.iter_mut().find(|(r, _)| r == why) {
+                Some((_, n)) => *n += 1,
+                None => reasons.push((why, 1)),
+            }
+        }
+        for (why, n) in reasons {
+            eprintln!("  {n:>2}  {why}");
+        }
+    }
+
     let failed: Vec<_> = report
         .queries
         .iter()

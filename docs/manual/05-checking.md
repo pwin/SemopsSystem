@@ -83,6 +83,19 @@ the restrictions and property shapes written as blank nodes.
 Thirteen of the registry's checks do not run here. Eight need a reasoner or an OWL 2
 profile checker, and five read TARQL queries, or a graph built from them.
 
+Every run says so on its standard error, whatever the format, so a report is not read as
+all 61 checks':
+
+```text
+semops: 43 of the registry's 61 checks ran; `semops check --list` names the 18 that did not:
+   8  needs a reasoner or an OWL 2 profile checker, which semops does not have
+   5  compares a data graph with the ontology, and runs when one is given with --data
+   4  reads TARQL query files, which semops check does not take
+   1  reads the TARQL BIND facts graph, which semops does not build
+```
+
+In Python, `check()` and `check_text()` return the same as `not_run`.
+
 ## Severity and the exit status
 
 | Exit status | Means |

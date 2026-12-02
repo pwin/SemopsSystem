@@ -5,6 +5,13 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- `semops check` says on standard error which of the registry's checks did not run, and why,
+  in every format: `43 of the registry's 61 checks ran`, then a count per reason (the five
+  CNF checks without `--data`, the reasoner checks, the TARQL ones, and under `--engine`
+  the checks with no formulation for it). A report listed only what was found, so it read
+  as all 61 checks', and a guide said as much. Python's `check()` and `check_text()` return
+  the same as `not_run`, and the library has `run::not_run`. The last part of #54.
+
 - `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
   first declares them. The parsers keep them in a hash map, so the order changed from run to
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside

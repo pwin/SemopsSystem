@@ -470,6 +470,27 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
         .collect())
 }
 
+/// The registry's checks that a run under `engine`, with or without the data given apart,
+/// does not run, each with why, in the registry's order.
+///
+/// A run says nothing about a check it did not run, so its findings read as all 61 checks'.
+/// That is how a guide came to say every check ran when 48 did: `semops check` prints this on
+/// standard error, and Python's `check()` returns it as `not_run`.
+///
+/// # Errors
+///
+/// As [`coverage`].
+pub fn not_run(
+    registry: &crate::Registry,
+    engine: Engine,
+    data: bool,
+) -> Result<Vec<(String, &'static str)>, Error> {
+    Ok(coverage(registry)?
+        .into_iter()
+        .filter_map(|c| c.not_run_under(engine, data).map(|why| (c.id, why)))
+        .collect())
+}
+
 /// The portable arm: every query on HOLOS, its results as findings.
 fn portable(
     triples: &[Triple],
