@@ -704,6 +704,74 @@ def test_a_duration_adds_to_a_date_time_in_either_order():
     assert row.term("v") == '"2027-03-08T00:00:00Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>'
 
 
+ENTAILED = "https://holos.dev/ns#entailed"
+
+
+def _family(tmp_path):
+    path = tmp_path / "family.ttl"
+    path.write_text(
+        f"""@prefix ex: <{EX}> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:ancestor a owl:TransitiveProperty .
+ex:parentOf rdfs:subPropertyOf ex:ancestor .
+ex:Human owl:equivalentClass ex:Person .
+ex:Cat owl:disjointWith ex:Dog .
+ex:ann a ex:Human ; ex:parentOf ex:bea . ex:bea ex:parentOf ex:cat .
+ex:felix a ex:Cat , ex:Dog .
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _ancestors(s):
+    rows = s.query(f"SELECT ?x WHERE {{ GRAPH <{ENTAILED}> {{ <{EX}ann> <{EX}ancestor> ?x }} }}")
+    return {r["x"] for r in rows}
+
+
+def test_entail_owl_rl_writes_its_own_graph_and_reports_inconsistencies(tmp_path):
+    s = Store()
+    s.load(str(_family(tmp_path)))
+    before = len(s)
+    report = s.entail(profile="owl-rl")
+    assert report["profile"] == "owl-rl" and report["graph"] == ENTAILED
+    assert report["added"] > 0 and len(s) == before + report["added"]
+    # Through the sub-property, then transitivity.
+    assert _ancestors(s) == {f"{EX}bea", f"{EX}cat"}
+    assert s.query(f"ASK {{ GRAPH <{ENTAILED}> {{ <{EX}ann> a <{EX}Person> }} }}")
+    assert report["inconsistencyCount"] == 1
+    (clash,) = report["inconsistencies"]
+    assert clash["rule"] == "cax-dw" and f"{EX}felix" in clash["message"]
+    # Idempotent, and the entailment can be dropped again exactly.
+    assert s.entail(profile="owl-rl")["added"] == 0
+    s.update(f"DROP GRAPH <{ENTAILED}>")
+    assert len(s) == before
+
+
+def test_entail_rdfs_is_the_default_and_knows_no_owl(tmp_path):
+    s = Store()
+    s.load(str(_family(tmp_path)))
+    report = s.entail()
+    assert report["profile"] == "rdfs" and report["inconsistencies"] == []
+    # The sub-property, but not transitivity or equivalence: those are OWL.
+    assert _ancestors(s) == {f"{EX}bea"}
+    assert not s.query(f"ASK {{ GRAPH <{ENTAILED}> {{ <{EX}ann> a <{EX}Person> }} }}")
+
+
+def test_entail_into_a_named_graph_with_a_budget(tmp_path):
+    s = Store()
+    s.load(str(_family(tmp_path)))
+    before = len(s)
+    with pytest.raises(holosdb.HolosError, match="exceeded 1"):
+        s.entail(profile="owl-rl", budget=1)
+    assert len(s) == before, "a closure over budget writes nothing"
+    report = s.entail(profile="owl-rl", graph=f"{EX}inferred")
+    assert report["graph"] == f"{EX}inferred" and f"<{EX}inferred>" in s.named_graphs()
+    with pytest.raises(ValueError, match="owl-rl"):
+        s.entail(profile="owl")
+
+
 # The graph API: terms as objects, the store read triple by triple.
 
 from holosdb import DEFAULT_GRAPH, IRI, BlankNode, Literal, TripleTerm  # noqa: E402

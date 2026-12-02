@@ -52,6 +52,8 @@ compliance report, a reconciliation total — and an error is better than a quie
 ```python
 store.update("INSERT DATA { ... }")     # SPARQL Update: all or nothing, policy applies
 store.validate("shapes.ttl")            # SHACL: conforms, violations, and each result
+store.entail(profile="owl-rl")          # RDFS (the default) or OWL 2 RL, into its own graph,
+                                        # with the inconsistencies the OWL RL rules find
 store.named_graphs()
 store.predicate_counts()                # [(iri, quads), ...]: the store owner's view
 store.dictionary_size                   # smaller than you expect: see below
