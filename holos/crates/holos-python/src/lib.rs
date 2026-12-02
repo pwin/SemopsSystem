@@ -35,6 +35,7 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 mod graph;
+mod prefix_order;
 
 // ---------------------------------------------------------------------------------
 // errors
@@ -498,12 +499,16 @@ fn query_options(
     base_iri: Option<&str>,
     timeout: Option<f64>,
     statistics: Option<Arc<holos_stats::Statistics>>,
+    default_graphs: &[oxrdf::GraphName],
 ) -> PyResult<holos_engine::QueryOptions> {
     let mut options = holos_engine::QueryOptions::new()
         .spilling(holos_engine::spill::SPILL_BYTES)
         .with_blocking_budget(holos_engine::admit::DEFAULT_BLOCKING_ROWS);
     if let Some(base) = base_iri {
         options = options.with_base_iri(base);
+    }
+    for graph in default_graphs {
+        options = options.with_default_graph(graph.clone());
     }
     if let Some(seconds) = timeout {
         if !(seconds.is_finite() && seconds > 0.0) {
@@ -517,6 +522,22 @@ fn query_options(
         options = options.reordering(statistics);
     }
     Ok(options)
+}
+
+/// `default_graph` from Python: a list of graphs, each `DEFAULT_GRAPH` or an IRI (an `IRI` or
+/// a `str`), which together are the query's default graph.
+fn default_graphs(graphs: Option<Vec<Bound<'_, PyAny>>>) -> PyResult<Vec<oxrdf::GraphName>> {
+    graphs
+        .unwrap_or_default()
+        .iter()
+        .map(|g| match graph::scope(Some(g))? {
+            graph::Scope::Default => Ok(oxrdf::GraphName::DefaultGraph),
+            graph::Scope::Named(oxrdf::Term::NamedNode(n)) => Ok(oxrdf::GraphName::NamedNode(n)),
+            _ => Err(PyValueError::new_err(
+                "a default graph is DEFAULT_GRAPH or an IRI",
+            )),
+        })
+        .collect()
 }
 
 /// Results drained into owned values, `limit` rows or triples at most. Stopping early stops
@@ -1022,9 +1043,14 @@ impl PyStore {
     /// that many rows or triples and stops the evaluation there: ask for one more than you
     /// will show to learn whether there were more.
     ///
+    /// `default_graph`, a list of graphs (`DEFAULT_GRAPH` or an IRI), is the query's default
+    /// graph, as the CLI's `--default-graph` is: `[DEFAULT_GRAPH, IRI(ENTAILED)]` sees what
+    /// `entail()` concluded alongside what was asserted, which `ADD <...> TO DEFAULT` would
+    /// otherwise have to mix together for good. A query's own `FROM` still wins.
+    ///
     /// There is no memory ceiling here, unlike `holos-server`: enforcing one needs a counting
     /// allocator, which this library does not install in someone else's process.
-    #[pyo3(signature = (query, *, principal=None, policy=None, base_iri=None, timeout=None, reorder=false, limit=None))]
+    #[pyo3(signature = (query, *, principal=None, policy=None, base_iri=None, timeout=None, reorder=false, limit=None, default_graph=None))]
     #[allow(clippy::too_many_arguments)]
     fn query(
         &self,
@@ -1036,7 +1062,9 @@ impl PyStore {
         timeout: Option<f64>,
         reorder: bool,
         limit: Option<usize>,
+        default_graph: Option<Vec<Bound<'_, PyAny>>>,
     ) -> PyResult<Py<PyAny>> {
+        let default_graphs = default_graphs(default_graph)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
 
@@ -1048,7 +1076,7 @@ impl PyStore {
             } else {
                 None
             };
-            let options = query_options(base_iri, timeout, statistics)?;
+            let options = query_options(base_iri, timeout, statistics, &default_graphs)?;
             let outer = self.engine.read().map_err(|_| poisoned())?;
             let guard = outer.as_ref().ok_or_else(closed)?;
             let session = CoreSession::open(guard.store(), core_principal, core_policy)
@@ -1085,7 +1113,7 @@ impl PyStore {
     /// by a faster route — the index join, or `SELECT DISTINCT ?p` from the predicate counts —
     /// is shown as the evaluator would run it, which is the plan to read when it is slow.
     /// The same arguments as `query`, without `limit`.
-    #[pyo3(signature = (query, *, principal=None, policy=None, base_iri=None, timeout=None, reorder=false))]
+    #[pyo3(signature = (query, *, principal=None, policy=None, base_iri=None, timeout=None, reorder=false, default_graph=None))]
     #[allow(clippy::too_many_arguments)]
     fn explain(
         &self,
@@ -1096,7 +1124,9 @@ impl PyStore {
         base_iri: Option<&str>,
         timeout: Option<f64>,
         reorder: bool,
+        default_graph: Option<Vec<Bound<'_, PyAny>>>,
     ) -> PyResult<Py<PyAny>> {
+        let default_graphs = default_graphs(default_graph)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
         let json = py.detach(|| -> PyResult<String> {
@@ -1105,7 +1135,8 @@ impl PyStore {
             } else {
                 None
             };
-            let options = query_options(base_iri, timeout, statistics)?.explaining();
+            let options =
+                query_options(base_iri, timeout, statistics, &default_graphs)?.explaining();
             let outer = self.engine.read().map_err(|_| poisoned())?;
             let guard = outer.as_ref().ok_or_else(closed)?;
             let session = CoreSession::open(guard.store(), core_principal, core_policy)
@@ -1437,12 +1468,37 @@ fn py_to_term(value: &Bound<'_, PyAny>) -> PyResult<Term> {
     let s: String = value
         .extract()
         .map_err(|_| PyValueError::new_err("object must be a str, int, float or bool"))?;
-    // A bare string that parses as an absolute IRI is meant as one; anything else is a
-    // plain literal. Wrap in <> to force an IRI, or pass a literal to force a literal.
+    // A `str` is a plain literal, even one that reads as an IRI; `<...>` or `IRI(...)` makes
+    // it an IRI. That is what `add` has always done, and guessing would store `"http://..."`
+    // literals as IRIs. But a lookup with one finds nothing and says nothing, so a str that
+    // is plainly an IRI gets a warning that names the fix.
     if let Some(inner) = s.strip_prefix('<').and_then(|r| r.strip_suffix('>')) {
         return Ok(parse_named_node(inner)?.into());
     }
+    if looks_like_iri(&s) {
+        let message = format!(
+            "the object {s:?} is a plain literal, as every str object is; pass IRI({s:?}) \
+             or \"<{s}>\" for the IRI, or Literal({s:?}) to keep the literal and silence this"
+        );
+        let message = std::ffi::CString::new(message)
+            .unwrap_or_else(|_| c"an object str that reads as an IRI is a plain literal".into());
+        PyErr::warn(
+            value.py(),
+            &value.py().get_type::<pyo3::exceptions::PyUserWarning>(),
+            &message,
+            2,
+        )?;
+    }
     Ok(Literal::new_simple_literal(s).into())
+}
+
+/// Whether a string is plainly an absolute IRI: a common scheme and no whitespace. Narrow on
+/// purpose, since a warning on ordinary text would teach people to ignore it.
+fn looks_like_iri(s: &str) -> bool {
+    ["http://", "https://", "urn:"]
+        .iter()
+        .any(|scheme| s.len() > scheme.len() && s.starts_with(scheme))
+        && !s.chars().any(char::is_whitespace)
 }
 
 fn format_by_name(name: &str) -> PyResult<RdfFormat> {
