@@ -1,4 +1,7 @@
-//! RDFS entailment, materialised into a named graph.
+//! RDFS entailment, and OWL 2 RL on top of it, materialised into a named graph.
+//!
+//! [`materialise`] is RDFS. [`materialise_profile`] with [`Profile::OwlRl`] adds the OWL 2
+//! RL/RDF rules, described in [`owl_rl`], and reports the inconsistencies they find.
 //!
 //! # The gap this closes
 //!
@@ -75,14 +78,51 @@
 //! machine out of memory — a caller who asked for something expensive gets told, which is
 //! more useful than a process that disappears.
 
+pub mod owl_rl;
+
 use crate::{Engine, EngineError};
 use holos_core::{vocab, TermId};
 use holos_security::{Modes, Session};
 use holos_store::{EncodedQuad, GraphFilter};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+/// A statement as the store encodes it: subject, predicate, object.
+type Triple = (TermId, TermId, TermId);
+
 /// The graph entailed triples are written to unless the caller names another.
 pub const DEFAULT_GRAPH_IRI: &str = "https://holos.dev/ns#entailed";
+
+/// Which entailment regime [`materialise_profile`] computes.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// RDFS: what [`materialise`] computes.
+    #[default]
+    Rdfs,
+    /// The OWL 2 RL/RDF rules, on top of RDFS. See [`owl_rl`].
+    OwlRl,
+}
+
+/// Something the rules found contradictory: a rule whose conclusion is `false`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clash {
+    /// The rule's name in the OWL 2 RL/RDF tables: `cax-dw`, `eq-diff1`, …
+    pub rule: &'static str,
+    /// What disagrees, with the terms written out.
+    pub message: String,
+}
+
+/// What [`materialise_profile`] did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// Triples the closure produced that were not already present.
+    pub added: usize,
+    /// Rounds of the fixpoint before nothing new appeared.
+    pub rounds: usize,
+    /// The first [`owl_rl::MAX_CLASHES`] inconsistencies found, under [`Profile::OwlRl`].
+    pub clashes: Vec<Clash>,
+    /// How many inconsistencies were found in all, which can be more than are listed.
+    pub clash_count: usize,
+}
 
 /// How many triples the closure may add before it is abandoned.
 ///
@@ -170,17 +210,7 @@ pub fn materialise(
         )));
     };
 
-    // Everything already asserted, so the closure only ever reports what it *adds*. Held as
-    // triples rather than quads: entailment is about the statements, and the same statement
-    // in two graphs entails the same things once.
-    let mut known: FxHashSet<(TermId, TermId, TermId)> = FxHashSet::default();
-    for quad in engine
-        .store()
-        .quads_for_pattern(None, None, None, GraphFilter::Any)
-    {
-        let q = quad?;
-        known.insert((q.subject, q.predicate, q.object));
-    }
+    let mut known = read_all(engine)?;
     let asserted = known.clone();
 
     let mut fresh_axioms: Vec<(TermId, TermId, TermId)> = Vec::new();
@@ -204,35 +234,7 @@ pub fn materialise(
     }
 
     // rdfs12, before the hierarchies are closed so rdfs5 and rdfs7 can build on it.
-    //
-    // Every `rdf:_n` is a container membership property and a sub-property of `rdfs:member`,
-    // which is how `<a> rdf:_1 <b>` comes to entail `<a> rdfs:member <b>`. RDFS states this
-    // as an axiom per `n`, of which there are infinitely many; the ones for an `n` the graph
-    // never mentions entail nothing about it, so only those actually used are produced.
-    let mut container_axioms: Vec<(TermId, TermId, TermId)> = Vec::new();
-    let mut examined: FxHashSet<TermId> = FxHashSet::default();
-    for &(s, p, o) in &known {
-        for term in [s, p, o] {
-            if !examined.insert(term) {
-                continue;
-            }
-            let Some(iri) = engine.store().decode_term(term)?.and_then(|t| match t {
-                oxrdf::Term::NamedNode(n) => Some(n.into_string()),
-                _ => None,
-            }) else {
-                continue;
-            };
-            let Some(index) = iri.strip_prefix(CONTAINER_MEMBERSHIP_PREFIX) else {
-                continue;
-            };
-            if index.is_empty() || !index.bytes().all(|b| b.is_ascii_digit()) {
-                continue;
-            }
-            container_axioms.push((term, rdfs.ty, rdfs.container_membership_property));
-            container_axioms.push((term, rdfs.sub_property_of, rdfs.member));
-        }
-    }
-    for triple in container_axioms {
+    for triple in container_axioms(engine, &known, &rdfs)? {
         if known.insert(triple) {
             fresh_axioms.push(triple);
         }
@@ -346,16 +348,130 @@ pub fn materialise(
 
     // rdfs6 and rdfs10. Computed after the fixpoint because the closure creates classes:
     // rdfs2 and rdfs3 produce `rdf:type` statements whose object is a class by definition.
-    //
-    // The positions below are the ones the RDF/RDFS axiomatic triples make definitional —
-    // `rdfs:subClassOf` has domain and range `rdfs:Class`, `rdf:type` has range
-    // `rdfs:Class`, `rdfs:domain` and `rdfs:range` have domain `rdf:Property` and range
-    // `rdfs:Class`, and anything used as a predicate is a property. Reading the positions is
-    // equivalent to materialising those axioms and applying rdfs2/rdfs3 to them, without
-    // putting forty vocabulary triples into everyone's store to get there.
+    for triple in reflexive_axioms(&known, &rdfs) {
+        if known.insert(triple) {
+            fresh.push(triple);
+        }
+    }
+    if known.len().saturating_sub(asserted.len()) > budget {
+        return Err(EngineError::BadRequest(format!(
+            "the RDFS closure exceeded {budget} new triples and was abandoned; nothing was \
+             written. A schema entailing this much is worth reading before it is \
+             materialised."
+        )));
+    }
+
+    // Written only now, so a closure that overruns its budget leaves the store untouched.
+    let added = write(engine, session, graph, fresh, &asserted)?;
+    Ok(Entailed { added, rounds })
+}
+
+/// Materialises `profile`'s closure of `engine`'s data into `graph`, or into the default
+/// graph when that is `None`, as [`materialise`] does for RDFS.
+///
+/// Under [`Profile::OwlRl`] the whole closure, RDFS included, is computed before anything is
+/// written, so one over `budget` leaves the store untouched, and the inconsistencies the OWL
+/// RL rules find are in the report. The closure is written all the same: under OWL's
+/// semantics an inconsistent graph entails everything, and what a reader can use is which
+/// statements disagree.
+///
+/// # Errors
+///
+/// As [`materialise`].
+pub fn materialise_profile(
+    engine: &mut Engine,
+    session: &mut Session,
+    graph: Option<TermId>,
+    budget: usize,
+    profile: Profile,
+) -> Result<Report, EngineError> {
+    match profile {
+        Profile::Rdfs => {
+            let Entailed { added, rounds } = materialise(engine, session, graph, budget)?;
+            Ok(Report {
+                added,
+                rounds,
+                ..Report::default()
+            })
+        }
+        Profile::OwlRl => {
+            let known = read_all(engine)?;
+            let closure = owl_rl::closure(engine, &known, budget)?;
+            let added = write(engine, session, graph, closure.fresh, &known)?;
+            Ok(Report {
+                added,
+                rounds: closure.rounds,
+                clashes: closure.clashes,
+                clash_count: closure.clash_count,
+            })
+        }
+    }
+}
+
+/// Every statement in the store, in any graph, previous entailment included. Held as triples
+/// rather than quads: entailment is about the statements, and the same statement in two
+/// graphs entails the same things once.
+fn read_all(engine: &Engine) -> Result<FxHashSet<Triple>, EngineError> {
+    let mut known: FxHashSet<Triple> = FxHashSet::default();
+    for quad in engine
+        .store()
+        .quads_for_pattern(None, None, None, GraphFilter::Any)
+    {
+        let q = quad?;
+        known.insert((q.subject, q.predicate, q.object));
+    }
+    Ok(known)
+}
+
+/// rdfs12, for the container positions `known` mentions.
+///
+/// Every `rdf:_n` is a container membership property and a sub-property of `rdfs:member`,
+/// which is how `<a> rdf:_1 <b>` comes to entail `<a> rdfs:member <b>`. RDFS states this as
+/// an axiom per `n`, of which there are infinitely many; the ones for an `n` the graph never
+/// mentions entail nothing about it, so only those actually used are produced.
+fn container_axioms(
+    engine: &Engine,
+    known: &FxHashSet<Triple>,
+    rdfs: &Rdfs,
+) -> Result<Vec<Triple>, EngineError> {
+    let mut axioms = Vec::new();
+    let mut examined: FxHashSet<TermId> = FxHashSet::default();
+    for &(s, p, o) in known {
+        for term in [s, p, o] {
+            if !examined.insert(term) {
+                continue;
+            }
+            let Some(iri) = engine.store().decode_term(term)?.and_then(|t| match t {
+                oxrdf::Term::NamedNode(n) => Some(n.into_string()),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let Some(index) = iri.strip_prefix(CONTAINER_MEMBERSHIP_PREFIX) else {
+                continue;
+            };
+            if index.is_empty() || !index.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            axioms.push((term, rdfs.ty, rdfs.container_membership_property));
+            axioms.push((term, rdfs.sub_property_of, rdfs.member));
+        }
+    }
+    Ok(axioms)
+}
+
+/// rdfs6 and rdfs10: every property a sub-property of itself, every class a sub-class.
+///
+/// The positions below are the ones the RDF/RDFS axiomatic triples make definitional —
+/// `rdfs:subClassOf` has domain and range `rdfs:Class`, `rdf:type` has range `rdfs:Class`,
+/// `rdfs:domain` and `rdfs:range` have domain `rdf:Property` and range `rdfs:Class`, and
+/// anything used as a predicate is a property. Reading the positions is equivalent to
+/// materialising those axioms and applying rdfs2/rdfs3 to them, without putting forty
+/// vocabulary triples into everyone's store to get there.
+fn reflexive_axioms<'a>(known: impl IntoIterator<Item = &'a Triple>, rdfs: &Rdfs) -> Vec<Triple> {
     let mut classes: FxHashSet<TermId> = FxHashSet::default();
     let mut properties: FxHashSet<TermId> = FxHashSet::default();
-    for &(s, p, o) in &known {
+    for &(s, p, o) in known {
         properties.insert(p);
         if p == rdfs.ty {
             classes.insert(o);
@@ -370,24 +486,37 @@ pub fn materialise(
             classes.insert(o);
         }
     }
+    // What this writes uses `rdfs:subClassOf` and `rdfs:subPropertyOf` as predicates, which
+    // makes them properties too. Left to the next run, a second run added
+    // `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` to a closure that did not
+    // already use it.
+    if !classes.is_empty() {
+        properties.insert(rdfs.sub_class_of);
+    }
+    if !properties.is_empty() {
+        properties.insert(rdfs.sub_property_of);
+    }
     // A literal can be neither, and cannot be a subject in any case.
-    for c in classes.into_iter().filter(|t| t.can_be_subject()) {
-        if known.insert((c, rdfs.sub_class_of, c)) {
-            fresh.push((c, rdfs.sub_class_of, c));
-        }
-    }
-    for p in properties.into_iter().filter(|t| t.can_be_subject()) {
-        if known.insert((p, rdfs.sub_property_of, p)) {
-            fresh.push((p, rdfs.sub_property_of, p));
-        }
-    }
-    if known.len().saturating_sub(asserted.len()) > budget {
-        return Err(EngineError::BadRequest(format!(
-            "the RDFS closure exceeded {budget} new triples and was abandoned; nothing was              written. A schema entailing this much is worth reading before it is              materialised."
-        )));
-    }
+    let classes = classes
+        .into_iter()
+        .filter(|t| t.can_be_subject())
+        .map(|c| (c, rdfs.sub_class_of, c));
+    let properties = properties
+        .into_iter()
+        .filter(|t| t.can_be_subject())
+        .map(|p| (p, rdfs.sub_property_of, p));
+    classes.chain(properties).collect()
+}
 
-    // Written only now, so a closure that overruns its budget leaves the store untouched.
+/// Writes `fresh` into `graph`, skipping what `asserted` already holds, and returns how many
+/// quads were new.
+fn write(
+    engine: &mut Engine,
+    session: &mut Session,
+    graph: Option<TermId>,
+    fresh: Vec<Triple>,
+    asserted: &FxHashSet<Triple>,
+) -> Result<usize, EngineError> {
     let mut added = 0usize;
     for (s, p, o) in fresh {
         // Belt and braces. `insert_encoded` does not validate, so a rule that produced an
@@ -418,8 +547,7 @@ pub fn materialise(
             added += 1;
         }
     }
-
-    Ok(Entailed { added, rounds })
+    Ok(added)
 }
 
 /// Replaces each entry with everything reachable from it.

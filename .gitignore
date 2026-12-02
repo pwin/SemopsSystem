@@ -6,6 +6,8 @@
 # Python
 __pycache__/
 *.py[cod]
+# The debug symbols `maturin develop` leaves beside an extension module on Windows.
+*.pdb
 .pytest_cache/
 .venv/
 dist/

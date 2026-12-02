@@ -80,7 +80,7 @@ enum Command {
     /// Copy a store's live data into a fresh one (holos compact).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Compact(Forward),
-    /// Write RDFS entailments into their own graph (holos entail).
+    /// Write RDFS or OWL 2 RL entailments into their own graph (holos entail).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Entail(Forward),
     /// Run SHACL-AF or SPARQL rules over a store (holos rules).

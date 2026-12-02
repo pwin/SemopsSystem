@@ -14,7 +14,7 @@ gap from a mistake, and says what to use meanwhile.
 
 | Not yet | Meanwhile |
 |---|---|
-| The suite's Python-only checks in `semops check`: reasoner-backed checks, version comparison, TARQL analysis (17 of the 61) | The Ontology Quality Suite, `pip install ontology-quality-suite` |
+| 13 of the 61 checks in `semops check`, which `semops check --list` names: eight need a reasoner or an OWL 2 profile checker, five read TARQL queries | The Ontology Quality Suite, `pip install ontology-quality-suite` |
 | `semops check --inference rdfs`, severity policies, repairs, HTML reports | The suite |
 | One SHACL validator: HOLOS still carries two, beside the `shacl` command | Each works, and they agree on the W3C suites |
 | User-defined SHACL-AF functions (`sh:SPARQLFunction`) | Write the logic into the constraint's query |

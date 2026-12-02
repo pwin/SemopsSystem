@@ -19,6 +19,22 @@ and `tarka/`, for their history before the workspace.
   subclass, domain, range, restriction, shape target or path. Unlike the extension it also
   reads restrictions and property shapes written as blank nodes. `semops check` runs 43
   checks, up from 42.
+- OWL 2 RL entailment. `holos entail --entail-profile owl-rl` (and `semops entail`)
+  materialises the OWL 2 RL/RDF rules of the OWL 2 Profiles recommendation on top of RDFS,
+  into the entailment graph as before: transitive, symmetric, inverse and functional
+  properties, property chains, keys, `owl:sameAs`, equivalent classes and properties,
+  intersections, unions, enumerations, and `someValuesFrom`, `allValuesFrom`, `hasValue` and
+  maximum-cardinality restrictions. The rules that conclude `false` are reported as
+  inconsistencies, with the terms involved: an instance of two disjoint classes,
+  `owl:sameAs` with `owl:differentFrom`, a property characteristic broken, a negative
+  property assertion contradicted. Left out, as RDFS leaves out rdfs4: every term
+  `owl:sameAs` itself, and the rules about literals, which RDF cannot write as subjects. In
+  the library, `entailment::materialise_profile` with `Profile::OwlRl`; in Python,
+  `Store.entail(profile="owl-rl")` in `holosdb` and `semops_system.holos`, which returns
+  what was added and the inconsistencies.
+- An RDFS closure run twice no longer adds
+  `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` the second time, on data that
+  did not already use `rdfs:subPropertyOf`.
 - `semops check --data FILE...`: data checked against the ontology the other files give.
   Every check reads the two together, as before, and CNF-001 to CNF-005 now run too: a class
   or property the data uses that the ontology never declares, a domain or range broken

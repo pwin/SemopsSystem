@@ -878,6 +878,106 @@ impl PyStore {
         Ok(dict.into_any().unbind())
     }
 
+    /// Materialises entailments into a graph of their own, as `holos entail` does.
+    ///
+    /// `profile` is `"rdfs"` (the default) or `"owl-rl"`: the OWL 2 RL/RDF rules on top of
+    /// RDFS. The conclusions go into `graph`, `https://holos.dev/ns#entailed` unless named,
+    /// so they can be told apart from what was asserted and removed again with
+    /// `store.update("DROP GRAPH <…>")`. A query sees them by naming the graph.
+    ///
+    /// Returns `added` (new quads), `rounds`, `graph`, `profile`, `inconsistencyCount` and
+    /// `inconsistencies`: under `"owl-rl"`, one dict per contradiction the rules found, with
+    /// `rule` (`cax-dw`, `eq-diff1`, ...) and `message`, the first thousand of them. The
+    /// closure is written even when there are some.
+    ///
+    /// Running it twice adds nothing the second time. A closure larger than `budget` new
+    /// triples (ten million by default) raises `HolosError` and writes nothing. Policy
+    /// applies to every quad written, so a principal that may not write `graph` gets
+    /// `PolicyError`.
+    #[pyo3(signature = (*, profile="rdfs", graph=None, budget=None, principal=None, policy=None))]
+    fn entail(
+        &self,
+        py: Python<'_>,
+        profile: &str,
+        graph: Option<&str>,
+        budget: Option<usize>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Py<PyAny>> {
+        use holos_engine::entailment::{self, Profile};
+        let regime = match profile {
+            "rdfs" => Profile::Rdfs,
+            "owl-rl" => Profile::OwlRl,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown profile {other:?}; expected \"rdfs\" or \"owl-rl\""
+                )))
+            }
+        };
+        let iri = graph.unwrap_or(entailment::DEFAULT_GRAPH_IRI).to_owned();
+        let graph_node = oxrdf::NamedNode::new(&iri)
+            .map_err(|e| PyValueError::new_err(format!("graph {iri:?} is not an IRI: {e}")))?;
+        let budget = budget.unwrap_or(entailment::DEFAULT_BUDGET);
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+
+        let report = py.detach(move || -> PyResult<entailment::Report> {
+            let mut outer = self.engine.write().map_err(|_| poisoned())?;
+            let engine = outer.as_mut().ok_or_else(closed)?;
+            // The graph name has to be a term id, and interning it is the only way to get one;
+            // encoding a quad interns its terms without inserting it.
+            let graph_id = engine
+                .store_mut()
+                .encode_quad(
+                    oxrdf::Quad::new(
+                        graph_node.clone(),
+                        oxrdf::NamedNode::new_unchecked(
+                            "https://holos.dev/ns#entailmentGraphMarker",
+                        ),
+                        graph_node,
+                        oxrdf::GraphName::DefaultGraph,
+                    )
+                    .as_ref(),
+                )
+                .map_err(|e| HolosError::new_err(e.to_string()))?
+                .object;
+            let mut session = CoreSession::open(engine.store(), core_principal, core_policy)
+                .map_err(|e| PolicyError::new_err(e.to_string()))?;
+            let report = entailment::materialise_profile(
+                engine,
+                &mut session,
+                Some(graph_id),
+                budget,
+                regime,
+            )
+            .map_err(|e| match e {
+                holos_engine::EngineError::AccessDenied => PolicyError::new_err(e.to_string()),
+                other => map_engine_error(&other),
+            })?;
+            engine
+                .store_mut()
+                .flush()
+                .map_err(|e| HolosError::new_err(e.to_string()))?;
+            Ok(report)
+        })?;
+
+        let dict = PyDict::new(py);
+        dict.set_item("added", report.added)?;
+        dict.set_item("rounds", report.rounds)?;
+        dict.set_item("graph", iri)?;
+        dict.set_item("profile", profile)?;
+        dict.set_item("inconsistencyCount", report.clash_count)?;
+        let clashes = PyList::empty(py);
+        for clash in &report.clashes {
+            let item = PyDict::new(py);
+            item.set_item("rule", clash.rule)?;
+            item.set_item("message", &clash.message)?;
+            clashes.append(item)?;
+        }
+        dict.set_item("inconsistencies", clashes)?;
+        Ok(dict.into_any().unbind())
+    }
+
     /// Validate against SHACL shapes loaded from a file.
     ///
     /// The shapes are read alongside the data but not kept: nothing of them is in the store
