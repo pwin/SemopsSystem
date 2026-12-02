@@ -56,6 +56,61 @@ fn a_clean_graph_passes() {
     assert_eq!(code, 0, "{stdout}{stderr}");
 }
 
+/// Warnings, VOC-001's among them, and no Violation: the graph `semops-checks`'s
+/// `tests/severity.rs` holds to that.
+const NO_VIOLATION: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+<https://example.org/o> a owl:Ontology ; owl:versionInfo \"1\" ;
+  owl:versionIRI <https://example.org/o/1> ; rdfs:label \"O\"@en ;
+  rdfs:comment \"An ontology.\"@en .
+<https://example.org/A> a owl:Class ; rdfs:label \"A\"@en ;
+  skos:definition \"An A.\"@en ; rdfs:comment \"An A.\"@en ;
+  rdfs:subClassOf <https://example.org/Missing> .
+";
+
+#[test]
+fn a_severity_set_per_check_moves_the_gate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("module.ttl");
+    std::fs::write(&path, NO_VIOLATION).expect("write");
+    let file = path.to_str().expect("path");
+
+    let (code, stdout, stderr) = semops(&["check", file]);
+    assert_eq!(code, 0, "a Warning passes a gate on Violations: {stdout}{stderr}");
+
+    let (code, stdout, _) = semops(&["check", file, "--severity", "VOC-001=Violation"]);
+    assert_eq!(code, 1, "{stdout}");
+    assert!(stdout.contains("Violation VOC-001"), "{stdout}");
+
+    // Every format carries it, JSON included.
+    let (_, json, _) = semops(&[
+        "check",
+        file,
+        "--format",
+        "json",
+        "--severity",
+        "VOC-001=violation",
+    ]);
+    let findings: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a JSON array");
+    let voc: Vec<_> = findings.iter().filter(|f| f["check_id"] == "VOC-001").collect();
+    assert!(!voc.is_empty());
+    assert!(voc.iter().all(|f| f["severity"] == "Violation"));
+    assert_eq!(findings[0]["check_id"], "VOC-001", "ordered first, as a Violation");
+}
+
+#[test]
+fn an_unknown_check_in_severity_is_an_error() {
+    let domain = fixture("ontology/domain.ttl");
+    let domain = domain.to_str().expect("path");
+    let (code, _, stderr) = semops(&["check", domain, "--severity", "VOC-01=Violation"]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("unknown check `VOC-01`"), "{stderr}");
+    let (code, _, stderr) = semops(&["check", domain, "--severity", "VOC-001"]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("ID=LEVEL"), "{stderr}");
+}
+
 #[test]
 fn json_and_csv_carry_every_finding() {
     let data = fixture("gist_patterns/data.ttl");

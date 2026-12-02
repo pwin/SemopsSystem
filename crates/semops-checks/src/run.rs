@@ -102,6 +102,85 @@ impl Run {
     pub fn complete(&self) -> bool {
         self.queries.iter().all(|q| q.error.is_none())
     }
+
+    /// Gives each finding of a check named in `severities` that severity, and orders the
+    /// findings again, since severity is the first thing they are ordered by.
+    pub fn set_severities(&mut self, severities: &Severities) {
+        if severities.0.is_empty() {
+            return;
+        }
+        for f in &mut self.findings {
+            if let Some(level) = f.check_id.as_deref().and_then(|id| severities.0.get(id)) {
+                (*level).clone_into(&mut f.severity);
+            }
+        }
+        merge::order(&mut self.findings);
+    }
+}
+
+/// Severities a caller sets per check, over the registry's defaults: `semops check
+/// --severity VOC-001=Violation`. A term used from a dependency whose pinned version does
+/// not declare it is a Warning by default, and a release blocker for a modular ontology;
+/// failing on every Warning to catch it would fail on everything else too.
+#[derive(Clone, Debug, Default)]
+pub struct Severities(HashMap<String, &'static str>);
+
+impl Severities {
+    /// Checked against the registry before anything runs, so a misspelt check id is an
+    /// error rather than a setting that silently matches nothing.
+    ///
+    /// # Errors
+    ///
+    /// A check the registry does not have, or a severity other than `Violation`, `Warning`
+    /// or `Info` (in any case).
+    pub fn new<I, K, V>(registry: &crate::Registry, pairs: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<str>,
+        V: AsRef<str>,
+    {
+        let mut map = HashMap::new();
+        for (id, level) in pairs {
+            let (id, level) = (id.as_ref(), level.as_ref());
+            if !registry.checks().iter().any(|c| c.id == id) {
+                return Err(Error::new(format!(
+                    "unknown check `{id}`; `semops check --list` names them"
+                )));
+            }
+            let level = match level.to_ascii_lowercase().as_str() {
+                "violation" => "Violation",
+                "warning" => "Warning",
+                "info" => "Info",
+                _ => {
+                    return Err(Error::new(format!(
+                        "unknown severity `{level}` for {id}; expected Violation, Warning or Info"
+                    )))
+                }
+            };
+            map.insert(id.to_owned(), level);
+        }
+        Ok(Self(map))
+    }
+
+    /// `ID=LEVEL` pairs, as `--severity` takes them.
+    ///
+    /// # Errors
+    ///
+    /// A pair without `=`, or as for [`Severities::new`].
+    pub fn parse<S: AsRef<str>>(registry: &crate::Registry, pairs: &[S]) -> Result<Self, Error> {
+        let split = pairs
+            .iter()
+            .map(|p| {
+                let p = p.as_ref();
+                p.split_once('=')
+                    .map(|(id, level)| (id.trim(), level.trim()))
+                    .ok_or_else(|| {
+                        Error::new(format!("`{p}`: a severity is ID=LEVEL, as VOC-001=Violation"))
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::new(registry, split)
+    }
 }
 
 /// `triples` with every blank node replaced by a fresh one, consistently: what a parser does
