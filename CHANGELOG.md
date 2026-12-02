@@ -10,6 +10,11 @@ and `tarka/`, for their history before the workspace.
   `consolidated-ontology-quality-suite-python`. It skipped such a checkout as absent, so a
   local run checked nothing for most consumers. The remote is read from the git config, both
   `https://` and `git@` forms, and a worktree's too.
+- OWL 2 RL reports one contradiction of equality once. `a owl:sameAs b . a owl:differentFrom b`
+  gave three `eq-diff1` clashes, since equality replacement also derives `a differentFrom a`
+  and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
+  individual gave one `eq-diff2` clash per pair. Each is now reported once per pair of
+  equality classes, by the asserted pair of distinct terms where there is one.
 - `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
   first declares them. The parsers keep them in a hash map, so the order changed from run to
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside
