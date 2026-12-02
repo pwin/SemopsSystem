@@ -189,6 +189,21 @@ fn running_it_twice_adds_nothing_the_second_time() {
     );
 }
 
+/// The same with no `rdfs:subPropertyOf` in the data. rdfs6 writes `p rdfs:subPropertyOf
+/// p`, which makes `rdfs:subPropertyOf` a property, and a second run used to add
+/// `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf`.
+#[test]
+fn running_it_twice_adds_nothing_when_the_data_has_no_sub_properties() {
+    let mut engine = load(&format!(
+        "@prefix ex: <{EX}> .\n\
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\
+         ex:hasPet rdfs:domain ex:Owner .\n\
+         ex:alice ex:hasPet ex:rex .\n"
+    ));
+    assert!(run(&mut engine).added > 0);
+    assert_eq!(run(&mut engine).added, 0);
+}
+
 #[test]
 fn entailed_triples_are_separable_from_asserted_ones() {
     // The reason they go in their own graph: an inference can be undone, and a reader can
