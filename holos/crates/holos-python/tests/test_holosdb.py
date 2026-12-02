@@ -648,9 +648,9 @@ def test_explain_returns_the_plan_with_its_row_counts(tmp_path):
 
 def test_predicate_counts_cover_every_graph(tmp_path):
     s = Store()
-    s.add(f"{EX}a", f"{EX}p", f"{EX}b")
-    s.add(f"{EX}a", f"{EX}p", f"{EX}c")
-    s.add(f"{EX}a", f"{EX}q", f"{EX}b", graph=f"{EX}g")
+    s.add(f"{EX}a", f"{EX}p", f"<{EX}b>")
+    s.add(f"{EX}a", f"{EX}p", f"<{EX}c>")
+    s.add(f"{EX}a", f"{EX}q", f"<{EX}b>", graph=f"{EX}g")
     assert s.predicate_counts() == [(f"{EX}p", 2), (f"{EX}q", 1)]
 
 
@@ -918,3 +918,63 @@ def test_load_text_reads_rdf_from_memory():
         s.load_text(turtle)
     with pytest.raises(holosdb.HolosError):
         s.load_text("this is not turtle")
+
+
+# --- #60: prefixes in document order, the entailment graph in a query, the str-object trap
+
+# Decoys first, in a comment and in strings: a scanner that read them would put `mid` and
+# `alpha` ahead of `zeta`.
+ORDERED = """# @prefix mid: <http://not.example/> .
+<http://x.example/s> <http://x.example/p> "@prefix alpha: <http://not.example/> ." .
+<http://x.example/s> <http://x.example/q> \"\"\"
+@prefix mid: <http://not.example/> .
+\"\"\" .
+@prefix zeta: <http://z.example/> .
+PREFIX alpha: <http://a.example/>
+@prefix mid: <http://m.example/> .
+@prefix : <http://e.example/> .
+:y zeta:p mid:z ; alpha:q "" .
+"""
+
+
+def test_prefixes_come_in_the_order_the_document_declares_them(tmp_path):
+    expected = ["zeta", "alpha", "mid", ""]
+    # The parser keeps them in a hash map, whose order changed from run to run.
+    for _ in range(5):
+        assert list(holosdb.prefixes_text(ORDERED)) == expected
+    path = tmp_path / "module.ttl"
+    path.write_text(ORDERED, encoding="utf-8")
+    assert list(holosdb.prefixes(str(path))) == expected
+    assert holosdb.prefixes(str(path))["zeta"] == "http://z.example/"
+
+
+def test_query_sees_the_entailment_graph_through_default_graph():
+    s = Store()
+    s.load_text(
+        f"@prefix ex: <{EX}> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+        "ex:Dog rdfs:subClassOf ex:Animal . ex:rex a ex:Dog .\n"
+    )
+    s.entail()
+    q = f"SELECT ?c WHERE {{ <{EX}rex> a ?c }}"
+    assert {r["c"] for r in s.query(q)} == {f"{EX}Dog"}, "the default graph alone, as before"
+    both = [holosdb.DEFAULT_GRAPH, holosdb.IRI(ENTAILED)]
+    assert {r["c"] for r in s.query(q, default_graph=both)} == {f"{EX}Dog", f"{EX}Animal"}
+    assert {r["c"] for r in s.query(q, default_graph=[ENTAILED])} == {f"{EX}Animal"}
+    assert s.explain(q, default_graph=both) is not None
+    with pytest.raises(ValueError):
+        s.query(q, default_graph=[holosdb.BlankNode("g")])
+
+
+def test_a_str_object_that_reads_as_an_iri_warns_and_stays_a_literal():
+    s = Store()
+    s.add(f"{EX}rex", f"{RDF_NS}type", f"<{EX}Dog>")
+    with pytest.warns(UserWarning, match=r"IRI\("):
+        found = s.subjects(f"{RDF_NS}type", f"{EX}Dog")
+    assert found == [], "a literal, so nothing matches"
+    assert s.subjects(f"{RDF_NS}type", holosdb.IRI(f"{EX}Dog")) == [f"{EX}rex"]
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        s.add(f"{EX}rex", f"{EX}name", "Rex")  # ordinary text: no warning
+        s.add(f"{EX}rex", f"{EX}note", holosdb.Literal(f"{EX}Dog"))  # a literal, said so

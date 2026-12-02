@@ -84,12 +84,20 @@ store.triples(predicate=EX + "name", graph=DEFAULT_GRAPH)  # or graph=EX + "g"; 
 An `IRI` compares and hashes equal to its plain string, so either works as a set member or a
 dict key; a `Literal` is equal only to the same literal. A subject or predicate given as a
 `str` is an IRI; an object given as a `str` is a plain literal, as `add` takes it, so pass an
-`IRI` to match an IRI there. `principal` and `policy` apply as they do to `query`.
+`IRI` (or `"<...>"`) to match an IRI there. An object `str` that reads as an absolute IRI
+(`http:`, `https:` or `urn:`) still is a literal, and gives a `UserWarning` saying so;
+`Literal(...)` keeps it a literal without one. `principal` and `policy` apply as they do to
+`query`.
 
 `store.load_text(turtle, format="turtle", base=...)` loads RDF held in a `str` or `bytes`, as
 `load` loads a file. `holosdb.prefixes("ontology.ttl")` (or `prefixes_text(turtle)`) gives the
-prefixes a document declares, which a store does not keep, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes
-them back.
+prefixes a document declares, which a store does not keep, in the order it first declares
+them, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes them
+back, sorted by name, as the Turtle and TriG writers always write them.
+
+`store.entail()` writes its conclusions into a graph of their own. A query sees them with
+`default_graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]`, as the CLI's
+`--default-graph` does, so the asserted and the inferred stay apart: no `ADD ... TO DEFAULT`.
 
 ## Memory as the store, a file as the backup
 

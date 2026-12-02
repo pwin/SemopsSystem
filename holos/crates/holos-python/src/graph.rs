@@ -554,26 +554,36 @@ pub fn prefixes_text<'py>(
     to_dict(py, declared)
 }
 
-/// The prefixes a document declares, read through to its end, where they are all known.
+/// The prefixes a document declares, read through to its end, where they are all known, in
+/// the order it first declares them.
+///
+/// The parser keeps them in a `HashMap`, so its order changed from run to run; the order is
+/// recovered from the bytes the parser reads (see [`crate::prefix_order`]).
 fn declared(
     format: oxrdfio::RdfFormat,
     reader: impl std::io::Read,
     base: Option<&str>,
 ) -> Result<Vec<(String, String)>, String> {
+    let mut scanner = crate::prefix_order::Scanner::new(format);
     let mut parser = oxrdfio::RdfParser::from_format(format);
     if let Some(base) = base {
         parser = parser
             .with_base_iri(base)
             .map_err(|e| format!("base <{base}>: {e}"))?;
     }
-    let mut parser = parser.for_reader(reader);
+    let mut parser = parser.for_reader(crate::prefix_order::Tee {
+        inner: reader,
+        scanner: &mut scanner,
+    });
     for quad in parser.by_ref() {
         quad.map_err(|e| e.to_string())?;
     }
-    Ok(parser
+    let pairs = parser
         .prefixes()
         .map(|(prefix, namespace)| (prefix.to_owned(), namespace.to_owned()))
-        .collect())
+        .collect();
+    drop(parser);
+    Ok(scanner.order(pairs))
 }
 
 fn to_dict(py: Python<'_>, declared: Vec<(String, String)>) -> PyResult<Bound<'_, PyDict>> {
@@ -584,8 +594,9 @@ fn to_dict(py: Python<'_>, declared: Vec<(String, String)>) -> PyResult<Bound<'_
     Ok(dict)
 }
 
-/// `{prefix: namespace}` from Python, sorted by prefix so the output does not depend on the
-/// dict's order.
+/// `{prefix: namespace}` from Python, sorted by prefix. The Turtle and TriG writers keep
+/// their prefixes in a `BTreeMap` and write them by name whatever order they are given, so
+/// sorting here only says so: the output is the same for any order of the dict.
 pub(crate) fn prefix_pairs(
     prefixes: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<Vec<(String, String)>> {
