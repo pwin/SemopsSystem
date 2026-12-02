@@ -213,6 +213,7 @@ class Store:
         timeout: float | None = None,
         reorder: bool = False,
         limit: int | None = None,
+        default_graph: list[GraphLike] | None = None,
     ) -> list[QuerySolution] | list[str] | bool: ...
     def explain(
         self,
@@ -223,6 +224,7 @@ class Store:
         base_iri: str | None = None,
         timeout: float | None = None,
         reorder: bool = False,
+        default_graph: list[GraphLike] | None = None,
     ) -> dict[str, Any]: ...
     def predicate_counts(self) -> list[tuple[str, int]]: ...
     def update(

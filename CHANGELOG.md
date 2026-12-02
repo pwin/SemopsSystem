@@ -10,6 +10,19 @@ and `tarka/`, for their history before the workspace.
   and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
   individual gave one `eq-diff2` clash per pair. Each is now reported once per pair of
   equality classes, by the asserted pair of distinct terms where there is one.
+- `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
+  first declares them. The parsers keep them in a hash map, so the order changed from run to
+  run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside
+  strings, IRIs and comments) and RDF/XML, and other formats are sorted by name. Writing is
+  unchanged: the Turtle and TriG writers sort prefixes by name (#60).
+- `Store.query()` and `Store.explain()` take `default_graph`, a list of `DEFAULT_GRAPH` and
+  IRIs that together are the query's default graph, as the CLI's `--default-graph` does:
+  `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` reads what `entail()` concluded
+  alongside what was asserted, without `ADD ... TO DEFAULT` mixing them for good (#60).
+- An object given as a `str` that reads as an absolute IRI (`http:`, `https:`, `urn:`) is
+  still a plain literal, as it always was, and now gives a `UserWarning` naming `IRI(...)`,
+  since a lookup with one matched nothing and said nothing. A comment in the code that said
+  such a string was taken as an IRI was wrong, and is corrected (#60).
 
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found

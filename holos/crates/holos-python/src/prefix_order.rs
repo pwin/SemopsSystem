@@ -1,0 +1,361 @@
+//! The order a document declares its prefixes in.
+//!
+//! The parsers keep the prefixes they read in a `HashMap`, so `prefixes()` came back in an
+//! order that changed from run to run, and a module written back out with them made a noisy
+//! diff. The parser stays the authority on which prefixes there are and what they map to;
+//! this only finds where each is first declared, from the bytes the parser reads, as they
+//! stream past.
+//!
+//! For Turtle, TriG and N3 it finds `@prefix p:` and `PREFIX p:` (any case), outside
+//! strings, IRIs and comments. A word that only looks like the keyword can only name a
+//! prefix the document has already declared, since a prefix must be declared before it is
+//! used, so it never moves a first declaration earlier. For RDF/XML it finds `xmlns:p=` and
+//! `xmlns=`. Other formats have no order to recover, and the prefixes are sorted by name.
+
+use std::collections::HashMap;
+use std::io::Read;
+
+/// Where each prefix was first declared, in order.
+#[derive(Default)]
+pub(crate) struct Scanner {
+    kind: Kind,
+    state: State,
+    /// The word being read in [`State::Normal`], up to a few bytes past the longest keyword.
+    word: Vec<u8>,
+    /// The prefix name being read after a keyword.
+    name: Vec<u8>,
+    order: HashMap<String, usize>,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    #[default]
+    Other,
+    Turtle,
+    RdfXml,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum State {
+    #[default]
+    Normal,
+    Comment,
+    Iri,
+    /// A string: its quote, whether it is long (`"""`), and how many closing quotes a long
+    /// one has seen in a row.
+    Str {
+        quote: u8,
+        long: bool,
+        run: u8,
+    },
+    /// The byte after a backslash in a string.
+    Escape {
+        quote: u8,
+        long: bool,
+    },
+    /// One quote seen: a short string, unless a second follows.
+    OneQuote(u8),
+    /// Two of a quote seen: an empty short string, or the start of a long one.
+    TwoQuotes(u8),
+    /// After a keyword, before the name.
+    AfterKeyword,
+    /// Reading the name up to its `:`.
+    Name,
+}
+
+impl Scanner {
+    pub(crate) fn new(format: oxrdfio::RdfFormat) -> Self {
+        let kind = match format {
+            oxrdfio::RdfFormat::Turtle | oxrdfio::RdfFormat::TriG | oxrdfio::RdfFormat::N3 => {
+                Kind::Turtle
+            }
+            oxrdfio::RdfFormat::RdfXml => Kind::RdfXml,
+            _ => Kind::Other,
+        };
+        Self {
+            kind,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn feed(&mut self, bytes: &[u8]) {
+        match self.kind {
+            Kind::Turtle => bytes.iter().for_each(|&b| self.turtle(b)),
+            Kind::RdfXml => bytes.iter().for_each(|&b| self.xml(b)),
+            Kind::Other => {}
+        }
+    }
+
+    fn found(&mut self, name: &[u8]) {
+        let next = self.order.len();
+        self.order
+            .entry(String::from_utf8_lossy(name).into_owned())
+            .or_insert(next);
+    }
+
+    fn turtle(&mut self, b: u8) {
+        self.state = match self.state {
+            State::Comment => {
+                if b == b'\n' || b == b'\r' {
+                    State::Normal
+                } else {
+                    State::Comment
+                }
+            }
+            State::Iri => {
+                if b == b'>' {
+                    State::Normal
+                } else {
+                    State::Iri
+                }
+            }
+            State::Escape { quote, long } => State::Str {
+                quote,
+                long,
+                run: 0,
+            },
+            State::OneQuote(quote) => {
+                if b == quote {
+                    State::TwoQuotes(quote)
+                } else {
+                    // A short string's first byte, read as one.
+                    self.state = State::Str {
+                        quote,
+                        long: false,
+                        run: 0,
+                    };
+                    return self.turtle(b);
+                }
+            }
+            State::TwoQuotes(quote) => {
+                if b == quote {
+                    State::Str {
+                        quote,
+                        long: true,
+                        run: 0,
+                    }
+                } else {
+                    // `""` was an empty string; this byte is read afresh.
+                    self.state = State::Normal;
+                    return self.turtle(b);
+                }
+            }
+            State::Str { quote, long, run } => {
+                if b == b'\\' {
+                    State::Escape { quote, long }
+                } else if b == quote {
+                    if !long || run == 2 {
+                        State::Normal
+                    } else {
+                        State::Str {
+                            quote,
+                            long,
+                            run: run + 1,
+                        }
+                    }
+                } else if !long && (b == b'\n' || b == b'\r') {
+                    State::Normal
+                } else {
+                    State::Str {
+                        quote,
+                        long,
+                        run: 0,
+                    }
+                }
+            }
+            State::AfterKeyword => {
+                if b.is_ascii_whitespace() {
+                    State::AfterKeyword
+                } else if b == b':' {
+                    // The empty prefix.
+                    self.found(b"");
+                    State::Normal
+                } else {
+                    self.name.clear();
+                    self.name.push(b);
+                    State::Name
+                }
+            }
+            State::Name => {
+                if b == b':' {
+                    let name = std::mem::take(&mut self.name);
+                    self.found(&name);
+                    State::Normal
+                } else if b.is_ascii_whitespace() || self.name.len() > 1024 {
+                    State::Normal
+                } else {
+                    self.name.push(b);
+                    State::Name
+                }
+            }
+            State::Normal => self.normal(b),
+        };
+    }
+
+    fn normal(&mut self, b: u8) -> State {
+        let word_byte = b.is_ascii_alphanumeric() || b == b'@' || b == b'_' || b == b'-';
+        if word_byte {
+            if self.word.len() < 16 {
+                self.word.push(b);
+            }
+            return State::Normal;
+        }
+        let keyword = self.word == b"@prefix" || self.word.eq_ignore_ascii_case(b"prefix");
+        self.word.clear();
+        match b {
+            b'#' => State::Comment,
+            b'<' => State::Iri,
+            b'"' | b'\'' => State::OneQuote(b),
+            _ if keyword && b.is_ascii_whitespace() => State::AfterKeyword,
+            _ => State::Normal,
+        }
+    }
+
+    /// `xmlns:p=` and `xmlns=`, wherever they appear: only names the parser reports are
+    /// kept, so one inside a comment can at worst order a declared prefix by an earlier
+    /// mention.
+    fn xml(&mut self, b: u8) {
+        match self.state {
+            State::Name => {
+                if b == b'=' || b.is_ascii_whitespace() {
+                    let name = std::mem::take(&mut self.name);
+                    self.found(&name);
+                    self.state = State::Normal;
+                } else if self.name.len() > 1024 {
+                    self.state = State::Normal;
+                } else {
+                    self.name.push(b);
+                }
+            }
+            _ => {
+                if self.word.len() == 5 && self.word == b"xmlns" {
+                    self.word.clear();
+                    match b {
+                        b':' => {
+                            self.name.clear();
+                            self.state = State::Name;
+                            return;
+                        }
+                        b'=' => {
+                            self.found(b"");
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                if b.is_ascii_alphanumeric() {
+                    self.word.push(b);
+                    if self.word.len() > 5 {
+                        self.word.remove(0);
+                    }
+                } else {
+                    self.word.clear();
+                }
+            }
+        }
+    }
+
+    /// `pairs` in the order their prefixes were first declared; any the scan did not see,
+    /// and every one for a format with no order, after them, by name.
+    pub(crate) fn order(&self, mut pairs: Vec<(String, String)>) -> Vec<(String, String)> {
+        pairs.sort_by(|(a, _), (b, _)| {
+            let key = |p: &String| self.order.get(p).copied().unwrap_or(usize::MAX);
+            key(a).cmp(&key(b)).then_with(|| a.cmp(b))
+        });
+        pairs
+    }
+}
+
+/// A reader that shows the scanner every byte the parser reads.
+pub(crate) struct Tee<'a, R> {
+    pub(crate) inner: R,
+    pub(crate) scanner: &'a mut Scanner,
+}
+
+impl<R: Read> Read for Tee<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.scanner.feed(&buf[..n]);
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn order(format: oxrdfio::RdfFormat, text: &str, names: &[&str]) -> Vec<String> {
+        let mut s = Scanner::new(format);
+        // In small pieces, so a keyword or a name split across reads is still found.
+        for chunk in text.as_bytes().chunks(3) {
+            s.feed(chunk);
+        }
+        let pairs = names
+            .iter()
+            .map(|n| ((*n).to_owned(), String::new()))
+            .collect();
+        s.order(pairs).into_iter().map(|(p, _)| p).collect()
+    }
+
+    const TTL: oxrdfio::RdfFormat = oxrdfio::RdfFormat::Turtle;
+
+    #[test]
+    fn document_order_both_spellings() {
+        let text = "@prefix zz: <http://z/> .\nPREFIX aa: <http://a/>\nprefix : <http://e/>\n@prefix mm: <http://m/> .\n";
+        assert_eq!(
+            order(TTL, text, &["aa", "", "mm", "zz"]),
+            ["zz", "aa", "", "mm"]
+        );
+    }
+
+    #[test]
+    fn strings_iris_and_comments_are_skipped() {
+        let text = r#"# @prefix a: <http://not-here/> .
+<http://s> <http://p> '@prefix a: <http://not/> .' , '''
+@prefix a: <x> .''' , "" , ''.
+@prefix b: <http://b/> .
+b:x b:says "@prefix a: <http://not/> ." ; b:long """
+@prefix a: <x> ." still a string
+""" ; b:empty "" ; b:iri <http://h/#@prefix> .
+@prefix a: <http://a/> .
+"#;
+        assert_eq!(order(TTL, text, &["a", "b"]), ["b", "a"]);
+    }
+
+    #[test]
+    fn a_word_that_looks_like_the_keyword_moves_nothing() {
+        // `b:prefix` followed by a name: that name was declared before, so its place holds.
+        let text = "@prefix c: <http://c/> .\n@prefix b: <http://b/> .\nb:prefix c:x b:o .\n@prefix a: <http://a/> .\n";
+        assert_eq!(order(TTL, text, &["a", "b", "c"]), ["c", "b", "a"]);
+    }
+
+    #[test]
+    fn a_redeclared_prefix_keeps_its_first_place() {
+        let text =
+            "@prefix b: <http://b/> .\n@prefix a: <http://a/> .\n@prefix b: <http://b2/> .\n";
+        assert_eq!(order(TTL, text, &["a", "b"]), ["b", "a"]);
+    }
+
+    #[test]
+    fn rdf_xml_declarations_in_order() {
+        let text = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:z="http://z/" xmlns="http://d/" xmlns:a="http://a/"/>"#;
+        assert_eq!(
+            order(oxrdfio::RdfFormat::RdfXml, text, &["a", "", "rdf", "z"]),
+            ["rdf", "z", "", "a"]
+        );
+    }
+
+    #[test]
+    fn a_format_without_order_is_sorted_by_name() {
+        assert_eq!(
+            order(
+                oxrdfio::RdfFormat::JsonLd {
+                    profile: oxrdfio::JsonLdProfileSet::empty()
+                },
+                "{}",
+                &["b", "a"]
+            ),
+            ["a", "b"]
+        );
+    }
+}
