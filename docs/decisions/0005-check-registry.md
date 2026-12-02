@@ -83,7 +83,12 @@ Three differences were found, and none is a different finding:
   retires the other two copies. Until then all three must be kept equal.
 - The fixtures make 35 of the 42 portable checks fire. The other seven (`QUA-005`,
   `QUA-006`, `QUA-008` and `REA-001` to `REA-004`) are held only by their queries executing,
-  and 19 registry checks are not run by `semops check` at all: 17 have no portable query
-  (`CNF-001` to `CNF-005`, the reasoner-backed `REA-005` to `REA-022`, `TQL-001` to
-  `TQL-003` and `VOC-001`, which the suite runs from Python stages), and `TQL-004` and
-  `TQL-005` read the TARQL BIND facts graph, not an ontology.
+  and 18 registry checks are not run by `semops check` at all: 16 have no portable query
+  (`CNF-001` to `CNF-005` and `TQL-001` to `TQL-003`, which the suite runs from Python
+  stages, and the reasoner- and profile-backed `REA-005` to `REA-022`), and `TQL-004` and
+  `TQL-005` read the TARQL BIND facts graph, not an ontology. `semops check --list` marks
+  them `not run`, with the reason, and JUnit reports them as skipped.
+- `VOC-001` was listed here as a Python stage too, but the suite never ran it: it lists it
+  as the VS Code extension's, which runs it from its own code. `src/run/vocabulary.rs` now
+  runs it natively, under every engine, as `src/run/literal.rs` runs `DAT-001` over
+  literals, so `semops check` runs 43 checks.

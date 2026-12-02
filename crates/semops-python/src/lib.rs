@@ -137,11 +137,17 @@ fn check_text<'py>(
 }
 
 /// The registry's checks, in its order, as dicts: `id`, `category`, `metric`,
-/// `default_severity`, `title`, `description`, `remediation`.
+/// `default_severity`, `title`, `description`, `remediation`, and how `check` runs it:
+/// `sparql` and `shacl` (whether it has that formulation), `native` (the source name of the
+/// native code that runs it under every engine, or `None`), `runs`, and `not_run` (why
+/// nothing runs it, or `None`). The registry also lists checks that only the Python suite
+/// or the VS Code extension runs; `runs` is `False` for those.
 #[pyfunction]
 fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
+    let registry = semops_checks::Registry::builtin();
+    let coverage = run::coverage(registry).map_err(|e| PyValueError::new_err(e.to_string()))?;
     let list = PyList::empty(py);
-    for c in semops_checks::Registry::builtin().checks() {
+    for (c, how) in registry.checks().iter().zip(&coverage) {
         let d = PyDict::new(py);
         d.set_item("id", &c.id)?;
         d.set_item("category", &c.category)?;
@@ -150,6 +156,11 @@ fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         d.set_item("title", &c.title)?;
         d.set_item("description", &c.description)?;
         d.set_item("remediation", &c.remediation)?;
+        d.set_item("sparql", how.sparql)?;
+        d.set_item("shacl", how.shacl)?;
+        d.set_item("native", how.native)?;
+        d.set_item("runs", how.runs())?;
+        d.set_item("not_run", how.not_run)?;
         list.append(d)?;
     }
     Ok(list)
