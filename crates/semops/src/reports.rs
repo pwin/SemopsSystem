@@ -48,14 +48,20 @@ fn finding_line(f: &Finding) -> String {
 /// any finding no check claims. `gate` is the rank at or below which a finding fails its
 /// case (0 Violation, 1 Warning, 2 Info), or `None` when nothing fails.
 ///
-/// A check that does not run under `engine` (see [`Coverage::runs_under`]) is skipped, with
-/// the reason: shown as passing, it would read as a check the graph had passed.
+/// A check that does not run under `engine`, with or without the data given apart (`data`;
+/// see [`Coverage::runs_under`]), is skipped, with the reason: shown as passing, it would
+/// read as a check the graph had passed.
 #[must_use]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the run, and what it was asked to do"
+)]
 pub fn junit(
     report: &Run,
     registry: &Registry,
     coverage: &[Coverage],
     engine: Engine,
+    data: bool,
     gate: Option<u8>,
     rank: fn(&str) -> u8,
 ) -> String {
@@ -136,7 +142,7 @@ pub fn junit(
         let skip = coverage
             .iter()
             .find(|c| c.id == check.id)
-            .and_then(|c| c.not_run_under(engine));
+            .and_then(|c| c.not_run_under(engine, data));
         case(
             &format!("semops.check.{}", check.category),
             &format!("{}: {}", check.id, check.title),

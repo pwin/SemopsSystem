@@ -93,19 +93,43 @@ fn run_checks<'py>(
 /// does.
 ///
 /// `engine` is `"both"` (the default: the shapes and the queries, merged), `"sparql"` or
-/// `"shacl"`. Returns a dict: `findings`, a list of dicts (`check_id`, `category`,
-/// `title`, `severity`, `focus_node`, `focus_is_blank`, `path`, `value`, `message`,
-/// `remediation`, `sources`); `failed`, the checks whose query did not run; and
-/// `complete`, false when there are any.
+/// `"shacl"`. `data`, a list of files, is checked against the ontology `paths` give, as
+/// `semops check --data` does: every check reads the two together, and CNF-001 to CNF-005
+/// also compare the data with the ontology's declarations. Returns a dict: `findings`, a
+/// list of dicts (`check_id`, `category`, `title`, `severity`, `focus_node`,
+/// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`); `failed`, the
+/// checks whose query did not run; and `complete`, false when there are any.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both"))]
-fn check<'py>(py: Python<'py>, paths: Vec<String>, engine: &str) -> PyResult<Bound<'py, PyDict>> {
+#[pyo3(signature = (*paths, engine = "both", data = None))]
+fn check<'py>(
+    py: Python<'py>,
+    paths: Vec<String>,
+    engine: &str,
+    data: Option<Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
     }
     let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
     let triples = run::load(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
-    run_checks(py, &triples, engine)
+    let Some(data) = data.filter(|d| !d.is_empty()) else {
+        return run_checks(py, &triples, engine);
+    };
+    let data: Vec<&Path> = data.iter().map(Path::new).collect();
+    let data = run::load(&data).map_err(|e| PyIOError::new_err(e.to_string()))?;
+    let engine = self::engine(engine)?;
+    let outcome = py
+        .detach(|| {
+            run::check_with_data(
+                &triples,
+                &data,
+                semops_checks::Registry::builtin(),
+                &semops_checks::queries(),
+                engine,
+            )
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    to_python(py, outcome)
 }
 
 /// The quality checks over RDF text rather than files. `format` is a media type or a file
@@ -139,8 +163,8 @@ fn check_text<'py>(
 /// The registry's checks, in its order, as dicts: `id`, `category`, `metric`,
 /// `default_severity`, `title`, `description`, `remediation`, and how `check` runs it:
 /// `sparql` and `shacl` (whether it has that formulation), `native` (the source name of the
-/// native code that runs it under every engine, or `None`), `runs`, and `not_run` (why
-/// nothing runs it, or `None`). The registry also lists checks that only the Python suite
+/// native code that runs it under every engine, or `None`), `with_data` (it runs only when
+/// `check` is given `data`), `runs`, and `not_run` (why nothing runs it, or `None`). The registry also lists checks that only the Python suite
 /// or the VS Code extension runs; `runs` is `False` for those.
 #[pyfunction]
 fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
@@ -159,6 +183,7 @@ fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         d.set_item("sparql", how.sparql)?;
         d.set_item("shacl", how.shacl)?;
         d.set_item("native", how.native)?;
+        d.set_item("with_data", how.with_data)?;
         d.set_item("runs", how.runs())?;
         d.set_item("not_run", how.not_run)?;
         list.append(d)?;

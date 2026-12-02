@@ -123,7 +123,15 @@ fn the_registry_can_be_listed() {
     );
     assert!(row("VOC-001").contains(" native "), "{}", row("VOC-001"));
     assert!(row("TQL-004").contains(" not run "), "{}", row("TQL-004"));
-    assert!(stdout.contains("43 run, 18 do not:"), "{stdout}");
+    assert!(
+        row("CNF-003").contains(" with --data "),
+        "{}",
+        row("CNF-003")
+    );
+    assert!(
+        stdout.contains("48 run (5 of them only with --data), 13 do not:"),
+        "{stdout}"
+    );
     assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
 }
 
@@ -137,7 +145,24 @@ fn junit_skips_the_checks_that_do_not_run() {
         xml[start..end].to_owned()
     };
     let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
-    assert!(xml.contains("skipped=\"18\""), "the 18 nothing runs");
+    assert!(
+        xml.contains("skipped=\"18\""),
+        "the 13 nothing runs, and the 5 that need --data"
+    );
+    assert!(case(&xml, "CNF-003").contains("<skipped message=\"compares a data graph"));
+    // With the data given apart, CNF runs and only the 13 are skipped.
+    let ontology = fixture("conformance/ontology.ttl");
+    let data = fixture("conformance/data.ttl");
+    let (_, with_data, _) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        "--data",
+        data.to_str().expect("path"),
+        "--format",
+        "junit",
+    ]);
+    assert!(with_data.contains("skipped=\"13\""), "{with_data}");
+    assert!(!case(&with_data, "CNF-003").contains("<skipped"));
     assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
     assert!(
         !case(&xml, "VOC-001").contains("<skipped"),
@@ -283,4 +308,50 @@ fn repair_appends_what_it_adds_and_rewrites_only_when_it_must() {
             "{fixed} still fires after its repair"
         );
     }
+}
+
+/// `--data`: the data checked against the ontology the files give, as well as with it.
+#[test]
+fn data_given_apart_is_checked_against_the_ontology() {
+    let ontology = fixture("conformance/ontology.ttl");
+    let data = fixture("conformance/data.ttl");
+    let (code, json, _) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        "--data",
+        data.to_str().expect("path"),
+        "--format",
+        "json",
+        "--fail-on",
+        "never",
+    ]);
+    assert_eq!(code, 0);
+    let findings: Vec<serde_json::Value> = serde_json::from_str(&json).expect("JSON");
+    let cnf: Vec<&serde_json::Value> = findings
+        .iter()
+        .filter(|f| {
+            f["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("CNF-"))
+        })
+        .collect();
+    assert_eq!(cnf.len(), 10, "every case the fixture seeds");
+    assert!(
+        cnf.iter()
+            .all(|f| f["sources"] == serde_json::json!(["data"]))
+    );
+    assert!(cnf.iter().any(|f| f["check_id"] == "CNF-004"
+        && f["focus_node"] == "Bob"
+        && f["path"] == "https://example.org/cnf/name"));
+    // The same files, all given as one graph: no CNF, since nothing tells use from declaration.
+    let (_, json, _) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        data.to_str().expect("path"),
+        "--format",
+        "json",
+        "--fail-on",
+        "never",
+    ]);
+    assert!(!json.contains("\"CNF-"));
 }
