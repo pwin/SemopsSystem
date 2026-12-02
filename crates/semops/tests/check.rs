@@ -108,6 +108,45 @@ fn the_registry_can_be_listed() {
     assert_eq!(code, 0);
     assert!(stdout.contains("STR-001"));
     assert!(stdout.contains("61 checks"));
+    // Each check says how it runs, and the ones nothing runs say so, with the reason.
+    let row = |id: &str| {
+        stdout
+            .lines()
+            .find(|l| l.starts_with(id))
+            .unwrap_or_else(|| panic!("{id} listed"))
+            .to_owned()
+    };
+    assert!(
+        row("STR-001").contains(" sparql+shacl "),
+        "{}",
+        row("STR-001")
+    );
+    assert!(row("VOC-001").contains(" native "), "{}", row("VOC-001"));
+    assert!(row("TQL-004").contains(" not run "), "{}", row("TQL-004"));
+    assert!(stdout.contains("43 run, 18 do not:"), "{stdout}");
+    assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
+}
+
+#[test]
+fn junit_skips_the_checks_that_do_not_run() {
+    let domain = fixture("ontology/domain.ttl");
+    let domain = domain.to_str().expect("path");
+    let case = |xml: &str, id: &str| -> String {
+        let start = xml.find(&format!("name=\"{id}:")).expect(id);
+        let end = start + xml[start..].find("</testcase>").expect("closed");
+        xml[start..end].to_owned()
+    };
+    let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
+    assert!(xml.contains("skipped=\"18\""), "the 18 nothing runs");
+    assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
+    assert!(
+        !case(&xml, "VOC-001").contains("<skipped"),
+        "native code runs under every engine"
+    );
+    // A check with only a query does not run when only the shapes do.
+    let (_, xml, _) = semops(&["check", domain, "--format", "junit", "--engine", "shacl"]);
+    assert!(case(&xml, "STR-005").contains("<skipped message=\"has no SHACL formulation"));
+    assert!(!case(&xml, "STR-001").contains("<skipped"));
 }
 
 #[test]

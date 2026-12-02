@@ -13,10 +13,12 @@
 //! Every shape has a portable twin, so [`Engine::Sparql`] and [`Engine::Both`] find the same
 //! things and differ only in which formulation's message a finding keeps (the shape's, when
 //! both report it). Not every query has a shape, so [`Engine::Shacl`] alone finds less: 54
-//! findings against 64 on the suite's `domain.ttl`, as the suite's own run does. The literal
-//! check runs under every engine, since it covers what neither formulation can see. The
-//! findings are merged and ordered as the suite merges and orders them (`checks/merge.py`),
-//! and `tests/parity.rs` holds each engine to the suite's own output.
+//! findings against 64 on the suite's `domain.ttl`, as the suite's own run does. Two checks
+//! are native code and run under every engine: the literal check (`DAT-001` over every
+//! literal), which covers what neither formulation can see, and `VOC-001`, which has no
+//! formulation at all (see [`vocabulary`]). [`coverage`] says which of the registry's checks
+//! run, and how. The findings are merged and ordered as the suite merges and orders them
+//! (`checks/merge.py`), and `tests/parity.rs` holds each engine to the suite's own output.
 //!
 //! One difference is deliberate. The suite parses with rdflib, which rewrites some literals
 //! as it parses (`"yesplz"^^xsd:boolean` becomes `"false"`), so a finding about such a
@@ -26,6 +28,7 @@
 mod literal;
 mod merge;
 mod shacl;
+pub mod vocabulary;
 
 pub use merge::Finding;
 pub use shacl::shapes_graph;
@@ -184,10 +187,167 @@ pub fn check_with(
         portable(triples, registry, queries)?
     };
     let literals = merge::extract(&literal::check(triples), registry, literal::SOURCE);
+    let vocabulary = merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE);
     Ok(Run {
-        findings: merge::unify(vec![shacl, sparql, literals]),
+        findings: merge::unify(vec![shacl, sparql, literals, vocabulary]),
         queries: outcomes,
     })
+}
+
+/// The checks that are native code, with the source their findings carry. They run under
+/// every [`Engine`].
+pub const NATIVE: [(&str, &str); 2] = [
+    ("DAT-001", literal::SOURCE),
+    ("VOC-001", vocabulary::SOURCE),
+];
+
+/// How one of the registry's checks runs here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Coverage {
+    pub id: String,
+    /// A portable query, which runs under [`Engine::Sparql`] and [`Engine::Both`].
+    pub sparql: bool,
+    /// A shape, which runs under [`Engine::Shacl`] and [`Engine::Both`].
+    pub shacl: bool,
+    /// Native code, which runs under every engine: the source its findings carry.
+    pub native: Option<&'static str>,
+    /// Why nothing runs it, when nothing does.
+    pub not_run: Option<&'static str>,
+}
+
+impl Coverage {
+    /// Whether anything runs the check, under some engine.
+    #[must_use]
+    pub fn runs(&self) -> bool {
+        self.sparql || self.shacl || self.native.is_some()
+    }
+
+    /// Whether the check runs under `engine`: native code always, a query under
+    /// [`Engine::Sparql`] and [`Engine::Both`], a shape under [`Engine::Shacl`] and
+    /// [`Engine::Both`].
+    #[must_use]
+    pub fn runs_under(&self, engine: Engine) -> bool {
+        self.native.is_some()
+            || (self.sparql && engine != Engine::Shacl)
+            || (self.shacl && engine != Engine::Sparql)
+    }
+
+    /// Why the check does not run under `engine`, or `None` when it does.
+    #[must_use]
+    pub fn not_run_under(&self, engine: Engine) -> Option<&'static str> {
+        if self.runs_under(engine) {
+            return None;
+        }
+        self.not_run.or(Some(match engine {
+            Engine::Shacl => "has no SHACL formulation, and --engine shacl runs only the shapes",
+            Engine::Sparql | Engine::Both => {
+                "has no SPARQL formulation, and --engine sparql runs only the queries"
+            }
+        }))
+    }
+
+    /// `sparql`, `shacl` and `native`, those that apply, joined with `+`; `not run` for none.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let parts: Vec<&str> = [
+            (self.sparql, "sparql"),
+            (self.shacl, "shacl"),
+            (self.native.is_some(), "native"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect();
+        if parts.is_empty() {
+            "not run".to_owned()
+        } else {
+            parts.join("+")
+        }
+    }
+}
+
+/// Which of the registry's checks run here, and how, in the registry's order.
+///
+/// The registry describes every check the suite and the extension know, and some run only
+/// there: from the suite's Python stages, or with a reasoner. Listing them without saying so
+/// reads as a promise that `semops check` runs them.
+///
+/// # Errors
+///
+/// If the embedded shapes do not parse, which the tests rule out.
+pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
+    use std::collections::BTreeSet;
+
+    let queries = crate::queries();
+    let portable: BTreeSet<&str> = queries
+        .iter()
+        .filter(|q| !q.subject_specific)
+        .map(|q| q.id)
+        .collect();
+    let facts_graph: BTreeSet<&str> = queries
+        .iter()
+        .filter(|q| q.subject_specific)
+        .map(|q| q.id)
+        .collect();
+
+    // Every node shape, and every property shape one holds, resolved as a finding from it
+    // would be.
+    let graph = shapes_graph()?;
+    let node_shape = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#NodeShape");
+    let property = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#property");
+    let shapes = graph
+        .subjects_for_predicate_object(oxrdf::vocab::rdf::TYPE, node_shape)
+        .chain(
+            graph
+                .triples_for_predicate(property)
+                .filter_map(|t| match t.object {
+                    oxrdf::TermRef::NamedNode(n) => Some(n.into()),
+                    oxrdf::TermRef::BlankNode(b) => Some(b.into()),
+                    _ => None,
+                }),
+        );
+    let shaped: BTreeSet<String> = shapes
+        .filter_map(|shape| registry.resolve_in_shapes(None, Some(shape), &graph))
+        .map(str::to_owned)
+        .collect();
+
+    Ok(registry
+        .checks()
+        .iter()
+        .map(|check| {
+            let id = check.id.as_str();
+            let mut coverage = Coverage {
+                id: check.id.clone(),
+                sparql: portable.contains(id),
+                shacl: shaped.contains(id),
+                native: NATIVE
+                    .iter()
+                    .find(|(n, _)| *n == id)
+                    .map(|(_, source)| *source),
+                not_run: None,
+            };
+            if !coverage.runs() {
+                coverage.not_run = Some(if facts_graph.contains(id) {
+                    "reads the TARQL BIND facts graph, which semops does not build"
+                } else {
+                    match check.category.as_str() {
+                        "conformance" => {
+                            "compares a data graph with an ontology's declarations, which \
+                             semops check does not yet take separately"
+                        }
+                        "tarql" => "reads TARQL query files, which semops check does not take",
+                        "reasoning" => {
+                            "needs a reasoner or an OWL 2 profile checker, which semops does not \
+                             have"
+                        }
+                        _ => {
+                            "has no formulation here: the suite or the extension runs it from code"
+                        }
+                    }
+                });
+            }
+            coverage
+        })
+        .collect())
 }
 
 /// The portable arm: every query on HOLOS, its results as findings.

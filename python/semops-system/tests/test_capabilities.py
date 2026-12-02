@@ -67,6 +67,14 @@ ex:Bookshop a owl:Class ; rdfs:subClassOf ex:Shop .
 def test_the_quality_checks_run_on_text_and_files(tmp_path):
     checks = so.list_checks()
     assert len(checks) == 61 and all(c["id"] and c["default_severity"] for c in checks)
+    # Each check says how `check` runs it; the registry also lists some only the suite or
+    # the extension runs.
+    by_id = {c["id"]: c for c in checks}
+    assert by_id["STR-001"]["sparql"] and by_id["STR-001"]["shacl"] and by_id["STR-001"]["runs"]
+    assert by_id["VOC-001"]["native"] == "vocabulary" and by_id["VOC-001"]["runs"]
+    assert not by_id["TQL-004"]["runs"] and "BIND facts graph" in by_id["TQL-004"]["not_run"]
+    assert all((c["not_run"] is None) == c["runs"] for c in checks)
+    assert sum(c["runs"] for c in checks) == 43
     run = so.check_text(ONTOLOGY, "ttl")
     assert run["complete"], run["failed"]
     assert {f["severity"] for f in run["findings"]} <= {"Violation", "Warning", "Info"}

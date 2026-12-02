@@ -20,5 +20,11 @@ The findings are the ones `ontology-suite check` reports with the same `--engine
 queries on HOLOS, the shapes on the SHACL engine, or both), held to the suite's
 own output by `tests/parity.rs`. `semops check` is the command-line front end.
 
+The registry lists every check the suite and the VS Code extension know, and 18 of the 61
+do not run here: they need a reasoner, a data graph given apart from the ontology, or
+TARQL queries. `run::coverage` says, for each check, whether it runs as a query, as a
+shape or as native code (`DAT-001` over literals, and `VOC-001`, ported from the
+extension), and why not when it does not run at all.
+
 Without the `run` feature the crate is the embedded files and a typed registry
 (`Registry`, `files`, `shapes`, `queries`), for a build that brings its own engine.
