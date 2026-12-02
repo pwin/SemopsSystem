@@ -30,6 +30,8 @@ names is that command.
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
 | `semops check` | Nothing at or above `--fail-on` | Something was | The run could not be made, or a check did not execute |
+| `semops entail --fail-on-inconsistency` (`holos entail`), under `--entail-profile owl-rl` | No inconsistency | OWL 2 RL found one | The command could not run, or the profile is RDFS, which cannot find one |
+| `semops entail` without `--fail-on-inconsistency` | It ran, whatever it found | It could not run | |
 | `shacl` | The data conforms | It does not | The command could not run |
 | `holos-server` | Stopped cleanly | Could not start: a bad flag, a store it cannot open | |
 

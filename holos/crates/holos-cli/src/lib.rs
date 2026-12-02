@@ -36,7 +36,7 @@ USAGE
     holos backup   --store <DIR> --to <DIR>
     holos compact  --store <DIR> --to <DIR>
     holos entail   --store <DIR> [--entail-profile <rdfs|owl-rl>] [--entail-graph <IRI>]
-                   [--entail-budget <N>]
+                   [--entail-budget <N>] [--fail-on-inconsistency] [--format json]
     holos rules    --store <DIR> --rules <FILE> [--derived-graph <IRI>] [--max-derived <N>]
                    [--max-rounds <N>]
 
@@ -62,6 +62,16 @@ MAINTENANCE
                              the OWL 2 RL/RDF rules on top of RDFS, which also reports the
                              inconsistencies they find (an instance of two disjoint
                              classes, owl:sameAs and owl:differentFrom together, ...).
+                             RDFS has no rules that conclude an inconsistency, so under it
+                             `entail` says the consistency was not checked.
+    --fail-on-inconsistency  Exit 1 when `entail --entail-profile owl-rl` finds an
+                             inconsistency, and 2 when it cannot run, so a build can gate on
+                             it. Without this an inconsistency is reported and `entail`
+                             exits 0. Refused under RDFS, which cannot find one.
+    --format json            `entail`'s report as JSON on standard output: profile, graph,
+                             added, rounds, consistencyChecked, inconsistencyCount (null
+                             when not checked) and inconsistencies, each a rule and a
+                             message -- the keys Python's `Store.entail()` returns.
     --force                  Run `compact` even when the headroom estimate says it will
                              not fit. The estimate is the source store's size on disk, which
                              is generous on purpose: a compaction that reclaims most of a
@@ -125,7 +135,8 @@ DUMP
     --format <FORMAT>        RDF serialisation for `dump`: nq (default), nt, trig, ttl,
                              rdf, jsonld. N-Quads is the default because it is the only
                              line-based format that carries the graph name, so a dump of a
-                             quad store round-trips through it without loss.
+                             quad store round-trips through it without loss. (`json` is
+                             `entail`'s report, not an RDF format.)
 
 POLICY  (omit all of these for unrestricted access)
     --deny-all               Start from deny-by-default instead of permit-all.
@@ -178,24 +189,31 @@ pub fn main_with(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode
             return ExitCode::from(2);
         }
     };
-    let validating = args.first().is_some_and(|c| c == "validate");
+    // A command run as a gate: 1 is its answer, so a failure to run has to be 2.
+    let gating = match args.first().map(String::as_str) {
+        Some("validate") => true,
+        Some("entail") => args.iter().any(|a| a == "--fail-on-inconsistency"),
+        _ => false,
+    };
     match run(&args) {
         Ok(None | Some(true)) => ExitCode::SUCCESS,
         // A graph that does not conform is an answer, not an error -- but `holos validate`
         // used to exit 0 for it, which made it useless as a gate: CI passed on the very
         // violations it was there to stop. 1 for "ran, and found violations", 2 for "could
         // not say" -- the same codes as the `shacl` CLI, so a script can branch on either.
+        // `entail --fail-on-inconsistency` answers the same way for an inconsistency.
         Ok(Some(false)) => ExitCode::from(1),
         Err(e) => {
             eprintln!("Error: {e:?}");
-            // Other commands keep 1, the code every failure had before; only `validate`
-            // needs 1 to mean something else.
-            ExitCode::from(if validating { 2 } else { 1 })
+            // Other commands keep 1, the code every failure had before; only a gate needs
+            // 1 to mean something else.
+            ExitCode::from(if gating { 2 } else { 1 })
         }
     }
 }
 
-/// The command line, run. `Some(conforms)` from `validate`, `None` from everything else.
+/// The command line, run. `Some(conforms)` from `validate`, `Some(consistent)` from
+/// `entail --fail-on-inconsistency`, `None` from everything else.
 fn run(args: &[String]) -> Result<Option<bool>> {
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");
@@ -255,7 +273,7 @@ fn run(args: &[String]) -> Result<Option<bool>> {
         "update" => update_command(&mut engine, &opts),
         "backup" => backup(&engine, &opts),
         "compact" => compact(&engine, &opts),
-        "entail" => entail(&mut engine, &opts),
+        "entail" => return entail(&mut engine, &opts),
         "rules" => rules(&mut engine, &opts),
         // The data was loaded above, before any command ran: that is the whole of `load`.
         "load" => Ok(()),
@@ -724,7 +742,19 @@ fn rules(engine: &mut Engine, opts: &Options) -> Result<()> {
     Ok(())
 }
 
-fn entail(engine: &mut Engine, opts: &Options) -> Result<()> {
+/// `Some(consistent)` under `--fail-on-inconsistency`, so an inconsistency exits 1; `None`
+/// otherwise, when it is reported and the command exits 0.
+fn entail(engine: &mut Engine, opts: &Options) -> Result<Option<bool>> {
+    use holos_engine::entailment::Profile;
+    let profile = opts.entail_profile;
+    // Refused before anything is written: a gate that can never fail is a mistake, and
+    // passing it would hide that.
+    if opts.fail_on_inconsistency && profile == Profile::Rdfs {
+        bail!(
+            "--fail-on-inconsistency needs --entail-profile owl-rl: RDFS has no rules that \
+             conclude an inconsistency, so under it this could never fail"
+        );
+    }
     let iri = opts
         .entail_graph
         .as_deref()
@@ -753,7 +783,6 @@ fn entail(engine: &mut Engine, opts: &Options) -> Result<()> {
 
     let mut session = opts.session(engine)?;
     let before = engine.store().len();
-    let profile = opts.entail_profile;
     let report = holos_engine::entailment::materialise_profile(
         engine,
         &mut session,
@@ -762,30 +791,70 @@ fn entail(engine: &mut Engine, opts: &Options) -> Result<()> {
         profile,
     )?;
     engine.store_mut().flush()?;
+    let after = engine.store().len();
 
-    let name = match profile {
-        holos_engine::entailment::Profile::Rdfs => "RDFS",
-        holos_engine::entailment::Profile::OwlRl => "OWL 2 RL",
-    };
-    println!("entailed {} triple(s) into <{iri}> ({name})", report.added);
-    println!("  rounds  {}", report.rounds);
-    println!("  store   {before} -> {} quads", engine.store().len());
-    if profile == holos_engine::entailment::Profile::OwlRl {
-        println!("  inconsistencies  {}", report.clash_count);
-        // Enough to start from; the rest are in the report a library caller gets.
-        const SHOWN: usize = 20;
-        for clash in report.clashes.iter().take(SHOWN) {
-            println!("    {}: {}", clash.rule, clash.message);
+    // Only OWL 2 RL has rules that conclude `false`. Under RDFS a count of 0 would read as
+    // "consistent" when nothing was checked, so it is left out rather than written as 0.
+    let checked = profile == Profile::OwlRl;
+    let consistent = report.clash_count == 0;
+
+    if opts.report_json {
+        let inconsistencies: Vec<serde_json::Value> = report
+            .clashes
+            .iter()
+            .map(|c| serde_json::json!({ "rule": c.rule, "message": c.message }))
+            .collect();
+        let json = serde_json::json!({
+            "profile": match profile { Profile::Rdfs => "rdfs", Profile::OwlRl => "owl-rl" },
+            "graph": iri,
+            "added": report.added,
+            "rounds": report.rounds,
+            "quadsBefore": before,
+            "quadsAfter": after,
+            "consistencyChecked": checked,
+            "inconsistencyCount": if checked { Some(report.clash_count) } else { None },
+            "inconsistencies": inconsistencies,
+        });
+        println!("{}", serde_json::to_string_pretty(&json)?);
+    } else {
+        let name = match profile {
+            Profile::Rdfs => "RDFS",
+            Profile::OwlRl => "OWL 2 RL",
+        };
+        println!("entailed {} triple(s) into <{iri}> ({name})", report.added);
+        println!("  rounds  {}", report.rounds);
+        println!("  store   {before} -> {after} quads");
+        if checked {
+            println!("  inconsistencies  {}", report.clash_count);
+            // Enough to start from; the rest are in the JSON report and the library's.
+            const SHOWN: usize = 20;
+            for clash in report.clashes.iter().take(SHOWN) {
+                println!("    {}: {}", clash.rule, clash.message);
+            }
+            if report.clash_count > SHOWN {
+                println!("    ... and {} more", report.clash_count - SHOWN);
+            }
+        } else {
+            println!("  inconsistencies  not checked: RDFS has no rules that find one");
+            println!("                   (--entail-profile owl-rl does)");
         }
-        if report.clash_count > SHOWN {
-            println!("    ... and {} more", report.clash_count - SHOWN);
-        }
+        println!();
+        println!("they are in a graph of their own, so a query sees them only with");
+        println!("--default-graph <{iri}> alongside the default one, and");
+        println!("`DROP GRAPH <{iri}>` undoes this exactly");
     }
-    println!();
-    println!("they are in a graph of their own, so a query sees them only with");
-    println!("--default-graph <{iri}> alongside the default one, and");
-    println!("`DROP GRAPH <{iri}>` undoes this exactly");
-    Ok(())
+
+    // An inconsistency that does not fail the run is the case that passed silently: say on
+    // standard error, which a log keeps and a JSON consumer does not read, what it did not do.
+    if checked && !consistent && !opts.fail_on_inconsistency {
+        eprintln!(
+            "note: {} inconsistenc{} found, and the exit status is 0; \
+             --fail-on-inconsistency makes it 1",
+            report.clash_count,
+            if report.clash_count == 1 { "y" } else { "ies" }
+        );
+    }
+    Ok(opts.fail_on_inconsistency.then_some(consistent))
 }
 
 fn stats(engine: &Engine, opts: &Options) -> Result<()> {
@@ -832,6 +901,9 @@ fn stats(engine: &Engine, opts: &Options) -> Result<()> {
 fn dump(engine: &Engine, opts: &Options) -> Result<()> {
     let session = opts.session(engine)?;
     let view = engine.view(&session);
+    if opts.report_json {
+        bail!("`--format json` is `entail`'s report; `dump` writes RDF: nq, nt, trig, ttl, rdf or jsonld");
+    }
     let format = opts.format.unwrap_or(RdfFormat::NQuads);
     let (written, _) = holos_engine::dump::write(&view, format, stdout().lock())?;
     eprintln!("{written} quads");
@@ -1044,6 +1116,11 @@ struct Options {
     entail_budget: usize,
     /// What `holos entail` materialises: RDFS, or OWL 2 RL on top of it.
     entail_profile: holos_engine::entailment::Profile,
+    /// `holos entail` exits 1 on an inconsistency, and 2 when it cannot run.
+    fail_on_inconsistency: bool,
+    /// `--format json`: `holos entail`'s report as JSON. Not an RDF format, so it is kept
+    /// apart from `format`, and `dump` refuses it.
+    report_json: bool,
     base: Option<String>,
     query: Option<String>,
     query_file: Option<String>,
@@ -1203,19 +1280,24 @@ impl Options {
                 "--query-file" => o.query_file = Some(value(&mut i)?),
                 "--format" => {
                     let raw = value(&mut i)?;
-                    o.format = Some(match raw.as_str() {
-                        "nq" | "nquads" | "n-quads" => RdfFormat::NQuads,
-                        "nt" | "ntriples" | "n-triples" => RdfFormat::NTriples,
-                        "trig" => RdfFormat::TriG,
-                        "ttl" | "turtle" => RdfFormat::Turtle,
-                        "rdf" | "rdfxml" | "rdf-xml" => RdfFormat::RdfXml,
-                        "jsonld" | "json-ld" => RdfFormat::JsonLd {
-                            profile: oxrdfio::JsonLdProfileSet::empty(),
-                        },
-                        other => bail!(
-                            "unknown --format `{other}`; expected nq, nt, trig, ttl, rdf or jsonld"
-                        ),
-                    });
+                    if raw == "json" {
+                        o.report_json = true;
+                    } else {
+                        o.format = Some(match raw.as_str() {
+                            "nq" | "nquads" | "n-quads" => RdfFormat::NQuads,
+                            "nt" | "ntriples" | "n-triples" => RdfFormat::NTriples,
+                            "trig" => RdfFormat::TriG,
+                            "ttl" | "turtle" => RdfFormat::Turtle,
+                            "rdf" | "rdfxml" | "rdf-xml" => RdfFormat::RdfXml,
+                            "jsonld" | "json-ld" => RdfFormat::JsonLd {
+                                profile: oxrdfio::JsonLdProfileSet::empty(),
+                            },
+                            other => bail!(
+                                "unknown --format `{other}`; expected nq, nt, trig, ttl, rdf, \
+                                 jsonld, or json for `entail`'s report"
+                            ),
+                        });
+                    }
                 }
                 "--results" => {
                     o.results = QueryResultsFormatOpt(match value(&mut i)?.as_str() {
@@ -1245,6 +1327,7 @@ impl Options {
                 "--force" => o.force = true,
                 "--entail-graph" => o.entail_graph = Some(value(&mut i)?),
                 "--entail-budget" => o.entail_budget = value(&mut i)?.parse()?,
+                "--fail-on-inconsistency" => o.fail_on_inconsistency = true,
                 "--entail-profile" => {
                     o.entail_profile = match value(&mut i)?.as_str() {
                         "rdfs" => holos_engine::entailment::Profile::Rdfs,

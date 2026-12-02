@@ -3,6 +3,19 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
+  an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
+  them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.
+  Without the flag the exit status is still 0, and a note on standard error now says so. The
+  flag is refused under RDFS, which has no rules that find an inconsistency, and RDFS's
+  report now says the consistency was not checked rather than leaving it to be assumed.
+- `holos entail --format json`: the report as JSON, with the keys Python's `Store.entail()`
+  returns (`profile`, `graph`, `added`, `rounds`, `inconsistencyCount`, `inconsistencies`)
+  and `consistencyChecked`, `quadsBefore` and `quadsAfter`. `inconsistencyCount` is null
+  under RDFS. `dump` refuses `--format json`, which is not an RDF format.
+
 ## 0.32.0, 2 December 2026
 
 - A graph API in Python, for code that walks a graph rather than querying it: terms as
