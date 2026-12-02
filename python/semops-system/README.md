@@ -78,6 +78,9 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.32.0 adds a graph API to `semops_system.holos` (term objects, `triples()`, `subjects()`,
+  `objects()`, `value()`, prefixes, `load_text()`), OWL 2 RL entailment
+  (`Store.entail(profile="owl-rl")`), and `check(..., data=[...])` for the CNF checks.
 - 0.31.1 fixes SHACL-SPARQL for a `$this` inside an RDF 1.2 triple term, and
   HOLOS's `SERVICE` for the variables inside one.
 - 0.31.0 needs Polars only with `[polars]`, adds `upload` and `download` and reads Azure Blob
