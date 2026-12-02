@@ -34,6 +34,8 @@ use spareval::QueryResults;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
+mod graph;
+
 // ---------------------------------------------------------------------------------
 // errors
 // ---------------------------------------------------------------------------------
@@ -410,6 +412,60 @@ impl PyStore {
         f(guard.as_mut().ok_or_else(closed)?)
     }
 
+    /// The triples a graph method's pattern matches, decoded, each once.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the pattern, the scope, and who asks"
+    )]
+    fn matching(
+        &self,
+        py: Python<'_>,
+        subject: Option<&Bound<'_, PyAny>>,
+        predicate: Option<&Bound<'_, PyAny>>,
+        object: Option<&Bound<'_, PyAny>>,
+        graph: Option<&Bound<'_, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Vec<[Term; 3]>> {
+        let pattern = [
+            subject.map(graph::resource).transpose()?,
+            predicate.map(graph::resource).transpose()?,
+            object.map(graph::object).transpose()?,
+        ];
+        let scope = graph::scope(graph)?;
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        py.detach(|| graph::scan(self, pattern, &scope, core_principal, core_policy))
+    }
+
+    /// The distinct terms in one position of the matching triples, in the order first met.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the pattern, the scope, and who asks"
+    )]
+    fn distinct<'py>(
+        &self,
+        py: Python<'py>,
+        position: usize,
+        subject: Option<&Bound<'py, PyAny>>,
+        predicate: Option<&Bound<'py, PyAny>>,
+        object: Option<&Bound<'py, PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        let found = self.matching(py, subject, predicate, object, graph, principal, policy)?;
+        let mut seen = std::collections::HashSet::new();
+        let list = PyList::empty(py);
+        for triple in found {
+            let term = &triple[position];
+            if seen.insert(term.clone()) {
+                list.append(graph::to_object(py, term)?)?;
+            }
+        }
+        Ok(list)
+    }
+
     /// Statistics for the current state of the store, built or loaded at most once per write.
     fn statistics(&self) -> PyResult<Arc<holos_stats::Statistics>> {
         let generation = self.with_engine(|e| Ok(e.store().generation()))?;
@@ -622,6 +678,48 @@ impl PyStore {
         })
     }
 
+    /// Load RDF held in memory, a `str` or `bytes`, as `load` loads a file, and return how
+    /// many quads it added.
+    ///
+    /// `format` names the syntax, Turtle unless given; `base` resolves relative IRIs; and
+    /// `graph`, an IRI, loads into that named graph rather than the default one. Blank nodes
+    /// are renamed on the way in, as `load` renames them, so two texts' `_:b` stay two nodes.
+    #[pyo3(signature = (data, *, format="turtle", base=None, graph=None))]
+    fn load_text(
+        &self,
+        py: Python<'_>,
+        data: &Bound<'_, PyAny>,
+        format: &str,
+        base: Option<&str>,
+        graph: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<usize> {
+        let bytes: Vec<u8> = match data.extract::<String>() {
+            Ok(text) => text.into_bytes(),
+            Err(_) => data
+                .extract::<Vec<u8>>()
+                .map_err(|_| PyValueError::new_err("load_text() takes a str or bytes"))?,
+        };
+        let rdf_format = format_by_name(format)?;
+        let graph_name = match graph {
+            None => None,
+            Some(g) => match graph::resource(g)? {
+                Term::NamedNode(n) => Some(oxrdf::GraphName::NamedNode(n)),
+                _ => return Err(PyValueError::new_err("a graph to load into is an IRI")),
+            },
+        };
+        let base = base.map(ToOwned::to_owned);
+        py.detach(move || {
+            let mut outer = self.engine.write().map_err(|_| poisoned())?;
+            let guard = outer.as_mut().ok_or_else(closed)?;
+            let reader = std::io::Cursor::new(bytes);
+            let result = match &graph_name {
+                None => guard.bulk_load(reader, rdf_format, base.as_deref()),
+                Some(name) => guard.bulk_load_into_graph(reader, rdf_format, base.as_deref(), name),
+            };
+            result.map_err(|e| map_engine_error(&e))
+        })
+    }
+
     /// Write everything the store holds -- the default graph and every named graph -- to a
     /// file, and return how many quads went into it.
     ///
@@ -633,12 +731,15 @@ impl PyStore {
     /// The file appears complete or not at all: the dump is written beside it and renamed
     /// into place when finished, so an earlier backup at the same path survives a failure.
     /// With `principal` and `policy` it writes what that principal may read, as `query` does.
-    #[pyo3(signature = (path, *, format=None, principal=None, policy=None))]
+    /// `prefixes`, `{prefix: namespace}`, are declared in a format that has prefixes (Turtle,
+    /// TriG) and used to write names short.
+    #[pyo3(signature = (path, *, format=None, prefixes=None, principal=None, policy=None))]
     fn dump(
         &self,
         py: Python<'_>,
         path: &str,
         format: Option<&str>,
+        prefixes: Option<&Bound<'_, PyDict>>,
         principal: Option<PyPrincipal>,
         policy: Option<PyPolicy>,
     ) -> PyResult<u64> {
@@ -646,6 +747,7 @@ impl PyStore {
             Some(name) => format_by_name(name)?,
             None => format_for_path(path)?,
         };
+        let prefixes = graph::prefix_pairs(prefixes)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
         // Serialising touches no Python objects, and a large store takes a while.
@@ -655,40 +757,251 @@ impl PyStore {
             let session = CoreSession::open(guard.store(), core_principal, core_policy)
                 .map_err(|e| PolicyError::new_err(e.to_string()))?;
             let view = guard.view(&session);
-            holos_engine::dump::to_file(&view, Path::new(path), Some(rdf_format)).map_err(|e| {
-                match e {
-                    holos_engine::EngineError::Io(io) => {
-                        PyIOError::new_err(format!("writing {path}: {io}"))
-                    }
-                    other => map_engine_error(&other),
+            holos_engine::dump::to_file_prefixed(
+                &view,
+                Path::new(path),
+                Some(rdf_format),
+                &prefixes,
+            )
+            .map_err(|e| match e {
+                holos_engine::EngineError::Io(io) => {
+                    PyIOError::new_err(format!("writing {path}: {io}"))
                 }
+                other => map_engine_error(&other),
             })
         })
     }
 
-    /// Add one quad. Subject and predicate are IRIs; the object may be an IRI or a literal.
+    /// Add one quad, and return whether it was new.
+    ///
+    /// The subject is an IRI (an `IRI` or a `str`) or a `BlankNode`, the predicate an IRI,
+    /// and the graph, when given, an IRI or `DEFAULT_GRAPH`. The object is any term object
+    /// (`IRI`, `BlankNode`, `Literal`, `TripleTerm`), or a Python value: an `int`, `float` or
+    /// `bool` becomes a typed literal, a `str` a plain literal unless written `<...>`.
     #[pyo3(signature = (subject, predicate, object, graph=None))]
     fn add(
         &self,
-        subject: &str,
-        predicate: &str,
+        subject: &Bound<'_, PyAny>,
+        predicate: &Bound<'_, PyAny>,
         object: &Bound<'_, PyAny>,
-        graph: Option<&str>,
+        graph: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
+        let subject = match graph::resource(subject)? {
+            Term::NamedNode(n) => NamedOrBlankNode::NamedNode(n),
+            Term::BlankNode(b) => NamedOrBlankNode::BlankNode(b),
+            _ => return Err(PyValueError::new_err("a subject is an IRI or a blank node")),
+        };
+        let Term::NamedNode(predicate) = graph::resource(predicate)? else {
+            return Err(PyValueError::new_err("a predicate is an IRI"));
+        };
+        let graph_name = match graph::scope(graph)? {
+            graph::Scope::Every | graph::Scope::Default => GraphName::DefaultGraph,
+            graph::Scope::Named(Term::NamedNode(n)) => GraphName::NamedNode(n),
+            graph::Scope::Named(Term::BlankNode(b)) => GraphName::BlankNode(b),
+            graph::Scope::Named(_) => {
+                return Err(PyValueError::new_err(
+                    "a graph name is an IRI or a blank node",
+                ))
+            }
+        };
         let quad = Quad {
-            subject: NamedOrBlankNode::NamedNode(parse_named_node(subject)?),
-            predicate: parse_named_node(predicate)?,
-            object: py_to_term(object)?,
-            graph_name: match graph {
-                None => GraphName::DefaultGraph,
-                Some(iri) => GraphName::NamedNode(parse_named_node(iri)?),
-            },
+            subject,
+            predicate,
+            object: graph::object(object)?,
+            graph_name,
         };
         self.with_engine_mut(|engine| {
             engine
                 .store_mut()
                 .insert(quad.as_ref())
                 .map_err(|e| map_store_error(&e))
+        })
+    }
+
+    /// The triples matching a pattern, as `(subject, predicate, object)` tuples of term
+    /// objects: `IRI`, `BlankNode`, `Literal`, `TripleTerm`.
+    ///
+    /// Leave a position `None` to match anything. Subjects and predicates are IRIs (an `IRI`
+    /// or a `str`) or `BlankNode`s; an object is any term object, or a Python value as `add`
+    /// takes one, so a plain `str` there is a literal: pass an `IRI` to match an IRI.
+    ///
+    /// `graph` is `None` for every graph, each triple once however many graphs hold it;
+    /// `DEFAULT_GRAPH` for the default graph; or an IRI for one named graph. With `principal`
+    /// and `policy`, only what that principal may read, as `query` gives it.
+    #[pyo3(signature = (subject=None, predicate=None, object=None, *, graph=None, principal=None, policy=None))]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the pattern, the scope, and who asks"
+    )]
+    fn triples<'py>(
+        &self,
+        py: Python<'py>,
+        subject: Option<&Bound<'py, PyAny>>,
+        predicate: Option<&Bound<'py, PyAny>>,
+        object: Option<&Bound<'py, PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        let found = self.matching(py, subject, predicate, object, graph, principal, policy)?;
+        let list = PyList::empty(py);
+        for triple in &found {
+            list.append(graph::triple_tuple(py, triple)?)?;
+        }
+        Ok(list)
+    }
+
+    /// The distinct subjects of the triples with this predicate and object, as `triples`
+    /// matches them.
+    #[pyo3(signature = (predicate=None, object=None, *, graph=None, principal=None, policy=None))]
+    fn subjects<'py>(
+        &self,
+        py: Python<'py>,
+        predicate: Option<&Bound<'py, PyAny>>,
+        object: Option<&Bound<'py, PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        self.distinct(py, 0, None, predicate, object, graph, principal, policy)
+    }
+
+    /// The distinct predicates between this subject and object.
+    #[pyo3(signature = (subject=None, object=None, *, graph=None, principal=None, policy=None))]
+    fn predicates<'py>(
+        &self,
+        py: Python<'py>,
+        subject: Option<&Bound<'py, PyAny>>,
+        object: Option<&Bound<'py, PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        self.distinct(py, 1, subject, None, object, graph, principal, policy)
+    }
+
+    /// The distinct objects of this subject and predicate.
+    #[pyo3(signature = (subject=None, predicate=None, *, graph=None, principal=None, policy=None))]
+    fn objects<'py>(
+        &self,
+        py: Python<'py>,
+        subject: Option<&Bound<'py, PyAny>>,
+        predicate: Option<&Bound<'py, PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        self.distinct(py, 2, subject, predicate, None, graph, principal, policy)
+    }
+
+    /// The one missing term: give two of `subject`, `predicate` and `object`, and get the
+    /// third from a matching triple, or `default` when there is none. When several match,
+    /// which one is not defined.
+    #[pyo3(signature = (subject=None, predicate=None, object=None, *, default=None, graph=None, principal=None, policy=None))]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the pattern, the scope, and who asks"
+    )]
+    fn value<'py>(
+        &self,
+        py: Python<'py>,
+        subject: Option<&Bound<'py, PyAny>>,
+        predicate: Option<&Bound<'py, PyAny>>,
+        object: Option<&Bound<'py, PyAny>>,
+        default: Option<Py<PyAny>>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Py<PyAny>> {
+        let missing: Vec<usize> = [subject.is_none(), predicate.is_none(), object.is_none()]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, none)| none.then_some(i))
+            .collect();
+        let [position] = missing[..] else {
+            return Err(PyValueError::new_err(
+                "value() needs exactly two of subject, predicate and object",
+            ));
+        };
+        let found = self.matching(py, subject, predicate, object, graph, principal, policy)?;
+        match found.first() {
+            Some(triple) => graph::to_object(py, &triple[position]),
+            None => Ok(default.unwrap_or_else(|| py.None())),
+        }
+    }
+
+    /// The members of the RDF list at `head`, in order, following `rdf:first` and `rdf:rest`
+    /// to `rdf:nil`. A broken list ends where it breaks, and a cycle is followed once.
+    #[pyo3(signature = (head, *, graph=None, principal=None, policy=None))]
+    fn items<'py>(
+        &self,
+        py: Python<'py>,
+        head: &Bound<'py, PyAny>,
+        graph: Option<&Bound<'py, PyAny>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<Bound<'py, PyList>> {
+        let (first, rest, nil) = graph::list_terms();
+        let scope = graph::scope(graph)?;
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        let mut node = graph::resource(head)?;
+        let members = py.detach(|| -> PyResult<Vec<Term>> {
+            let mut members = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            while node != nil && seen.insert(node.clone()) {
+                let one = |p: &Term| {
+                    graph::scan(
+                        self,
+                        [Some(node.clone()), Some(p.clone()), None],
+                        &scope,
+                        core_principal.clone(),
+                        core_policy.clone(),
+                    )
+                };
+                if let Some(t) = one(&first)?.first() {
+                    members.push(t[2].clone());
+                }
+                let Some(next) = one(&rest)?.first().map(|t| t[2].clone()) else {
+                    break;
+                };
+                node = next;
+            }
+            Ok(members)
+        })?;
+        let list = PyList::empty(py);
+        for member in &members {
+            list.append(graph::to_object(py, member)?)?;
+        }
+        Ok(list)
+    }
+
+    /// The store as RDF text, as `dump` writes it to a file: Turtle by default (or `format`),
+    /// declaring `prefixes`, `{prefix: namespace}`, and writing names in them short. A
+    /// graph-only format refuses a store with named graphs.
+    #[pyo3(signature = (*, format="turtle", prefixes=None, principal=None, policy=None))]
+    fn serialize(
+        &self,
+        py: Python<'_>,
+        format: &str,
+        prefixes: Option<&Bound<'_, PyDict>>,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<String> {
+        let rdf_format = format_by_name(format)?;
+        let prefixes = graph::prefix_pairs(prefixes)?;
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        py.detach(move || {
+            let outer = self.engine.read().map_err(|_| poisoned())?;
+            let guard = outer.as_ref().ok_or_else(closed)?;
+            let session = CoreSession::open(guard.store(), core_principal, core_policy)
+                .map_err(|e| PolicyError::new_err(e.to_string()))?;
+            let view = guard.view(&session);
+            let (_, bytes) =
+                holos_engine::dump::write_prefixed(&view, rdf_format, &prefixes, Vec::new())
+                    .map_err(|e| map_engine_error(&e))?;
+            String::from_utf8(bytes).map_err(|e| HolosError::new_err(e.to_string()))
         })
     }
 
@@ -1374,6 +1687,17 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyPrincipal>()?;
     module.add_class::<PyPolicy>()?;
     module.add_class::<PyQuerySolution>()?;
+    module.add_class::<graph::PyIri>()?;
+    module.add_class::<graph::PyBlankNode>()?;
+    module.add_class::<graph::PyLiteral>()?;
+    module.add_class::<graph::PyTripleTerm>()?;
+    module.add_class::<graph::PyDefaultGraph>()?;
+    module.add(
+        "DEFAULT_GRAPH",
+        Py::new(module.py(), graph::PyDefaultGraph)?,
+    )?;
+    module.add_function(wrap_pyfunction!(graph::prefixes, module)?)?;
+    module.add_function(wrap_pyfunction!(graph::prefixes_text, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())

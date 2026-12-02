@@ -23,7 +23,12 @@ leak the existence of hidden rows, and a ``FILTER NOT EXISTS`` cannot probe for 
 """
 
 from ._holosdb import (  # noqa: F401
+    DEFAULT_GRAPH,
+    IRI,
+    BlankNode,
+    DefaultGraph,
     HolosError,
+    Literal,
     PolicyError,
     Policy,
     Principal,
@@ -32,9 +37,12 @@ from ._holosdb import (  # noqa: F401
     QueryTimeoutError,
     Store,
     SyntaxError,
+    TripleTerm,
     __version__,
     geosparql_functions,
     has_rocksdb,
+    prefixes,
+    prefixes_text,
 )
 
 __all__ = [
@@ -42,6 +50,14 @@ __all__ = [
     "Principal",
     "Policy",
     "QuerySolution",
+    "IRI",
+    "BlankNode",
+    "Literal",
+    "TripleTerm",
+    "DEFAULT_GRAPH",
+    "DefaultGraph",
+    "prefixes",
+    "prefixes_text",
     "HolosError",
     "SyntaxError",
     "PolicyError",

@@ -107,6 +107,13 @@ def test_owl_rl_entailment_and_its_inconsistencies():
     assert report["added"] > 0
     assert ask(store, f"GRAPH <{report['graph']}> {{ ex:a ex:ancestor ex:c }}")
     assert [c["rule"] for c in report["inconsistencies"]] == ["cax-dw"]
+def test_the_graph_api_reads_terms_that_keep_their_kind():
+    store = Store()
+    store.update(PREFIXES + 'INSERT DATA { ex:alice ex:age 42 ; ex:name "Alice"@en ; ex:knows ex:bob }')
+    IRI, Literal = so.holos.IRI, so.holos.Literal
+    assert store.value(f"{EX}alice", f"{EX}age") == Literal(42)
+    assert store.objects(f"{EX}alice", f"{EX}name") == [Literal("Alice", language="en")]
+    assert store.objects(f"{EX}alice", f"{EX}knows") == [IRI(f"{EX}bob")] == [f"{EX}bob"]
 
 
 def test_rdf12_triple_terms_and_annotations():

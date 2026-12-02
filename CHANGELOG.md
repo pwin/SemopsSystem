@@ -5,6 +5,16 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- A graph API in Python, for code that walks a graph rather than querying it: terms as
+  objects that keep their kind (`IRI`, `BlankNode`, `Literal` with `datatype`, `language`,
+  `direction` and `to_python()`, `TripleTerm`), and `Store.triples()`, `subjects()`,
+  `predicates()`, `objects()`, `value()` and `items()` (an RDF list), over every graph, the
+  default one (`DEFAULT_GRAPH`) or a named one, under `principal` and `policy` as `query` is.
+  An `IRI` compares and hashes equal to its plain string. `holosdb.prefixes(path)` reads the
+  prefixes a document declares, and `Store.serialize()` and `dump(prefixes=...)` write them;
+  `Store.add()` takes term objects, a blank node subject included, and `Store.load_text()`
+  loads RDF from a `str` or `bytes` (`prefixes_text()` reads its prefixes). In `holosdb`
+  and `semops_system.holos`.
 - `semops check --list` says how each check runs: `sparql`, `shacl`, `native` (under every
   engine), or `not run`, and ends with the reasons for the 18 it does not run. It listed all
   61 alike, which read as a promise to run checks that only the Python suite or the VS
