@@ -1019,18 +1019,41 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
             }
         }
     }
-    // eq-diff1. With eq-ref left out, `x owl:differentFrom x` is checked directly.
-    let mut seen = FxHashSet::default();
+    // A term's equality class, named by its least member: the closure holds `owl:sameAs`
+    // symmetric and transitive, so a term's objects under it are the whole class.
+    let class = |x: TermId| -> TermId { g.objects(x, v.same_as).iter().copied().fold(x, Ord::min) };
+    // eq-diff1. With eq-ref left out, `x owl:differentFrom x` is checked directly. Equality
+    // replacement copies a differentFrom onto every equal term, so `a sameAs b . a
+    // differentFrom b` also yields `a differentFrom a` and `b differentFrom b`: three pairs,
+    // one contradiction. It is reported once per pair of classes, by two distinct terms when
+    // there are any, and by the least ids, so a run reports the same pair every time.
+    let mut by_class: FxHashMap<(TermId, TermId), (TermId, TermId)> = FxHashMap::default();
     for &(x, y) in g.with(v.different_from) {
-        if (x == y || g.has(x, v.same_as, y)) && seen.insert(pair(x, y)) {
-            add("eq-diff1", vec![x, y]);
+        if x == y || g.has(x, v.same_as, y) {
+            let candidate = pair(x, y);
+            let rank = |(a, b): (TermId, TermId)| (a == b, a, b);
+            by_class
+                .entry(pair(class(x), class(y)))
+                .and_modify(|kept| {
+                    if rank(candidate) < rank(*kept) {
+                        *kept = candidate;
+                    }
+                })
+                .or_insert(candidate);
         }
     }
-    // eq-diff2, eq-diff3
+    let mut kept: Vec<_> = by_class.into_values().collect();
+    kept.sort_unstable();
+    for (x, y) in kept {
+        add("eq-diff1", vec![x, y]);
+    }
+    // eq-diff2, eq-diff3: likewise once per pair of classes, so three members that are all
+    // one individual are one contradiction.
+    let mut seen = FxHashSet::default();
     for members in &sc.all_different {
         for (i, &x) in members.iter().enumerate() {
             for &y in &members[i + 1..] {
-                if x == y || g.has(x, v.same_as, y) {
+                if (x == y || g.has(x, v.same_as, y)) && seen.insert(pair(class(x), class(y))) {
                     add("eq-diff2", vec![x, y]);
                 }
             }
