@@ -316,8 +316,12 @@ def test_data_held_in_memory_is_checked_against_the_ontology():
     data = '@prefix ex: <https://example.org/> .\nex:acme a ex:Company ; ex:worksFor ex:acme .\n'
     found = {f["check_id"] for f in so.check_text(ONTOLOGY_TEXT, data=data)["findings"]}
     assert {"CNF-001", "CNF-003"} <= found
-    # N-Triples data against a Turtle ontology.
-    nt = "<https://example.org/acme> <https://example.org/worksFor> <https://example.org/acme> .\n"
+    # N-Triples data against a Turtle ontology. Typed, since an untyped subject's domain
+    # cannot be judged and CNF-003 rightly says nothing about it.
+    nt = (
+        "<https://example.org/acme> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/Company> .\n"
+        "<https://example.org/acme> <https://example.org/worksFor> <https://example.org/acme> .\n"
+    )
     found = {f["check_id"] for f in so.check_text(ONTOLOGY_TEXT, data=nt, data_format="nt")["findings"]}
     assert "CNF-003" in found
     assert not any((f["check_id"] or "").startswith("CNF-") for f in so.check_text(ONTOLOGY_TEXT)["findings"])
