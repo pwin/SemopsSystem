@@ -186,20 +186,33 @@ struct JsCheck<'a> {
     title: &'a str,
     description: &'a str,
     remediation: &'a str,
+    sparql: bool,
+    shacl: bool,
+    native: Option<&'static str>,
+    runs: bool,
+    not_run: Option<&'static str>,
 }
 
 /// The registry's checks, in its order: `{ id, category, metric, defaultSeverity, title,
-/// description, remediation }` each.
+/// description, remediation, sparql, shacl, native, runs, notRun }` each. The last five say
+/// how [`check`] runs it: whether it has a SPARQL and a SHACL formulation, the source name of
+/// the native code that runs it under every engine (or `null`), and why nothing runs it (or
+/// `null`). The registry also lists checks that only the Python suite or the VS Code
+/// extension runs; `runs` is `false` for those.
 ///
 /// # Errors
 ///
-/// Never in practice: only if the registry cannot be turned into JavaScript values.
+/// Never in practice: only if the registry or its shapes cannot be read, or turned into
+/// JavaScript values.
 #[wasm_bindgen(js_name = listChecks)]
 pub fn list_checks() -> Result<JsValue, JsValue> {
-    let checks: Vec<JsCheck<'_>> = semops_checks::Registry::builtin()
+    let registry = semops_checks::Registry::builtin();
+    let coverage = run::coverage(registry).map_err(error)?;
+    let checks: Vec<JsCheck<'_>> = registry
         .checks()
         .iter()
-        .map(|c| JsCheck {
+        .zip(&coverage)
+        .map(|(c, how)| JsCheck {
             id: &c.id,
             category: &c.category,
             metric: &c.metric,
@@ -207,6 +220,11 @@ pub fn list_checks() -> Result<JsValue, JsValue> {
             title: &c.title,
             description: &c.description,
             remediation: &c.remediation,
+            sparql: how.sparql,
+            shacl: how.shacl,
+            native: how.native,
+            runs: how.runs(),
+            not_run: how.not_run,
         })
         .collect();
     serde_wasm_bindgen::to_value(&checks).map_err(error)

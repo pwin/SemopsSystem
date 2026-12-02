@@ -5,6 +5,20 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- `semops check --list` says how each check runs: `sparql`, `shacl`, `native` (under every
+  engine), or `not run`, and ends with the reasons for the 18 it does not run. It listed all
+  61 alike, which read as a promise to run checks that only the Python suite or the VS
+  Code extension runs. `list_checks()` in Python and `listChecks()` in WASM carry the same
+  as `sparql`, `shacl`, `native`, `runs` and `not_run` (`notRun`). The `--list` column sits
+  before the title, so a script that splits the old lines by position needs updating.
+- JUnit marks a check that does not run under the chosen `--engine` as skipped, with the
+  reason, instead of as passed.
+- `VOC-001`, "undeclared term referenced by an axiom", runs: native code under every engine,
+  ported from the VS Code extension, which was the only place it ran. It flags an IRI that
+  nothing declares, in a namespace the graph declares terms in, as the object of a
+  subclass, domain, range, restriction, shape target or path. Unlike the extension it also
+  reads restrictions and property shapes written as blank nodes. `semops check` runs 43
+  checks, up from 42.
 - OWL 2 RL entailment. `holos entail --entail-profile owl-rl` (and `semops entail`)
   materialises the OWL 2 RL/RDF rules of the OWL 2 Profiles recommendation on top of RDFS,
   into the entailment graph as before: transitive, symmetric, inverse and functional
