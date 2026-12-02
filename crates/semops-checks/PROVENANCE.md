@@ -35,6 +35,7 @@ output by tests:
 | `src/run/merge.rs` | `checks/merge.py`: how the two formulations' findings merge | `tests/parity.rs` |
 | `src/diff.rs` | `versioning/diff.py`: version comparison and the suggested bump | `tests/diff.rs`, against `version-diff --exclude-imports --json` output in `tests/fixtures/expected/diff/` |
 | `src/repair.rs` | `checks/repair.py`: binding a repair template to a finding and running it | `tests/repair.rs`, against `compute_repair`'s added and removed triples in `tests/fixtures/expected/repair-shop.json` |
+| `src/run/conformance.rs` | `dataquality/data_quality.py`, at the later commit `ec5b8d4`: `ontology_declarations`, `check_conformance` and `conformance_to_rows`, the data stage's `CNF-001` to `CNF-005` | `tests/conformance.rs`, against the suite's rows for three fixture pairs in `tests/fixtures/expected/conformance.*.json`, one of them (`conformance/`) seeding every case once |
 
 ## Code ported from the VS Code extension
 

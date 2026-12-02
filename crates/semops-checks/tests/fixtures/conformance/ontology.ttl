@@ -1,0 +1,29 @@
+# Seeds each CNF case once, for tests/conformance.rs. The data is data.ttl beside it; the
+# suite's own findings for the pair are expected/conformance.json.
+@prefix ex:   <https://example.org/cnf/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
+
+ex:Person a owl:Class .
+ex:Employee a owl:Class ; rdfs:subClassOf ex:Person .
+ex:Organisation a owl:Class .
+ex:Place a owl:Class .
+# CNF-005: declared, never used as a type.
+ex:Unused a owl:Class .
+
+ex:worksFor a owl:ObjectProperty ; rdfs:domain ex:Person ; rdfs:range ex:Organisation .
+# A union as the domain: an organisation or a place. The anonymous class is declared too,
+# and never used as a type, so CNF-005 reports it.
+ex:locatedIn a owl:ObjectProperty ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( ex:Organisation ex:Place ) ] .
+ex:name a owl:DatatypeProperty ; rdfs:range xsd:string .
+ex:note a owl:DatatypeProperty ; rdfs:range rdfs:Literal .
+ex:age a owl:DatatypeProperty ; rdfs:range xsd:integer .
+# owl:Thing as the domain accepts anything.
+ex:knows a owl:ObjectProperty ; rdfs:domain owl:Thing .
+# gist-style: a domain without a declaration of its own.
+ex:manages a owl:ObjectProperty ; gist:domainIncludes ex:Employee .
+# Known only by rangeIncludes, which declares nothing: CNF-002 when used.
+ex:mentors gist:rangeIncludes ex:Employee .

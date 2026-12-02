@@ -189,12 +189,16 @@ struct JsCheck<'a> {
     sparql: bool,
     shacl: bool,
     native: Option<&'static str>,
+    with_data: bool,
     runs: bool,
     not_run: Option<&'static str>,
 }
 
 /// The registry's checks, in its order: `{ id, category, metric, defaultSeverity, title,
-/// description, remediation, sparql, shacl, native, runs, notRun }` each. The last five say
+/// description, remediation, sparql, shacl, native, withData, runs, notRun }` each.
+/// `withData` checks (CNF-001 to CNF-005) need the data given apart from the ontology,
+/// which [`check`], reading one text, cannot do: `semops check --data` and the Python
+/// `check(data=...)` run them. The last five say
 /// how [`check`] runs it: whether it has a SPARQL and a SHACL formulation, the source name of
 /// the native code that runs it under every engine (or `null`), and why nothing runs it (or
 /// `null`). The registry also lists checks that only the Python suite or the VS Code
@@ -223,6 +227,7 @@ pub fn list_checks() -> Result<JsValue, JsValue> {
             sparql: how.sparql,
             shacl: how.shacl,
             native: how.native,
+            with_data: how.with_data,
             runs: how.runs(),
             not_run: how.not_run,
         })

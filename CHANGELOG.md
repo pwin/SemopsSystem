@@ -42,6 +42,15 @@ and `tarka/`, for their history before the workspace.
   consumer whose lockfiles name no pinned package is now reported as unchecked and fails the
   check, rather than passing by saying nothing. In `versions.toml`, `[platform]` lists its
   packages, and `pypi` is a list, as the engines' is.
+- `semops check --data FILE...`: data checked against the ontology the other files give.
+  Every check reads the two together, as before, and CNF-001 to CNF-005 now run too: a class
+  or property the data uses that the ontology never declares, a domain or range broken
+  (`rdfs:domain` and `rdfs:range`, a union as either, and gist's `domainIncludes` and
+  `rangeIncludes`), and a declared class the data never uses. A port of the suite's data
+  stage, matching its findings on three fixture pairs. In Python, `check(..., data=[...])`;
+  `--list`, `list_checks()` and `listChecks()` mark the five `with --data` (`with_data`,
+  `withData`), and JUnit skips them, with the reason, when there is no data. `semops check`
+  runs 48 checks.
 
 ## 0.31.1, 26 November 2026
 

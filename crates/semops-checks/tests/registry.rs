@@ -238,8 +238,7 @@ fn coverage_says_which_checks_run() {
         not_run,
         [
             "REA-005", "REA-006", "REA-010", "REA-011", "REA-012", "REA-020", "REA-021", "REA-022",
-            "CNF-001", "CNF-002", "CNF-003", "CNF-004", "CNF-005", "TQL-001", "TQL-002", "TQL-003",
-            "TQL-004", "TQL-005",
+            "TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005",
         ]
     );
     assert!(
@@ -253,7 +252,18 @@ fn coverage_says_which_checks_run() {
             .unwrap()
             .contains("TARQL query files")
     );
-    assert!(get("CNF-001").not_run.unwrap().contains("data graph"));
+    // CNF runs, but only with the data given apart.
+    let cnf = get("CNF-003");
+    assert!(cnf.with_data && cnf.runs() && cnf.not_run.is_none());
+    assert_eq!(cnf.summary(), "with --data");
+    assert!(!cnf.runs_under(semops_checks::run::Engine::Both, false));
+    assert!(cnf.runs_under(semops_checks::run::Engine::Shacl, true));
+    assert!(
+        cnf.not_run_under(semops_checks::run::Engine::Both, false)
+            .unwrap()
+            .contains("--data")
+    );
     assert!(get("REA-010").not_run.unwrap().contains("profile checker"));
-    assert_eq!(all.iter().filter(|c| c.runs()).count(), 43);
+    assert_eq!(all.iter().filter(|c| c.runs()).count(), 48);
+    assert_eq!(all.iter().filter(|c| c.with_data).count(), 5);
 }

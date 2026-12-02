@@ -187,6 +187,12 @@ enum Command {
         /// extension, optionally gzipped.
         #[arg(required_unless_present = "list")]
         files: Vec<PathBuf>,
+        /// Data to check against the ontology the FILES give. Every check reads the two
+        /// together, as when all are FILES, and CNF-001 to CNF-005 also compare the data with
+        /// the ontology's declarations: classes and properties used but not declared, domain
+        /// and range violations, declared classes the data never uses. Repeatable.
+        #[arg(long, num_args = 1..)]
+        data: Vec<PathBuf>,
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
         /// The least severe finding that fails the run.
@@ -639,6 +645,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
     match command {
         Command::Check {
             files,
+            data,
             format,
             fail_on,
             engine,
@@ -650,6 +657,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             }
             check(
                 &files,
+                &data,
                 Options {
                     format,
                     fail_on,
@@ -680,9 +688,10 @@ fn list_checks() -> Result<()> {
         )?;
     }
     let running = coverage.iter().filter(|c| c.runs()).count();
+    let with_data = coverage.iter().filter(|c| c.with_data).count();
     writeln!(
         stdout,
-        "{} checks, from {}; {running} run, {} do not:",
+        "{} checks, from {}; {running} run ({with_data} of them only with --data), {} do not:",
         registry.checks().len(),
         semops_checks::SUITE,
         coverage.len() - running
@@ -702,7 +711,7 @@ fn list_checks() -> Result<()> {
     Ok(())
 }
 
-fn check(files: &[PathBuf], options: Options) -> Result<ExitCode> {
+fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCode> {
     let Options {
         format,
         fail_on,
@@ -715,7 +724,19 @@ fn check(files: &[PathBuf], options: Options) -> Result<ExitCode> {
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
     let triples = run::load(&paths)?;
     let registry = semops_checks::Registry::builtin();
-    let report = run::check_with(&triples, registry, &semops_checks::queries(), engine)?;
+    let report = if data.is_empty() {
+        run::check_with(&triples, registry, &semops_checks::queries(), engine)?
+    } else {
+        let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
+        let data_triples = run::load(&data_paths)?;
+        run::check_with_data(
+            &triples,
+            &data_triples,
+            registry,
+            &semops_checks::queries(),
+            engine,
+        )?
+    };
 
     // The rank at or below which a finding fails the run (0 Violation, 1 Warning, 2 Info).
     let threshold = match fail_on {
@@ -735,7 +756,16 @@ fn check(files: &[PathBuf], options: Options) -> Result<ExitCode> {
         Format::Junit => {
             let coverage = run::coverage(registry)?;
             buffer.extend_from_slice(
-                reports::junit(&report, registry, &coverage, engine, threshold, rank).as_bytes(),
+                reports::junit(
+                    &report,
+                    registry,
+                    &coverage,
+                    engine,
+                    !data.is_empty(),
+                    threshold,
+                    rank,
+                )
+                .as_bytes(),
             );
         }
         Format::Sarif => {

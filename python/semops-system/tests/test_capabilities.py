@@ -74,7 +74,8 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
     assert by_id["VOC-001"]["native"] == "vocabulary" and by_id["VOC-001"]["runs"]
     assert not by_id["TQL-004"]["runs"] and "BIND facts graph" in by_id["TQL-004"]["not_run"]
     assert all((c["not_run"] is None) == c["runs"] for c in checks)
-    assert sum(c["runs"] for c in checks) == 43
+    assert sum(c["runs"] for c in checks) == 48
+    assert [c["id"] for c in checks if c["with_data"]] == [f"CNF-00{i}" for i in range(1, 6)]
     run = so.check_text(ONTOLOGY, "ttl")
     assert run["complete"], run["failed"]
     assert {f["severity"] for f in run["findings"]} <= {"Violation", "Warning", "Info"}
@@ -273,3 +274,24 @@ def test_sparql12_lifts_tarka_output_to_rdf12():
     )
     rows = store.query(PREFIXES + "SELECT ?r WHERE { ?r rdf:reifies <<( ?s ex:tag ?t )>> ; ex:source ex:spreadsheet }")
     assert len(rows) == 3
+
+
+def test_data_is_checked_against_the_ontology(tmp_path):
+    ontology = tmp_path / "ontology.ttl"
+    ontology.write_text(
+        "@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+        "ex:Person a owl:Class . ex:worksFor a owl:ObjectProperty ; rdfs:domain ex:Person .\n",
+        encoding="utf-8",
+    )
+    data = tmp_path / "data.ttl"
+    data.write_text(
+        "@prefix ex: <https://example.org/> .\n"
+        'ex:acme a ex:Company ; ex:worksFor ex:acme ; ex:motto "Go" .\n',
+        encoding="utf-8",
+    )
+    found = {f["check_id"] for f in so.check(str(ontology), data=[str(data)])["findings"]}
+    # An undeclared class and property, a domain broken, and Person never used.
+    assert {"CNF-001", "CNF-002", "CNF-003", "CNF-005"} <= found
+    together = so.check(str(ontology), str(data))["findings"]
+    assert not any((f["check_id"] or "").startswith("CNF-") for f in together)

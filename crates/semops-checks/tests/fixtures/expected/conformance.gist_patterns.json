@@ -1,0 +1,110 @@
+[
+ {
+  "check_id": "CNF-001",
+  "severity": "Warning",
+  "focus_node": "https://w3id.org/semanticarts/ns/ontology/gist/Aspect",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://w3id.org/semanticarts/ns/ontology/gist/Aspect is used with rdf:type in the data graph but is never declared owl:Class/rdfs:Class in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://w3id.org/semanticarts/ns/ontology/gist/hasAspect",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://w3id.org/semanticarts/ns/ontology/gist/hasAspect is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://w3id.org/semanticarts/ns/ontology/gist/numericValue",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://w3id.org/semanticarts/ns/ontology/gist/numericValue is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-004",
+  "severity": "Violation",
+  "focus_node": "https://example.org/gistpatterns/data/AspectLaneCount",
+  "focus_is_blank": false,
+  "path": "https://w3id.org/semanticarts/ns/ontology/gist/hasUnitOfMeasure",
+  "value": null,
+  "message": "Value https://example.org/gistpatterns/data/AspectLaneCount of property https://w3id.org/semanticarts/ns/ontology/gist/hasUnitOfMeasure doesn't match any of the property's declared range classes/datatypes -- rdfs:range, or gist-style rangeIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/gistpatterns/Bridge",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/gistpatterns/Bridge is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/gistpatterns/Carriageway",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/gistpatterns/Carriageway is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/gistpatterns/Motorway",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/gistpatterns/Motorway is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/gistpatterns/Road",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/gistpatterns/Road is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/gistpatterns/Verge",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/gistpatterns/Verge is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ }
+]

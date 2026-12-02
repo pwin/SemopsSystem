@@ -1,0 +1,122 @@
+[
+ {
+  "check_id": "CNF-001",
+  "severity": "Warning",
+  "focus_node": "https://example.org/cnf/Contractor",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/cnf/Contractor is used with rdf:type in the data graph but is never declared owl:Class/rdfs:Class in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://example.org/cnf/mentors",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://example.org/cnf/mentors is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-002",
+  "severity": "Warning",
+  "focus_node": "https://example.org/cnf/nickname",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Property https://example.org/cnf/nickname is used in the data graph but is never declared as a property in the ontology.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-003",
+  "severity": "Violation",
+  "focus_node": "https://example.org/cnf/bob",
+  "focus_is_blank": false,
+  "path": "https://example.org/cnf/manages",
+  "value": null,
+  "message": "https://example.org/cnf/bob uses property https://example.org/cnf/manages but its type doesn't match (or descend from) any of the property's declared domain classes -- rdfs:domain, or gist-style domainIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-003",
+  "severity": "Violation",
+  "focus_node": "https://example.org/cnf/carol",
+  "focus_is_blank": false,
+  "path": "https://example.org/cnf/worksFor",
+  "value": null,
+  "message": "https://example.org/cnf/carol uses property https://example.org/cnf/worksFor but its type doesn't match (or descend from) any of the property's declared domain classes -- rdfs:domain, or gist-style domainIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-004",
+  "severity": "Violation",
+  "focus_node": "Bob",
+  "focus_is_blank": false,
+  "path": "https://example.org/cnf/name",
+  "value": null,
+  "message": "Value Bob of property https://example.org/cnf/name doesn't match any of the property's declared range classes/datatypes -- rdfs:range, or gist-style rangeIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-004",
+  "severity": "Violation",
+  "focus_node": "thirty",
+  "focus_is_blank": false,
+  "path": "https://example.org/cnf/age",
+  "value": null,
+  "message": "Value thirty of property https://example.org/cnf/age doesn't match any of the property's declared range classes/datatypes -- rdfs:range, or gist-style rangeIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-004",
+  "severity": "Violation",
+  "focus_node": "https://example.org/cnf/york",
+  "focus_is_blank": false,
+  "path": "https://example.org/cnf/worksFor",
+  "value": null,
+  "message": "Value https://example.org/cnf/york of property https://example.org/cnf/worksFor doesn't match any of the property's declared range classes/datatypes -- rdfs:range, or gist-style rangeIncludes -- in the data graph.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "https://example.org/cnf/Unused",
+  "focus_is_blank": false,
+  "path": null,
+  "value": null,
+  "message": "Class https://example.org/cnf/Unused is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ },
+ {
+  "check_id": "CNF-005",
+  "severity": "Info",
+  "focus_node": "n16dfa651ce3b4006be8783073cad96f7b1",
+  "focus_is_blank": true,
+  "path": null,
+  "value": null,
+  "message": "Class n16dfa651ce3b4006be8783073cad96f7b1 is declared in the ontology but the data graph never uses it as an rdf:type.",
+  "sources": [
+   "data"
+  ]
+ }
+]

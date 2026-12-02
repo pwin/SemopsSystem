@@ -1,6 +1,6 @@
 # Checking an ontology {#checking}
 
-`semops check` runs the Ontology Quality Suite's checks, 43 of the registry's 61, over an
+`semops check` runs the Ontology Quality Suite's checks, 48 of the registry's 61, over an
 ontology and its data, and exits with a status a build can gate on. The checks are compiled into the command: it
 needs no Python, no network and no files beside the ones you give it.
 
@@ -15,6 +15,20 @@ their use in the data and the other way round. A class used as a type in the dat
 declared nowhere is a finding (STR-001); so is a property whose domain names a class nobody
 declares (STR-005).
 
+Give the data with `--data` instead, and five more checks run, which need to tell the
+ontology from the data:
+
+```sh
+semops check ontology.ttl --data data.ttl
+```
+
+Every check still reads the two together, as above. CNF-001 to CNF-005 also compare the
+data with the ontology's declarations: a class or a property the data uses and the ontology
+never declares, a subject or value whose type breaks a property's domain or range (including
+gist's `domainIncludes` and `rangeIncludes`, and a domain written as a union), and a class
+the ontology declares and the data never uses. They report what the suite's data stage
+reports, and their findings carry the source `data`.
+
 Each finding is one line: its severity, the check, the term it is about, and what is wrong.
 The last line counts them:
 
@@ -28,19 +42,20 @@ Info      QUA-007  https://example.org/bookshop-trail/schema  Ontology … has n
 
 `semops check --list` prints all 61, with their severity, their category and how the
 command runs each: as a SPARQL query (`sparql`), as a SHACL shape (`shacl`), as native code
-that runs whatever `--engine` says (`native`), or `not run`. The last lines give the reasons
-for the ones it does not run:
+that runs whatever `--engine` says (`native`), as native code that runs when the data is given
+with `--data` (`with --data`), or `not run`. The last lines give the reasons for the ones it
+does not run:
 
 ```{.output}
 STR-001  Violation  structural   sparql+shacl        Undefined class used as rdf:type
 STR-005  Violation  structural   sparql              Property domain value has no declared type
 …
+CNF-003  Violation  conformance  with --data         rdfs:domain violation
 VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
 TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 43 run, 18 do not:
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 48 run (5 of them only with --data), 13 do not:
   REA-005, …, REA-022: needs a reasoner or an OWL 2 profile checker, which semops does not have
-  CNF-001, …, CNF-005: compares a data graph with an ontology's declarations, which semops check does not yet take separately
   TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
 ```
@@ -55,7 +70,8 @@ TQL-004  Violation  tarql        not run             Constructed IRI variable ne
 | Efficiency | `EFF` | The shape of the graph: deep class chains, blank node ratios, fan-out from one subject |
 | Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself |
 | Vocabulary | `VOC` | An axiom naming a term nobody declares: a superclass, domain, range, restriction, shape target or path, in a namespace the graph declares terms in |
-| Conformance, TARQL | `CNF`, `TQL` | Not run by this command: see `--list` |
+| Conformance | `CNF` | With `--data`: the data against the ontology's declarations |
+| TARQL | `TQL` | Not run by this command: see `--list` |
 
 The registry and the checks come from the Ontology Quality Suite, the Python tool, and
 `semops check` reports what it reports: its findings were compared with the suite's, field
@@ -64,9 +80,8 @@ The suite never ran it: it was the VS Code extension's, from the extension's own
 the command now runs it natively, under every engine. Unlike the extension, it also reads
 the restrictions and property shapes written as blank nodes.
 
-Eighteen of the registry's checks do not run here. Eight need a reasoner or an OWL 2
-profile checker; five compare a data graph with an ontology given separately, which the
-command does not yet take; and five read TARQL queries, or a graph built from them.
+Thirteen of the registry's checks do not run here. Eight need a reasoner or an OWL 2
+profile checker, and five read TARQL queries, or a graph built from them.
 
 ## Severity and the exit status
 
@@ -100,8 +115,9 @@ the same whatever the format.
 In JUnit each of the 61 checks is a test. A check fails when it has findings at or above
 `--fail-on`, and its findings are the failure's text. Findings below the gate go in the
 test's output, and a check whose query failed is an error. A check that does not run under
-the chosen `--engine` is skipped, with the reason, rather than shown as passed: the 18 the
-command never runs, and with `--engine shacl` the checks that have only a query.
+the chosen `--engine` is skipped, with the reason, rather than shown as passed: the 13 the
+command never runs, the five conformance checks when there is no `--data`, and with
+`--engine shacl` the checks that have only a query.
 
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its
