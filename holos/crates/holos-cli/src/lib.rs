@@ -35,7 +35,8 @@ USAGE
     holos validate --data <FILE>... [--shapes <FILE>]
     holos backup   --store <DIR> --to <DIR>
     holos compact  --store <DIR> --to <DIR>
-    holos entail   --store <DIR> [--entail-graph <IRI>] [--entail-budget <N>]
+    holos entail   --store <DIR> [--entail-profile <rdfs|owl-rl>] [--entail-graph <IRI>]
+                   [--entail-budget <N>]
     holos rules    --store <DIR> --rules <FILE> [--derived-graph <IRI>] [--max-derived <N>]
                    [--max-rounds <N>]
 
@@ -57,6 +58,10 @@ MAINTENANCE
                              <https://holos.dev/ns#entailed> -- an absolute IRI, because
                              `DROP GRAPH` needs the name the store actually holds.
     --entail-budget <N>      Refuse a closure larger than N new triples. Default 10,000,000.
+    --entail-profile <P>     What `entail` materialises: `rdfs` (the default), or `owl-rl`,
+                             the OWL 2 RL/RDF rules on top of RDFS, which also reports the
+                             inconsistencies they find (an instance of two disjoint
+                             classes, owl:sameAs and owl:differentFrom together, ...).
     --force                  Run `compact` even when the headroom estimate says it will
                              not fit. The estimate is the source store's size on disk, which
                              is generous on purpose: a compaction that reclaims most of a
@@ -748,12 +753,34 @@ fn entail(engine: &mut Engine, opts: &Options) -> Result<()> {
 
     let mut session = opts.session(engine)?;
     let before = engine.store().len();
-    let report = holos_engine::entailment::materialise(engine, &mut session, Some(graph), budget)?;
+    let profile = opts.entail_profile;
+    let report = holos_engine::entailment::materialise_profile(
+        engine,
+        &mut session,
+        Some(graph),
+        budget,
+        profile,
+    )?;
     engine.store_mut().flush()?;
 
-    println!("entailed {} triple(s) into <{iri}>", report.added);
+    let name = match profile {
+        holos_engine::entailment::Profile::Rdfs => "RDFS",
+        holos_engine::entailment::Profile::OwlRl => "OWL 2 RL",
+    };
+    println!("entailed {} triple(s) into <{iri}> ({name})", report.added);
     println!("  rounds  {}", report.rounds);
     println!("  store   {before} -> {} quads", engine.store().len());
+    if profile == holos_engine::entailment::Profile::OwlRl {
+        println!("  inconsistencies  {}", report.clash_count);
+        // Enough to start from; the rest are in the report a library caller gets.
+        const SHOWN: usize = 20;
+        for clash in report.clashes.iter().take(SHOWN) {
+            println!("    {}: {}", clash.rule, clash.message);
+        }
+        if report.clash_count > SHOWN {
+            println!("    ... and {} more", report.clash_count - SHOWN);
+        }
+    }
     println!();
     println!("they are in a graph of their own, so a query sees them only with");
     println!("--default-graph <{iri}> alongside the default one, and");
@@ -1015,6 +1042,8 @@ struct Options {
     entail_graph: Option<String>,
     /// How many new triples `holos entail` may add before it refuses.
     entail_budget: usize,
+    /// What `holos entail` materialises: RDFS, or OWL 2 RL on top of it.
+    entail_profile: holos_engine::entailment::Profile,
     base: Option<String>,
     query: Option<String>,
     query_file: Option<String>,
@@ -1216,6 +1245,15 @@ impl Options {
                 "--force" => o.force = true,
                 "--entail-graph" => o.entail_graph = Some(value(&mut i)?),
                 "--entail-budget" => o.entail_budget = value(&mut i)?.parse()?,
+                "--entail-profile" => {
+                    o.entail_profile = match value(&mut i)?.as_str() {
+                        "rdfs" => holos_engine::entailment::Profile::Rdfs,
+                        "owl-rl" => holos_engine::entailment::Profile::OwlRl,
+                        other => {
+                            bail!("unknown --entail-profile `{other}`; expected `rdfs` or `owl-rl`")
+                        }
+                    };
+                }
                 "--bulk" => o.bulk = true,
                 "--shapes" => o.shapes = Some(value(&mut i)?),
                 "--report" => o.report = true,

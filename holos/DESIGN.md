@@ -81,7 +81,9 @@ Naming them now prevents scope collapse later.
 - **Not a new data model.** Everything, including all holon metadata, is plain RDF 1.2 in system
   named graphs. The moment holons need a non-RDF representation, the project has failed its own
   premise.
-- **Not OWL-DL reasoning.** RDFS and OWL-RL via the rule engine, materialised. No tableau reasoner.
+- **Not OWL-DL reasoning.** RDFS and OWL 2 RL, materialised into their own graph by
+  `holos entail` (`--entail-profile owl-rl`; `holos-engine`'s `entailment` module), with the
+  RL rules that conclude `false` reported as inconsistencies. No tableau reasoner.
 - **Not a property-graph database.** RDF 1.2 triple terms give you an edge-property model that is
   good enough; a native LPG view can be a later projection type.
 
@@ -100,7 +102,7 @@ Naming them now prevents scope collapse later.
 +--------------------------------------------------------------------------+
 | L4  Validation & inference                                               |
 |     compiled SHACL IR - incremental revalidation - semi-naive rules      |
-|     to fixpoint - DRed on delete - RDFS/OWL-RL profiles                  |
+|     to fixpoint - DRed on delete - RDFS/OWL 2 RL entailment              |
 +--------------------------------------------------------------------------+
 | L3  Query engine                                                         |
 |     spargebra parse -> cost-based optimizer (char. sets + HLL sketches)  |
