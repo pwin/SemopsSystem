@@ -401,6 +401,13 @@ fn one_contradiction_of_equality_is_reported_once() {
          ex:x owl:sameAs ex:y , ex:z .",
     );
     assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    // #66: the sameAs inferred, by a functional property through a sub-property.
+    let report = clashes(
+        "ex:p a owl:FunctionalProperty . ex:q rdfs:subPropertyOf ex:p .
+         ex:x ex:p ex:a . ex:x ex:q ex:b . ex:a owl:differentFrom ex:b .",
+    );
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    assert_clash(&report, "eq-diff1", "http://example.com/b");
     // Two contradictions stay two.
     let report = clashes(
         "ex:a owl:sameAs ex:b . ex:a owl:differentFrom ex:b .
