@@ -35,6 +35,13 @@ and `tarka/`, for their history before the workspace.
 - An RDFS closure run twice no longer adds
   `rdfs:subPropertyOf rdfs:subPropertyOf rdfs:subPropertyOf` the second time, on data that
   did not already use `rdfs:subPropertyOf`.
+- `scripts/check_pins.py` checks the platform's packages, `semops-system`, `semops-wasm` and
+  `semops-wasm-node`, at the workspace version, as well as each engine's. It checked the
+  engines' packages only, so the editor and the VS Code extension disappeared from its report
+  when they moved to `semops-wasm` 0.31.0: their lockfiles named nothing it looked for. A
+  consumer whose lockfiles name no pinned package is now reported as unchecked and fails the
+  check, rather than passing by saying nothing. In `versions.toml`, `[platform]` lists its
+  packages, and `pypi` is a list, as the engines' is.
 - `semops check --data FILE...`: data checked against the ontology the other files give.
   Every check reads the two together, as before, and CNF-001 to CNF-005 now run too: a class
   or property the data uses that the ontology never declares, a domain or range broken
