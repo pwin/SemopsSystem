@@ -55,7 +55,7 @@ VOC-001  Warning    vocabulary   native              Undeclared term referenced 
 TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
 …
 61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 48 run (5 of them only with --data), 13 do not:
-  REA-005, …, REA-022: needs a reasoner or an OWL 2 profile checker, which semops does not have
+  REA-005, …, REA-022: needs a reasoner or an OWL 2 profile checker, and semops check runs neither (OWL 2 RL entailment is semops entail)
   TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
 ```
@@ -88,7 +88,7 @@ all 61 checks':
 
 ```text
 semops: 43 of the registry's 61 checks ran; `semops check --list` names the 18 that did not:
-   8  needs a reasoner or an OWL 2 profile checker, which semops does not have
+   8  needs a reasoner or an OWL 2 profile checker, and semops check runs neither (OWL 2 RL entailment is semops entail)
    5  compares a data graph with the ontology, and runs when one is given with --data
    4  reads TARQL query files, which semops check does not take
    1  reads the TARQL BIND facts graph, which semops does not build

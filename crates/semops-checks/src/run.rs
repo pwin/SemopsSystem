@@ -456,8 +456,11 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     match check.category.as_str() {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
-                            "needs a reasoner or an OWL 2 profile checker, which semops does not \
-                             have"
+                            // semops has OWL 2 RL entailment since 0.32.0, but `check` does
+                            // not run it, and nothing here checks an OWL 2 profile or reasons
+                            // in full DL.
+                            "needs a reasoner or an OWL 2 profile checker, and semops check runs \
+                             neither (OWL 2 RL entailment is semops entail)"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"
