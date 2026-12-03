@@ -632,6 +632,27 @@ fn geosparql() -> Vec<Probe> {
             "**added by HOLOS**: in the literal's own system; also minX to maxZ, asWKT, geometryType, numGeometries, geometryN, is3D and isMeasured",
         ),
         p(
+            "geof:boundingCircle",
+            "GeoSPARQL 1.1",
+            expr(&format!("STRLEN(STR(geof:boundingCircle({poly})))")),
+            "**added by HOLOS**: the 64-gon around the minimum enclosing circle, in the literal's own system",
+        ),
+        p(
+            "geof:concaveHull",
+            "GeoSPARQL 1.1",
+            expr(&format!("STRLEN(STR(geof:concaveHull({poly})))")),
+            "**added by HOLOS**: concavity 2, which the specification leaves to the implementation",
+        ),
+        p(
+            "geof:aggUnion",
+            "GeoSPARQL 1.1",
+            format!(
+                "{} SELECT (STRLEN(STR(geof:aggUnion(?g))) AS ?v) WHERE {{ VALUES ?g {{ {poly} {poly} }} }}",
+                prefixes()
+            ),
+            "**added by HOLOS**: an aggregate, like aggBoundingBox, aggBoundingCircle, aggCentroid, aggConvexHull and aggConcaveHull, which takes the geometry alone: the specification never defines its targetPercent",
+        ),
+        p(
             "spatialF:transformSRS",
             "Jena",
             expr(&format!(
@@ -1061,7 +1082,7 @@ fn main() {
         &session,
     );
     section(
-        "GeoSPARQL (sample of 63, plus holos:transform and Jena's spatialF transforms)",
+        "GeoSPARQL (sample of 71, plus holos:transform and Jena's spatialF transforms)",
         "Function",
         geosparql(),
         &engine,
@@ -1094,13 +1115,14 @@ fn main() {
 
     println!(
         "\n---\n\n## The complete GeoSPARQL set\n\n\
-         63 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
-         `geof:boundary` and 18 of GeoSPARQL 1.1's implemented here — and `holos:transform`\n\
+         71 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
+         `geof:boundary` and 26 of GeoSPARQL 1.1's implemented here, six of them aggregates —\n\
+         and `holos:transform`\n\
          alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and\n\
          `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same\n\
          code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
-         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 11 still missing\n\
-         are `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates.\n\
+         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 3 still missing\n\
+         are `asGML`, `asKML` and `asDGGS`.\n\
          Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
@@ -1113,6 +1135,7 @@ fn main() {
     // the paragraph above's, not GeoSPARQL's.
     let ours: BTreeSet<String> = holos_engine::geo_ext::function_iris()
         .iter()
+        .chain(holos_engine::geo_ext::aggregate_iris().iter())
         .filter(|iri| iri.as_str().starts_with(GEOF))
         .map(|iri| local(iri.as_str()))
         .collect();

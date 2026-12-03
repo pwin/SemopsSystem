@@ -44,7 +44,7 @@ use oxrdfio::RdfParser;
 use spareval::DeleteInsertQuad;
 use spargebra::algebra::GraphTarget;
 use spargebra::term::{GroundQuad, GroundQuadPattern, GroundTerm, GroundTriple, QuadPattern};
-use spargebra::{GraphUpdateOperation, SparqlParser, Update};
+use spargebra::{GraphUpdateOperation, Update};
 
 /// What an update changed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +85,7 @@ pub fn update(
 ///
 /// [`EngineError::Syntax`] for an unparseable update, or an unusable base IRI.
 pub fn parse(update: &str, base_iri: Option<&str>) -> Result<Update, EngineError> {
-    let mut parser = SparqlParser::new();
+    let mut parser = crate::Engine::parser();
     if let Some(base) = base_iri {
         parser = parser
             .with_base_iri(base)

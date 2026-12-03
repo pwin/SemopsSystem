@@ -638,6 +638,8 @@ impl Engine {
         for (name, function) in geo_ext::EXTRA_GEOSPARQL_FUNCTIONS {
             evaluator = evaluator.with_custom_function(name.into_owned(), function);
         }
+        // The six spatial aggregates. Declared to the parser too, by `Engine::parser`.
+        evaluator = geo_ext::register_aggregates(evaluator);
         // fn:, math:, afn: and spif: — the extension libraries queries written for other
         // stores reach for. Without them such a query fails with "not supported", which is
         // accurate and unhelpful when the function has an exact equivalent here. The same
@@ -648,6 +650,20 @@ impl Engine {
         evaluator.with_custom_function(
             oxrdf::NamedNode::new_unchecked(pfunc::BLANK_NODE_FUNCTION),
             pfunc::blank_node,
+        )
+    }
+
+    /// The SPARQL parser every entry point uses: `spargebra`'s, told which IRIs are
+    /// aggregates.
+    ///
+    /// A custom aggregate has to be declared to the parser as well as registered on the
+    /// evaluator ([`Engine::evaluator`]), or `geof:aggUnion(?g)` parses as an ordinary
+    /// function call and fails as an unknown one. Anything that parses SPARQL for this
+    /// engine starts here, so that the two lists cannot disagree.
+    pub fn parser() -> SparqlParser {
+        geo_ext::aggregate_iris().into_iter().fold(
+            SparqlParser::new(),
+            SparqlParser::with_custom_aggregate_function,
         )
     }
 
@@ -695,7 +711,7 @@ impl Engine {
         query: &str,
         options: &QueryOptions,
     ) -> Result<(QueryResults<'a>, Option<spareval::QueryExplanation>), EngineError> {
-        let mut parser = SparqlParser::new();
+        let mut parser = Self::parser();
         if let Some(base) = &options.base_iri {
             parser = parser
                 .with_base_iri(base.as_str())

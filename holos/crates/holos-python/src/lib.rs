@@ -1777,6 +1777,7 @@ fn geosparql_functions() -> Vec<String> {
     out.extend(
         holos_engine::geo_ext::function_iris()
             .into_iter()
+            .chain(holos_engine::geo_ext::aggregate_iris())
             .map(|n| n.as_str().to_owned()),
     );
     out.sort();

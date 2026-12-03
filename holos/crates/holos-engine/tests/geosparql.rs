@@ -487,3 +487,71 @@ fn the_geosparql_1_1_functions_are_registered() {
     .expect("a number");
     assert!((metres - 111_195.0).abs() < 500.0, "{metres}");
 }
+
+#[test]
+fn the_spatial_aggregates_parse_and_evaluate() {
+    // Through the engine's own parser, which has to be told these IRIs are aggregates.
+    let out = rows(&format!(
+        "{PREFIXES}
+         SELECT (geof:aggBoundingBox(?g) AS ?box) (geof:aggCentroid(?g) AS ?centre) WHERE {{
+           VALUES ?g {{ \"POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))\"{WKT}
+                       \"POLYGON((2 2, 3 2, 3 3, 2 3, 2 2))\"{WKT} }}
+         }}"
+    ));
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(
+        out[0].contains("POINT(1.5 1.5)"),
+        "the centroid of the group: {out:?}"
+    );
+    assert!(
+        out[0].contains("POLYGON((3 0,3 3,0 3,0 0,3 0))"),
+        "the box around both: {out:?}"
+    );
+
+    // And per group, over the store: western Europe's two cities and Sydney apart.
+    let grouped = rows(&format!(
+        "{PREFIXES}
+         SELECT ?far (geof:aggConvexHull(?point) AS ?hull) WHERE {{
+           ?city a ex:City ; geo:asWKT ?point .
+           BIND(geof:sfWithin(?point, \"POLYGON((100 -50, 160 -50, 160 0, 100 0, 100 -50))\"{WKT}) AS ?far)
+         }} GROUP BY ?far"
+    ));
+    assert_eq!(grouped.len(), 2, "{grouped:?}");
+    assert!(grouped
+        .iter()
+        .any(|row| row.contains("LINESTRING") || row.contains("POLYGON")));
+    assert!(
+        grouped.iter().any(|row| row.contains("151.2093 -33.8688")),
+        "{grouped:?}"
+    );
+
+    // `aggUnion` is `geof:union` folded, and like it answers for polygons only.
+    let union = rows(&format!(
+        "{PREFIXES} SELECT (geof:aggUnion(?g) AS ?r) WHERE {{
+           VALUES ?g {{ \"POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))\"{WKT}
+                       \"POLYGON((1 0, 2 0, 2 1, 1 1, 1 0))\"{WKT} }} }}"
+    ));
+    assert!(union[0].contains("POLYGON"), "{union:?}");
+    for aggregate in ["aggBoundingCircle", "aggConcaveHull"] {
+        let out = rows(&format!(
+            "{PREFIXES} SELECT (geof:{aggregate}(?g) AS ?r) WHERE {{
+               VALUES ?g {{ \"POINT(0 0)\"{WKT} \"POINT(4 0)\"{WKT} \"POINT(2 3)\"{WKT} }} }}"
+        ));
+        assert!(
+            out[0].starts_with("r=\""),
+            "{aggregate} answered nothing: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn the_hull_functions_are_registered() {
+    let circle = value(&format!(
+        r#"geof:boundingCircle("MULTIPOINT((0 0), (2 0))"{WKT})"#
+    ));
+    assert!(circle.contains("POLYGON"), "{circle}");
+    let hull = value(&format!(
+        r#"geof:concaveHull("MULTIPOINT((0 0), (3 0), (3 1), (1 1), (1 3), (0 3))"{WKT})"#
+    ));
+    assert!(hull.contains("POLYGON"), "{hull}");
+}

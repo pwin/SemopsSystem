@@ -543,7 +543,7 @@ impl Store {
         // Parsed here rather than inside the engine, because the handler-taking entry point
         // takes a parsed query -- it is the one place a caller supplies its own handler, so it
         // cannot also be the one that hides the parse. Same construction holos-engine uses.
-        let mut parser = spargebra::SparqlParser::new();
+        let mut parser = Engine::parser();
         if let Some(base) = base.as_deref() {
             parser = parser
                 .with_base_iri(base)

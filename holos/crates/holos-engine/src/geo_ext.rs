@@ -99,11 +99,33 @@ const SPATIALF_TRANSFORM: NamedNodeRef<'_> =
 /// A SPARQL extension function as `spargeo` declares one.
 pub type GeoFunction = fn(&[Term]) -> Option<Term>;
 
+mod aggregates;
 mod conformance;
 mod geosparql11;
+mod hulls;
+
+/// The IRIs of the six GeoSPARQL spatial aggregates, which the SPARQL parser has to be told
+/// are aggregates. See `aggregates`.
+#[must_use]
+pub fn aggregate_iris() -> Vec<NamedNode> {
+    aggregates::iris()
+}
+
+/// `evaluator`, with the six GeoSPARQL spatial aggregates registered.
+#[must_use]
+pub fn register_aggregates(evaluator: spareval::QueryEvaluator) -> spareval::QueryEvaluator {
+    aggregates::register(evaluator)
+}
+
+/// `geof:boundingCircle`.
+const BOUNDING_CIRCLE: NamedNodeRef<'_> =
+    NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/boundingCircle");
+/// `geof:concaveHull`.
+const CONCAVE_HULL: NamedNodeRef<'_> =
+    NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/concaveHull");
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 38] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 40] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
@@ -169,6 +191,9 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 38] 
     (geosparql11::MAX_Y, geosparql11::geof_max_y),
     (geosparql11::MIN_Z, geosparql11::geof_min_z),
     (geosparql11::MAX_Z, geosparql11::geof_max_z),
+    // The two hulls GeoSPARQL 1.1 calculates in the literal's own system. See `hulls`.
+    (BOUNDING_CIRCLE, hulls::geof_bounding_circle),
+    (CONCAVE_HULL, hulls::geof_concave_hull),
 ];
 
 // ---------------------------------------------------------------------------------

@@ -21,8 +21,9 @@
 //! literal is latitude first, so its X is latitude. `geometryN`, like every function here
 //! that returns a geometry, answers in CRS84.
 //!
-//! Still missing, and refused with "not supported" rather than answered: `boundingCircle`,
-//! `concaveHull`, `asGML`, `asKML`, `asDGGS`, and the six aggregates.
+//! `boundingCircle` and `concaveHull` are in `hulls`, and the six aggregates in
+//! `aggregates`. Still missing, and refused with "not supported" rather than answered:
+//! `asGML`, `asKML` and `asDGGS`.
 
 use super::{
     conformance, crs_aware, declared_crs, extract_geometry, geof_buffer, geof_distance,
