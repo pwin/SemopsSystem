@@ -304,20 +304,16 @@ A yes means *this build evaluates it*, not that every edge case of the specifica
 
 | Function | Why |
 |---|---|
-| `fn:string-join` | takes a sequence; SPARQL has no sequence type |
-| `fn:tokenize` | returns a sequence |
-| `fn:distinct-values, fn:count, fn:sum` | sequence functions; use SPARQL aggregates |
-| `fn:matches, fn:replace` | use SPARQL's REGEX and REPLACE, which are the same functions |
-| `fn:doc, fn:collection` | retrieve external documents; that is the SSRF surface refused for LOAD and SERVICE |
-| `fn:current-dateTime` | use SPARQL's NOW() |
-| `afn:now` | use SPARQL's NOW() |
-| `afn:bnode` | identity of a blank node is not addressable through this interface |
-| `afn:sha1sum` | use SPARQL's SHA1 |
-| `spif:cast` | use the xsd: constructor casts |
-| `spif:parseDate, spif:dateFormat` | needs a format-pattern language; none is specified normatively |
-| `spif:invoke, spif:eval` | evaluate a SPIN expression; there is no SPIN engine here |
-| `spif:random` | use SPARQL's RAND() |
-| `spif:regex, spif:replaceAll, spif:split` | use SPARQL's REGEX and REPLACE |
+| `fn:tokenize` | returns a sequence; use the property function apf:strSplit or spif:split |
+| `fn:string-join` | takes a sequence; use afn:strjoin, CONCAT, or GROUP_CONCAT over solutions |
+| `fn:distinct-values, fn:count, fn:sum, fn:avg, fn:min, fn:max` | sequence functions; use SPARQL's aggregates |
+| `fn:doc, fn:collection, fn:unparsed-text` | retrieve external documents: the server-side request surface refused for LOAD and SERVICE |
+| `fn:format-integer, fn:analyze-string, fn:parse-json` | XPath 3.1 functions with no SPARQL use that has an unambiguous answer here |
+| `spif:hasAllObjects` | reads the data, which a function of its arguments cannot |
+| `spif:invoke, spif:eval` | evaluate a SPIN function or expression; there is no SPIN engine here |
+| `spif:regex` | no implementation to check one against: neither TopBraid's documentation nor RDF4J's library defines it |
+| `apf:textMatch` | searches a text index |
+| `apf:versionARQ` | gives the version of Jena's ARQ |
 
 An unregistered function is **not** a parse error: it parses, and fails at
 evaluation. Adding more is small, because they are ordinary

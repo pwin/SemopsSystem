@@ -152,6 +152,11 @@ jobs:
           key: examples
       - run: cargo build --locked --release -p shacl-cli
       - run: ./shacl/examples/check.sh
+      # SPARQL-SURFACE.md is generated: each row is a probe run against a live store. It
+      # drifted from its generator once, by hand edits regenerating would have lost, so the
+      # committed file is checked to be exactly what the generator prints.
+      - name: holos/SPARQL-SURFACE.md is what its generator prints
+        run: cargo run --locked -q -p holos-engine --example surface | diff -u holos/SPARQL-SURFACE.md -
 
   # Each wheel as maturin builds it, installed and tested as a user would get it.
   python:
