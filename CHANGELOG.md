@@ -5,6 +5,10 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the
+  GitHub release: `v0.32.0` reached npm and the release page but not PyPI until a manual run
+  nearly two hours later. Before uploading, the job checks that every file it built carries
+  the tag's version. `py-v*` still publishes, for a Python-only republish (#65).
 - `semops check` runs `REA-005` and `REA-006`, from the inconsistencies the OWL 2 RL closure
   finds: an individual both `owl:sameAs` and `owl:differentFrom` another (`REA-005`, the other
   as the value), and a contradiction no other reasoning check names (`REA-006`): an
