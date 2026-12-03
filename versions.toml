@@ -19,19 +19,19 @@ pypi = ["semops-system"]
 npm = ["semops-wasm", "semops-wasm-node"]
 
 [engines.holos]
-version = "0.32.0"
+version = "0.33.0"
 source = "holos/"
 pypi = ["holosdb"]
 npm = ["holos-wasm", "holos-wasm-node"]
 
 [engines.shacl]
-version = "0.32.0"
+version = "0.33.0"
 source = "shacl/"
 pypi = ["shacl"]
 npm = ["shacl-wasm", "shacl-wasm-node"]
 
 [engines.tarka]
-version = "0.32.0"
+version = "0.33.0"
 source = "tarka/"
 pypi = ["tarka-rdf"]
 
