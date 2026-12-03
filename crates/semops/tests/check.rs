@@ -213,11 +213,11 @@ fn junit_skips_the_checks_that_do_not_run() {
     };
     let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
     assert!(
-        xml.contains("skipped=\"18\""),
-        "the 13 nothing runs, and the 5 that need --data"
+        xml.contains("skipped=\"16\""),
+        "the 11 nothing runs, and the 5 that need --data"
     );
     assert!(case(&xml, "CNF-003").contains("<skipped message=\"compares a data graph"));
-    // With the data given apart, CNF runs and only the 13 are skipped.
+    // With the data given apart, CNF runs and only the 11 are skipped.
     let ontology = fixture("conformance/ontology.ttl");
     let data = fixture("conformance/data.ttl");
     let (_, with_data, _) = semops(&[
@@ -228,7 +228,7 @@ fn junit_skips_the_checks_that_do_not_run() {
         "--format",
         "junit",
     ]);
-    assert!(with_data.contains("skipped=\"13\""), "{with_data}");
+    assert!(with_data.contains("skipped=\"11\""), "{with_data}");
     assert!(!case(&with_data, "CNF-003").contains("<skipped"));
     assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
     assert!(
