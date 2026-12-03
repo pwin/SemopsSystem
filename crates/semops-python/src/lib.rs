@@ -17,7 +17,8 @@ use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use pyo3::wrap_pymodule;
-use semops_checks::run::{self, Engine, Run};
+use semops_checks::run::{self, Engine, Run, Severities};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
@@ -69,24 +70,55 @@ fn to_python<'py>(py: Python<'py>, outcome: Run) -> PyResult<Bound<'py, PyDict>>
     Ok(result)
 }
 
+/// `severity`, `{check_id: "Violation" | "Warning" | "Info"}`, checked against the registry.
+fn severities(severity: Option<HashMap<String, String>>) -> PyResult<Severities> {
+    Severities::new(
+        semops_checks::Registry::builtin(),
+        severity.unwrap_or_default(),
+    )
+    .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+/// The checks over `triples`, and `data` against them when there is any, as `semops check
+/// [--data]` runs them.
 fn run_checks<'py>(
     py: Python<'py>,
     triples: &[Triple],
+    data: Option<&[Triple]>,
     engine_name: &str,
+    severities: &Severities,
 ) -> PyResult<Bound<'py, PyDict>> {
     let engine = engine(engine_name)?;
+    let registry = semops_checks::Registry::builtin();
     // The checks hold no Python objects, so other threads may run while they do.
-    let outcome = py
-        .detach(|| {
-            run::check_with(
-                triples,
-                semops_checks::Registry::builtin(),
-                &semops_checks::queries(),
-                engine,
-            )
+    let mut outcome = py
+        .detach(|| match data {
+            None => run::check_with(triples, registry, &semops_checks::queries(), engine),
+            Some(data) => {
+                run::check_with_data(triples, data, registry, &semops_checks::queries(), engine)
+            }
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    outcome.set_severities(severities);
     to_python(py, outcome)
+}
+
+/// RDF text as triples. `format` is a media type or a file extension.
+fn parse_text(text: &str, format: &str, base: Option<&str>) -> PyResult<Vec<Triple>> {
+    let rdf_format = oxrdfio::RdfFormat::from_extension(format)
+        .or_else(|| oxrdfio::RdfFormat::from_media_type(format))
+        .ok_or_else(|| PyValueError::new_err(format!("unknown RDF format {format:?}")))?;
+    let mut parser = oxrdfio::RdfParser::from_format(rdf_format);
+    if let Some(base) = base {
+        parser = parser
+            .with_base_iri(base)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    }
+    parser
+        .for_slice(text.as_bytes())
+        .map(|quad| quad.map(Triple::from))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 /// Runs the ontology quality checks over RDF files, read into one graph, as `semops check`
@@ -99,65 +131,60 @@ fn run_checks<'py>(
 /// list of dicts (`check_id`, `category`, `title`, `severity`, `focus_node`,
 /// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`); `failed`, the
 /// checks whose query did not run; and `complete`, false when there are any.
+///
+/// `severity`, a dict such as `{"VOC-001": "Violation"}`, sets a check's severity over the
+/// registry's default, as `semops check --severity` does; an unknown check id is a
+/// `ValueError`.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both", data = None))]
+#[pyo3(signature = (*paths, engine = "both", data = None, severity = None))]
 fn check<'py>(
     py: Python<'py>,
     paths: Vec<String>,
     engine: &str,
     data: Option<Vec<String>>,
+    severity: Option<HashMap<String, String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
     }
+    let severities = severities(severity)?;
     let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
     let triples = run::load(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
-    let Some(data) = data.filter(|d| !d.is_empty()) else {
-        return run_checks(py, &triples, engine);
+    let data = match data.filter(|d| !d.is_empty()) {
+        None => None,
+        Some(data) => {
+            let data: Vec<&Path> = data.iter().map(Path::new).collect();
+            Some(run::load(&data).map_err(|e| PyIOError::new_err(e.to_string()))?)
+        }
     };
-    let data: Vec<&Path> = data.iter().map(Path::new).collect();
-    let data = run::load(&data).map_err(|e| PyIOError::new_err(e.to_string()))?;
-    let engine = self::engine(engine)?;
-    let outcome = py
-        .detach(|| {
-            run::check_with_data(
-                &triples,
-                &data,
-                semops_checks::Registry::builtin(),
-                &semops_checks::queries(),
-                engine,
-            )
-        })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    to_python(py, outcome)
+    run_checks(py, &triples, data.as_deref(), engine, &severities)
 }
 
 /// The quality checks over RDF text rather than files. `format` is a media type or a file
 /// extension (`"text/turtle"`, `"ttl"`, `"nt"`, `"rdf"`, `"jsonld"` and the rest).
+///
+/// `data`, RDF text too (in `data_format`, or `format` when that is not given), is checked
+/// against the ontology `text` gives, as `check(..., data=[...])` checks files, so data held
+/// in memory needs no temporary file. `severity` is as for `check`.
 #[pyfunction]
-#[pyo3(signature = (text, format = "ttl", engine = "both", base = None))]
+#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None))]
+#[allow(clippy::too_many_arguments)]
 fn check_text<'py>(
     py: Python<'py>,
     text: &str,
     format: &str,
     engine: &str,
     base: Option<&str>,
+    data: Option<&str>,
+    data_format: Option<&str>,
+    severity: Option<HashMap<String, String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let rdf_format = oxrdfio::RdfFormat::from_extension(format)
-        .or_else(|| oxrdfio::RdfFormat::from_media_type(format))
-        .ok_or_else(|| PyValueError::new_err(format!("unknown RDF format {format:?}")))?;
-    let mut parser = oxrdfio::RdfParser::from_format(rdf_format);
-    if let Some(base) = base {
-        parser = parser
-            .with_base_iri(base)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    }
-    let triples = parser
-        .for_slice(text.as_bytes())
-        .map(|quad| quad.map(Triple::from))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    run_checks(py, &triples, engine)
+    let severities = severities(severity)?;
+    let triples = parse_text(text, format, base)?;
+    let data = data
+        .map(|d| parse_text(d, data_format.unwrap_or(format), base))
+        .transpose()?;
+    run_checks(py, &triples, data.as_deref(), engine, &severities)
 }
 
 /// The registry's checks, in its order, as dicts: `id`, `category`, `metric`,

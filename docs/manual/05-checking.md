@@ -95,6 +95,19 @@ profile checker, and five read TARQL queries, or a graph built from them.
 a vocabulary you publish; `--fail-on never` always exits 0, for a report you read rather
 than a gate.
 
+`--severity` changes one check's severity, for this run, over the registry's default. A
+modular ontology wants a term used from a dependency, whose pinned version does not declare
+it, to stop a release. VOC-001 finds that, but as a Warning, so a gate on Violations lets it
+through, and `--fail-on Warning` would fail on every other warning too:
+
+```sh
+semops check module.ttl --severity VOC-001=Violation
+```
+
+It applies to every format and to `--fail-on`. Repeat it for several checks. A check id that
+`--list` does not name, or a level other than `Violation`, `Warning` or `Info`, stops the
+run with status 2 rather than being a setting that matches nothing.
+
 A check that fails to execute finds nothing, and nothing looks like a clean graph. So a
 check that did not run fails the command with status 2, whatever `--fail-on` says, and the
 command names the check on its standard error.

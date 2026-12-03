@@ -12,11 +12,21 @@ and `tarka/`, for their history before the workspace.
   suite, which computes the closure with `Store.entail(profile="owl-rl")` since its 0.30.0
   (pwin/consolidated-ontology-quality-suite-python#9). The suite's
   `test_embedded_registry_parity` needs the next release to pass on that change.
+- OWL 2 RL reports one contradiction of equality once. `a owl:sameAs b . a owl:differentFrom b`
+  gave three `eq-diff1` clashes, since equality replacement also derives `a differentFrom a`
+  and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
+  individual gave one `eq-diff2` clash per pair. Each is now reported once per pair of
+  equality classes, by the asserted pair of distinct terms where there is one.
 - `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
   first declares them. The parsers keep them in a hash map, so the order changed from run to
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside
   strings, IRIs and comments) and RDF/XML, and other formats are sorted by name. Writing is
   unchanged: the Turtle and TriG writers sort prefixes by name (#60).
+- `scripts/check_pins.py --repos DIR` finds a consumer's checkout by its git remote when it is
+  not cloned under the repository's name, as `consolidated_ontology_suite_python` for
+  `consolidated-ontology-quality-suite-python`. It skipped such a checkout as absent, so a
+  local run checked nothing for most consumers. The remote is read from the git config, both
+  `https://` and `git@` forms, and a worktree's too.
 - `Store.query()` and `Store.explain()` take `default_graph`, a list of `DEFAULT_GRAPH` and
   IRIs that together are the query's default graph, as the CLI's `--default-graph` does:
   `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` reads what `entail()` concluded
@@ -26,6 +36,11 @@ and `tarka/`, for their history before the workspace.
   since a lookup with one matched nothing and said nothing. A comment in the code that said
   such a string was taken as an IRI was wrong, and is corrected (#60).
 
+- `holosdb.parse_results(data, format="json")` reads another engine's SPARQL results (JSON,
+  XML or TSV, or a media type) into the values `Store.query()` returns: `QuerySolution` rows
+  whose terms keep their kind, or a `bool` for `ASK`. A remote endpoint's answer needed
+  rdflib's `Result.parse` until now; the Ontology Quality Suite's Fuseki client is the case.
+  CSV is refused, since it cannot tell an IRI from a literal. In `semops_system.holos` too.
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
   them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.
@@ -36,6 +51,17 @@ and `tarka/`, for their history before the workspace.
   returns (`profile`, `graph`, `added`, `rounds`, `inconsistencyCount`, `inconsistencies`)
   and `consistencyChecked`, `quadsBefore` and `quadsAfter`. `inconsistencyCount` is null
   under RDFS. `dump` refuses `--format json`, which is not an RDF format.
+- `semops check --severity ID=LEVEL` (repeatable) sets a check's severity over the
+  registry's default, in every format and for `--fail-on`: `--severity VOC-001=Violation`
+  fails a build on an undeclared term without failing it on every Warning. The level is
+  read in any case. A check id the registry does not have, or a level other than
+  Violation, Warning or Info, is an error (exit 2), so a misspelling cannot match nothing.
+  In Python, `check(..., severity={"VOC-001": "Violation"})` and the same on
+  `check_text()`; in WASM, `check(text, format, engine, base, { "VOC-001": "Violation" })`.
+  In the library, `run::Severities` and `Run::set_severities`.
+- Python's `check_text(text, ..., data=...)` checks RDF text held in memory against the
+  ontology `text` gives, as `check(..., data=[...])` does for files (`data_format` when
+  it is not in `format`), so data in a store or a string needs no temporary file.
 
 ## 0.32.0, 2 December 2026
 
