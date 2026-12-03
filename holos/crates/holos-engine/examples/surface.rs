@@ -1057,9 +1057,12 @@ fn main() {
         "\n---\n\n## The complete GeoSPARQL set\n\n\
          All 45 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer`\n\
          and `geof:boundary` implemented here — and `holos:transform` alongside them.\n\
-         Six of the 43 are **replaced** rather than reused: `distance`, `getSRID` and the\n\
-         four set operations, where `spargeo`'s answer was narrower than the\n\
-         specification's. The table above samples them; the full list is:\n"
+         Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
+         the four set operations, where `spargeo`'s answer was narrower than the\n\
+         specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
+         `ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it\n\
+         answered a different question under the right name. The table above samples\n\
+         them; the full list is:\n"
     );
     let local = |iri: &str| iri.rsplit(['/', '#']).next().unwrap_or("").to_owned();
     let ours: BTreeSet<String> = holos_engine::geo_ext::function_iris()

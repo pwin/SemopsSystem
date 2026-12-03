@@ -98,8 +98,10 @@ const SPATIALF_TRANSFORM: NamedNodeRef<'_> =
 /// A SPARQL extension function as `spargeo` declares one.
 pub type GeoFunction = fn(&[Term]) -> Option<Term>;
 
+mod conformance;
+
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 12] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 20] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL leaves out.
@@ -121,6 +123,22 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 12] 
     // Also a replacement, and for a plainer reason: `spargeo`'s takes both operands as
     // points and returns unbound for anything else. See `geof_distance`.
     (DISTANCE, geof_distance),
+    // Replacements where `spargeo` answers a different question under the right name:
+    // five Egenhofer relations, simplicity, and the two dimensions. See `conformance`.
+    (conformance::EH_OVERLAP, conformance::geof_eh_overlap),
+    (conformance::EH_COVERS, conformance::geof_eh_covers),
+    (conformance::EH_COVERED_BY, conformance::geof_eh_covered_by),
+    (conformance::EH_INSIDE, conformance::geof_eh_inside),
+    (conformance::EH_CONTAINS, conformance::geof_eh_contains),
+    (conformance::IS_SIMPLE, conformance::geof_is_simple),
+    (
+        conformance::COORDINATE_DIMENSION,
+        conformance::geof_coordinate_dimension,
+    ),
+    (
+        conformance::SPATIAL_DIMENSION,
+        conformance::geof_spatial_dimension,
+    ),
 ];
 
 // ---------------------------------------------------------------------------------

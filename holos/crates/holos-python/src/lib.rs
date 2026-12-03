@@ -1780,9 +1780,10 @@ fn geosparql_functions() -> Vec<String> {
             .map(|n| n.as_str().to_owned()),
     );
     out.sort();
-    // Several of `geo_ext`'s entries *replace* one of `spargeo`'s rather than adding to
-    // them -- the four set operations, `geof:distance` and `geof:getSRID` -- so
-    // concatenating listed each of those twice. The evaluator itself keeps one registration
+    // Fourteen of `geo_ext`'s entries *replace* one of `spargeo`'s rather than adding to
+    // them -- the four set operations, `geof:distance`, `geof:getSRID`, five Egenhofer
+    // relations, `geof:isSimple` and the two dimensions -- so concatenating listed each of
+    // those twice. The evaluator itself keeps one registration
     // per IRI, so a list that showed duplicates was describing something that does not
     // exist.
     out.dedup();

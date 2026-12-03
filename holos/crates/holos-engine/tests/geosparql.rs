@@ -351,3 +351,92 @@ fn every_set_operation_is_wrapped() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------
+// The functions `spargeo` answers under the wrong definition. Asked through a query, so
+// what is tested is the registration as well: HOLOS's version has to win over `spargeo`'s.
+// ---------------------------------------------------------------------------------
+
+const BOOLEAN: &str = "^^<http://www.w3.org/2001/XMLSchema#boolean>";
+const INTEGER: &str = "^^<http://www.w3.org/2001/XMLSchema#integer>";
+
+#[test]
+fn the_egenhofer_relations_are_their_own_patterns() {
+    let square = format!(r#""POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))"{WKT}"#);
+    let corner = format!(r#""POLYGON((0 0, 0.5 0, 0.5 0.5, 0 0.5, 0 0))"{WKT}"#);
+    let middle =
+        format!(r#""POLYGON((0.25 0.25, 0.75 0.25, 0.75 0.75, 0.25 0.75, 0.25 0.25))"{WKT}"#);
+    let across = format!(r#""LINESTRING(-1 0.5, 2 0.5)"{WKT}"#);
+    for (call, expected) in [
+        (format!("geof:ehInside({corner}, {square})"), "false"),
+        (format!("geof:ehInside({middle}, {square})"), "true"),
+        (format!("geof:ehContains({square}, {corner})"), "false"),
+        (format!("geof:ehCovers({square}, {middle})"), "false"),
+        (format!("geof:ehCovers({square}, {corner})"), "true"),
+        (format!("geof:ehCoveredBy({middle}, {square})"), "false"),
+        (format!("geof:ehOverlap({across}, {square})"), "true"),
+    ] {
+        assert_eq!(value(&call), format!("\"{expected}\"{BOOLEAN}"), "{call}");
+    }
+}
+
+#[test]
+fn simplicity_and_the_dimensions_are_geosparqls() {
+    for (call, expected) in [
+        (
+            format!(r#"geof:isSimple("LINESTRING(0 0, 1 1, 1 0, 0 1)"{WKT})"#),
+            format!("\"false\"{BOOLEAN}"),
+        ),
+        (
+            format!(r#"geof:isSimple("LINESTRING(0 0, 1 1, 2 0)"{WKT})"#),
+            format!("\"true\"{BOOLEAN}"),
+        ),
+        (
+            format!(r#"geof:coordinateDimension("POINT Z(1 2 3)"{WKT})"#),
+            format!("\"3\"{INTEGER}"),
+        ),
+        (
+            format!(r#"geof:spatialDimension("POINT(1 2)"{WKT})"#),
+            format!("\"2\"{INTEGER}"),
+        ),
+        (
+            format!(r#"geof:spatialDimension("POINT M(1 2 7)"{WKT})"#),
+            format!("\"2\"{INTEGER}"),
+        ),
+    ] {
+        assert_eq!(value(&call), expected, "{call}");
+    }
+}
+
+#[test]
+fn the_topology_property_uses_the_corrected_relation() {
+    // `?a geo:ehInside ?b` is rewritten into a call of `geof:ehInside`, so it must give the
+    // corrected answer too: the corner shares two edges with the square, the middle none.
+    let mut e = Engine::new();
+    e.bulk_load(
+        br#"@prefix ex: <http://example.com/> . @prefix geo: <http://www.opengis.net/ont/geosparql#> .
+            ex:square geo:asWKT "POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))"^^geo:wktLiteral .
+            ex:corner geo:asWKT "POLYGON((0 0, 0.5 0, 0.5 0.5, 0 0.5, 0 0))"^^geo:wktLiteral .
+            ex:middle geo:asWKT "POLYGON((0.25 0.25, 0.75 0.25, 0.75 0.75, 0.25 0.75, 0.25 0.25))"^^geo:wktLiteral ."#
+            .as_slice(),
+        RdfFormat::Turtle,
+        None,
+    )
+    .expect("load");
+    let session = Session::unrestricted(e.store()).expect("session");
+    let view = e.view(&session);
+    let query = format!("{PREFIXES} SELECT ?a WHERE {{ ?a geo:ehInside ex:square }}");
+    let QueryResults::Solutions(solutions) = Engine::query(&view, &query, None).expect("query")
+    else {
+        panic!("expected solutions");
+    };
+    let found: Vec<String> = solutions
+        .map(|s| {
+            s.expect("solution")
+                .get("a")
+                .map(ToString::to_string)
+                .unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(found, vec!["<http://example.com/middle>"], "{found:?}");
+}

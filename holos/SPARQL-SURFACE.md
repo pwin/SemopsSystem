@@ -336,11 +336,14 @@ Jena's `spatialF:transformSRS`, `transformDatatype` and `transform`
 (`<http://jena.apache.org/function/spatial#>`) as names over the same code, so a
 query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's `spatialF:`
 namespace is not claimed.
-Six of the 43 are **replaced** rather than reused: `distance`, `getSRID` and the
-four set operations, where `spargeo`'s answer was narrower than the
-specification's. The table above samples them; the full list is:
+Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
+the four set operations, where `spargeo`'s answer was narrower than the
+specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
+`ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it
+answered a different question under the right name. The table above samples
+them; the full list is:
 
-area - asGeoJSON - **boundary** - **buffer** - centroid - convexHull - coordinateDimension - **difference** - dimension - **distance** - ehContains - ehCoveredBy - ehCovers - ehDisjoint - ehEquals - ehInside - ehMeet - ehOverlap - envelope - **getSRID** - **intersection** - isEmpty - isSimple - length - perimeter - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - spatialDimension - **symDifference** - **transform** - **union**
+area - asGeoJSON - **boundary** - **buffer** - centroid - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **getSRID** - **intersection** - isEmpty - **isSimple** - length - perimeter - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
 
 Names in **bold** are implemented or replaced by HOLOS. `transform` is in the
 `holos:` namespace rather than `geof:`, because GeoSPARQL defines no transform
