@@ -132,6 +132,18 @@ fn run_checks<'py>(
         severity_changes.append(d)?;
     }
     result.set_item("severity_changes", severity_changes)?;
+    // The checks this run did not run, and why, so its findings are not read as every
+    // check's.
+    let not_run = PyList::empty(py);
+    for (id, why) in run::not_run(registry, engine, data.is_some())
+        .map_err(|e| PyValueError::new_err(e.to_string()))?
+    {
+        let d = PyDict::new(py);
+        d.set_item("check_id", id)?;
+        d.set_item("reason", why)?;
+        not_run.append(d)?;
+    }
+    result.set_item("not_run", not_run)?;
     Ok(result)
 }
 
@@ -162,7 +174,9 @@ fn parse_text(text: &str, format: &str, base: Option<&str>) -> PyResult<Vec<Trip
 /// also compare the data with the ontology's declarations. Returns a dict: `findings`, a
 /// list of dicts (`check_id`, `category`, `title`, `severity`, `focus_node`,
 /// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`); `failed`, the
-/// checks whose query did not run; and `complete`, false when there are any.
+/// checks whose query did not run; `complete`, false when there are any; and `not_run`, the
+/// registry's checks this run did not run, each a dict of `check_id` and `reason` (without
+/// `data`, the five CNF checks among them), so the findings are not read as every check's.
 ///
 /// `severity`, a dict such as `{"VOC-001": "Violation"}`, sets a check's severity over the
 /// registry's default, as `semops check --severity` does, and `"off"` drops its findings.

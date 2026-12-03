@@ -16,6 +16,15 @@ documentation generator's page, not part of the registry.
 
 Line endings were normalised to LF. Nothing else was changed.
 
+`resources/registry.json` has since been copied once more, on its own. Its eight fields
+that named the `owlrl` package -- REA-001's description, REA-004's description and
+remediation, REA-012's description and remediation, REA-020's remediation, and REA-022's
+title and description -- now describe the OWL 2 RL closure, as the suite's do from
+[pwin/consolidated-ontology-quality-suite-python#9](https://github.com/pwin/consolidated-ontology-quality-suite-python/pull/9).
+The suite has computed that closure on HOLOS since its 0.30.0. Before that copy the file was
+identical to the suite's at 0.30.0. The other three paths, and `SUITE` in `src/lib.rs`, still
+describe the 0.28.0 copy.
+
 The same files ship inside the VS Code extension
 (`consolidated_ontology_suite_webapp/resources/checks-registry/`). This crate is meant to
 become the one copy the suite, the extension and the `semops` command all read (proposal,

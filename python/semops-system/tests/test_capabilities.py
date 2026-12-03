@@ -365,3 +365,11 @@ def test_a_severity_policy_as_the_suite_reads_it(tmp_path):
         so.check_text(ONTOLOGY_TEXT, stringency="release")
     with pytest.raises(ValueError, match="did you mean VOC-001"):
         so.check_text(ONTOLOGY_TEXT, severity={"VOC-0001": "Info"})
+
+
+def test_a_run_says_which_checks_it_did_not_run():
+    without = {c["check_id"] for c in so.check_text(ONTOLOGY_TEXT)["not_run"]}
+    assert len(without) == 18 and "CNF-001" in without
+    data = "@prefix ex: <https://example.org/> .\nex:a a ex:Person .\n"
+    with_data = so.check_text(ONTOLOGY_TEXT, data=data)["not_run"]
+    assert len(with_data) == 13 and all(c["reason"] for c in with_data)

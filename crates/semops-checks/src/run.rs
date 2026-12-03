@@ -104,6 +104,87 @@ impl Run {
     pub fn complete(&self) -> bool {
         self.queries.iter().all(|q| q.error.is_none())
     }
+
+    /// Gives each finding of a check named in `severities` that severity, and orders the
+    /// findings again, since severity is the first thing they are ordered by.
+    pub fn set_severities(&mut self, severities: &Severities) {
+        if severities.0.is_empty() {
+            return;
+        }
+        for f in &mut self.findings {
+            if let Some(level) = f.check_id.as_deref().and_then(|id| severities.0.get(id)) {
+                (*level).clone_into(&mut f.severity);
+            }
+        }
+        merge::order(&mut self.findings);
+    }
+}
+
+/// Severities a caller sets per check, over the registry's defaults: `semops check
+/// --severity VOC-001=Violation`. A term used from a dependency whose pinned version does
+/// not declare it is a Warning by default, and a release blocker for a modular ontology;
+/// failing on every Warning to catch it would fail on everything else too.
+#[derive(Clone, Debug, Default)]
+pub struct Severities(HashMap<String, &'static str>);
+
+impl Severities {
+    /// Checked against the registry before anything runs, so a misspelt check id is an
+    /// error rather than a setting that silently matches nothing.
+    ///
+    /// # Errors
+    ///
+    /// A check the registry does not have, or a severity other than `Violation`, `Warning`
+    /// or `Info` (in any case).
+    pub fn new<I, K, V>(registry: &crate::Registry, pairs: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<str>,
+        V: AsRef<str>,
+    {
+        let mut map = HashMap::new();
+        for (id, level) in pairs {
+            let (id, level) = (id.as_ref(), level.as_ref());
+            if !registry.checks().iter().any(|c| c.id == id) {
+                return Err(Error::new(format!(
+                    "unknown check `{id}`; `semops check --list` names them"
+                )));
+            }
+            let level = match level.to_ascii_lowercase().as_str() {
+                "violation" => "Violation",
+                "warning" => "Warning",
+                "info" => "Info",
+                _ => {
+                    return Err(Error::new(format!(
+                        "unknown severity `{level}` for {id}; expected Violation, Warning or Info"
+                    )));
+                }
+            };
+            map.insert(id.to_owned(), level);
+        }
+        Ok(Self(map))
+    }
+
+    /// `ID=LEVEL` pairs, as `--severity` takes them.
+    ///
+    /// # Errors
+    ///
+    /// A pair without `=`, or as for [`Severities::new`].
+    pub fn parse<S: AsRef<str>>(registry: &crate::Registry, pairs: &[S]) -> Result<Self, Error> {
+        let split = pairs
+            .iter()
+            .map(|p| {
+                let p = p.as_ref();
+                p.split_once('=')
+                    .map(|(id, level)| (id.trim(), level.trim()))
+                    .ok_or_else(|| {
+                        Error::new(format!(
+                            "`{p}`: a severity is ID=LEVEL, as VOC-001=Violation"
+                        ))
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::new(registry, split)
+    }
 }
 
 /// `triples` with every blank node replaced by a fresh one, consistently: what a parser does
@@ -377,8 +458,11 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     match check.category.as_str() {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
-                            "needs a reasoner or an OWL 2 profile checker, which semops does not \
-                             have"
+                            // semops has OWL 2 RL entailment since 0.32.0, but `check` does
+                            // not run it, and nothing here checks an OWL 2 profile or reasons
+                            // in full DL.
+                            "needs a reasoner or an OWL 2 profile checker, and semops check runs \
+                             neither (OWL 2 RL entailment is semops entail)"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"
@@ -388,6 +472,27 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
             }
             coverage
         })
+        .collect())
+}
+
+/// The registry's checks that a run under `engine`, with or without the data given apart,
+/// does not run, each with why, in the registry's order.
+///
+/// A run says nothing about a check it did not run, so its findings read as all 61 checks'.
+/// That is how a guide came to say every check ran when 48 did: `semops check` prints this on
+/// standard error, and Python's `check()` returns it as `not_run`.
+///
+/// # Errors
+///
+/// As [`coverage`].
+pub fn not_run(
+    registry: &crate::Registry,
+    engine: Engine,
+    data: bool,
+) -> Result<Vec<(String, &'static str)>, Error> {
+    Ok(coverage(registry)?
+        .into_iter()
+        .filter_map(|c| c.not_run_under(engine, data).map(|why| (c.id, why)))
         .collect())
 }
 

@@ -978,3 +978,59 @@ def test_a_str_object_that_reads_as_an_iri_warns_and_stays_a_literal():
         warnings.simplefilter("error")
         s.add(f"{EX}rex", f"{EX}name", "Rex")  # ordinary text: no warning
         s.add(f"{EX}rex", f"{EX}note", holosdb.Literal(f"{EX}Dog"))  # a literal, said so
+
+
+# --- parse_results: another engine's SPARQL results, as Store.query() returns its own
+
+SRJ = """{ "head": { "vars": ["s", "n", "label"] },
+  "results": { "bindings": [
+    { "s": { "type": "uri", "value": "http://example.com/a" },
+      "n": { "type": "literal", "value": "42",
+             "datatype": "http://www.w3.org/2001/XMLSchema#integer" },
+      "label": { "type": "literal", "value": "A", "xml:lang": "en" } },
+    { "s": { "type": "uri", "value": "http://example.com/b" } } ] } }"""
+
+
+def test_parse_results_gives_what_query_gives():
+    rows = holosdb.parse_results(SRJ)
+    assert [r.variables for r in rows][0] == ["s", "n", "label"]
+    assert rows[0]["s"] == "http://example.com/a"
+    assert rows[0]["n"] == 42, "a typed literal comes back as its value"
+    assert "@en" in rows[0].term("label")
+    assert rows[1]["n"] is None, "unbound"
+    # The same answer the store gives to the same query over the same data.
+    s = Store()
+    s.load_text(
+        '@prefix ex: <http://example.com/> . ex:a ex:n 42 ; ex:label "A"@en . ex:b ex:x 1 .'
+    )
+    own = s.query(
+        "SELECT ?s ?n ?label WHERE { ?s ?p ?o OPTIONAL { ?s <http://example.com/n> ?n ;"
+        " <http://example.com/label> ?label } } ORDER BY ?s LIMIT 2"
+    )
+    assert [(r["s"], r["n"]) for r in own][:1] == [(r["s"], r["n"]) for r in rows][:1]
+
+
+def test_parse_results_reads_every_format_and_ask():
+    assert holosdb.parse_results('{ "head": {}, "boolean": true }') is True
+    xml = (
+        '<?xml version="1.0"?><sparql xmlns="http://www.w3.org/2005/sparql-results#">'
+        '<head><variable name="s"/></head><results><result><binding name="s">'
+        "<uri>http://example.com/a</uri></binding></result></results></sparql>"
+    )
+    assert holosdb.parse_results(xml, format="xml")[0]["s"] == "http://example.com/a"
+    assert holosdb.parse_results(xml.encode(), format="application/sparql-results+xml")[0]["s"] == "http://example.com/a"
+    tsv = "?s\t?n\n<http://example.com/a>\t42\n"
+    (row,) = holosdb.parse_results(tsv, format="tsv")
+    assert row["s"] == "http://example.com/a" and row["n"] == 42
+    # CSV drops the term kinds, so it is refused rather than guessed at.
+    with pytest.raises(ValueError, match="ask for json, xml or tsv"):
+        holosdb.parse_results("s,n\r\nhttp://example.com/a,42\r\n", format="csv")
+
+
+def test_parse_results_refuses_what_it_cannot_read():
+    with pytest.raises(ValueError):
+        holosdb.parse_results("{ not json")
+    with pytest.raises(ValueError, match="unknown results format"):
+        holosdb.parse_results("", format="yaml")
+    with pytest.raises(ValueError, match="str or bytes"):
+        holosdb.parse_results(42)
