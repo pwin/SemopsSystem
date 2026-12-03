@@ -578,5 +578,45 @@ check('a duration adds to a dateTime with the duration on either side', () => {
   }
 });
 
+// The store keeps an R-tree over its geometries, as the server does. A query against a
+// constant region shows the index's candidates in its plan (StaticBindings, pinned by
+// holos-engine's tests/spatial.rs), and stays right across a write.
+check('a topology query routes through the spatial index and stays right across writes', () => {
+  const s = new holos.Store();
+  try {
+    const GEO = 'PREFIX geo: <http://www.opengis.net/ont/geosparql#> ';
+    // Twelve geometries, one in the window: the rewrite routes only when the candidates are
+    // at most a quarter of what is indexed (topology.rs), since a VALUES naming most of the
+    // store costs more than it saves. With two geometries it would not route at all.
+    s.loadTurtle(GEO.replace('PREFIX', '@prefix') + '. '
+      + '<urn:ex:in> geo:asWKT "POINT(1 1)"^^geo:wktLiteral . '
+      + '<urn:ex:out> geo:asWKT "POINT(50 50)"^^geo:wktLiteral . '
+      + Array.from({ length: 10 }, (_, i) => `<urn:ex:far${i}> geo:asWKT "POINT(${60 + i} 60)"^^geo:wktLiteral . `).join(''),
+      undefined);
+    const q = GEO + 'SELECT ?s WHERE { ?s geo:sfWithin "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))"^^geo:wktLiteral }';
+    const names = (rows) => rows.map((r) => r.s.value).sort();
+    assert.deepStrictEqual(names(s.query(q, undefined)), ['urn:ex:in']);
+    const plan = s.explain(q, undefined);
+    assert.ok(plan.includes('StaticBindings') && !plan.includes('POINT(50 50)'), plan);
+    s.update(GEO + 'INSERT DATA { <urn:ex:new> geo:asWKT "POINT(2 2)"^^geo:wktLiteral }', undefined);
+    assert.deepStrictEqual(names(s.query(q, undefined)), ['urn:ex:in', 'urn:ex:new']);
+    assert.deepStrictEqual(names(s.queryFederated(q, undefined).result), ['urn:ex:in', 'urn:ex:new']);
+  } finally {
+    s.free?.();
+  }
+});
+
+check('loads JSON-LD', () => {
+  const s = new holos.Store();
+  try {
+    const n = s.load('{"@id": "urn:ex:a", "urn:ex:p": [{"@value": "x"}]}', 'jsonld', undefined);
+    assert.strictEqual(n, 1);
+    assert.strictEqual(s.query('SELECT ?o WHERE { <urn:ex:a> <urn:ex:p> ?o }', undefined)[0].o.value, 'x');
+    assert.ok(s.dump('jsonld').includes('urn:ex:a'));
+  } finally {
+    s.free?.();
+  }
+});
+
 console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
 process.exit(failures === 0 ? 0 : 1);

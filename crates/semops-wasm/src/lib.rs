@@ -47,10 +47,13 @@ fn format_by_name(name: &str) -> Result<RdfFormat, JsValue> {
         "nquads" | "nq" | "n-quads" => RdfFormat::NQuads,
         "rdfxml" | "rdf" | "xml" => RdfFormat::RdfXml,
         "n3" => RdfFormat::N3,
+        "jsonld" | "json-ld" => RdfFormat::JsonLd {
+            profile: oxrdfio::JsonLdProfileSet::empty(),
+        },
         other => {
             return Err(error(format!(
                 "unknown RDF format {other:?}; expected turtle, ntriples, trig, nquads, \
-                 rdfxml or n3"
+                 rdfxml, n3 or jsonld"
             )));
         }
     })

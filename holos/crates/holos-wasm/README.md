@@ -104,6 +104,16 @@ put a graph name, and the serialiser **refuses** such a quad rather than writing
 default graph. That is the right choice — flattening would move data between graphs while
 reporting success — and the error names the formats that work.
 
+`load`, `queryRdf` and `dump` take `turtle`, `ntriples`, `trig`, `nquads`, `rdfxml`, `n3` and
+`jsonld`. A JSON-LD document's remote `@context` is not fetched; nothing in the module
+reaches the network.
+
+A GeoSPARQL topology query against a constant region, such as everything inside a polygon,
+probes an R-tree over the store's geometries rather than testing each one, as the server
+does. The index is brought up to date after each `load` and `update`, and checked before
+each use: an index that missed a write costs a full scan, never a missing row. `explain`
+shows the candidates as `StaticBindings`.
+
 ## What this build cannot do
 
 Each of these is a property of the host, not of the engine. None is a stripped-down

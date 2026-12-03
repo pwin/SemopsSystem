@@ -900,3 +900,43 @@ fn a_geojson_geometry_is_found_by_a_topology_property() {
     );
     assert_eq!(plain, routed, "the index changed the answer");
 }
+
+/// What a routed query looks like in its plan: the candidates as a `VALUES` restriction,
+/// which `spareval` names `StaticBindings`. The wasm smoke test relies on this to show its
+/// store routes through the index, so it is pinned here, where it can be seen to hold.
+#[test]
+fn a_routed_query_shows_its_candidates_in_the_plan() {
+    let engine = engine();
+    let session = Session::unrestricted(engine.store()).expect("session");
+    let view = engine.view(&session);
+    let index = Arc::new(SpatialIndex::build(engine.store()).expect("build"));
+    let query = format!(
+        "{PREFIXES} SELECT ?s WHERE {{ ?s geo:sfWithin \"POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))\"^^geo:wktLiteral }}"
+    );
+    let plan = |options: &QueryOptions| {
+        let (results, explanation) =
+            Engine::query_with(&view, &query, &options.clone().explaining()).expect("query");
+        if let QueryResults::Solutions(solutions) = results {
+            for solution in solutions {
+                solution.expect("solution");
+            }
+        }
+        let mut out = Vec::new();
+        explanation
+            .expect("explained")
+            .write_in_json(&mut out)
+            .expect("json");
+        String::from_utf8(out).expect("utf-8")
+    };
+    let routed = plan(&QueryOptions::new().with_spatial(index));
+    assert!(routed.contains("StaticBindings"), "{routed}");
+    assert!(
+        routed.contains("POINT(0.5 0.5)"),
+        "the one candidate: {routed}"
+    );
+    assert!(
+        !routed.contains("POINT(5.5 5.5)"),
+        "a point far outside: {routed}"
+    );
+    assert!(!plan(&QueryOptions::new()).contains("StaticBindings"));
+}

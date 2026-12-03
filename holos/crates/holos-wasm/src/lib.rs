@@ -36,11 +36,13 @@
 
 mod service;
 
-use holos_engine::Engine;
+use holos_engine::spatial::SpatialIndex;
+use holos_engine::{Engine, QueryOptions};
 use holos_security::{Policy, Principal, Session};
 use oxrdf::Term;
 use oxrdfio::{RdfFormat, RdfSerializer};
 use spareval::QueryResults;
+use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
 /// Installs the panic hook. Called by wasm-bindgen when the module is instantiated, unless
@@ -61,10 +63,13 @@ fn format_by_name(name: &str) -> Result<RdfFormat, JsValue> {
         "nquads" | "nq" | "n-quads" => RdfFormat::NQuads,
         "rdfxml" | "rdf" | "xml" => RdfFormat::RdfXml,
         "n3" => RdfFormat::N3,
+        "jsonld" | "json-ld" => RdfFormat::JsonLd {
+            profile: oxrdfio::JsonLdProfileSet::empty(),
+        },
         other => {
             return Err(JsError::new(&format!(
                 "unknown RDF format {other:?}; expected turtle, ntriples, trig, nquads, \
-                 rdfxml or n3"
+                 rdfxml, n3 or jsonld"
             ))
             .into())
         }
@@ -183,6 +188,12 @@ pub struct Store {
     /// Answers to `SERVICE` clauses, supplied by the host. See `service.rs` for why a cache
     /// rather than a network client, and `queryFederated` for how the host fills it.
     services: crate::service::CachingServiceHandler,
+    /// An R-tree over the store's geometry literals, so a topology query against a constant
+    /// region probes the tree rather than testing every geometry. Brought up to date after
+    /// every write, at a cost proportional to the literals that write interned; and checked
+    /// to be current before each use, so an index that missed a write costs a scan, never
+    /// a row. The server keeps one the same way.
+    spatial: Arc<SpatialIndex>,
 }
 
 #[wasm_bindgen]
@@ -194,6 +205,7 @@ impl Store {
         Self {
             engine: Engine::new(),
             services: crate::service::CachingServiceHandler::new(),
+            spatial: Arc::default(),
         }
     }
 
@@ -225,9 +237,12 @@ impl Store {
         base: Option<String>,
     ) -> Result<usize, JsValue> {
         let rdf_format = format_by_name(format)?;
-        self.engine
+        let added = self
+            .engine
             .bulk_load(text.as_bytes(), rdf_format, base.as_deref())
-            .map_err(|e| failed("loading RDF", &e))
+            .map_err(|e| failed("loading RDF", &e))?;
+        self.refresh_spatial();
+        Ok(added)
     }
 
     /// Load Turtle, which is the common case.
@@ -264,8 +279,8 @@ impl Store {
         )
         .map_err(|e| failed("opening a session", &e))?;
         let view = self.engine.view(&session);
-        let results =
-            Engine::query(&view, query, base.as_deref()).map_err(|e| failed("querying", &e))?;
+        let (results, _) = Engine::query_with(&view, query, &self.options(base))
+            .map_err(|e| failed("querying", &e))?;
 
         Self::results_to_js(results)
     }
@@ -293,10 +308,7 @@ impl Store {
         .map_err(|e| failed("opening a session", &e))?;
         let view = self.engine.view(&session);
 
-        let mut options = holos_engine::QueryOptions::new().explaining();
-        if let Some(base) = base {
-            options = options.with_base_iri(base);
-        }
+        let options = self.options(base).explaining();
         let (results, explanation) =
             Engine::query_with(&view, query, &options).map_err(|e| failed("querying", &e))?;
 
@@ -343,6 +355,7 @@ impl Store {
         let outcome =
             holos_engine::update::update(&mut self.engine, &mut session, update, base.as_deref())
                 .map_err(|e| failed("updating", &e))?;
+        self.refresh_spatial();
 
         let out = js_sys::Object::new();
         for (key, value) in [
@@ -386,8 +399,8 @@ impl Store {
         )
         .map_err(|e| failed("opening a session", &e))?;
         let view = self.engine.view(&session);
-        let results =
-            Engine::query(&view, query, base.as_deref()).map_err(|e| failed("querying", &e))?;
+        let (results, _) = Engine::query_with(&view, query, &self.options(base))
+            .map_err(|e| failed("querying", &e))?;
 
         let QueryResults::Graph(triples) = results else {
             return Err(JsError::new(
@@ -407,6 +420,22 @@ impl Store {
             .finish()
             .map_err(|e| failed("finishing the document", &e))?;
         String::from_utf8(bytes).map_err(|e| failed("the serialiser produced invalid UTF-8", &e))
+    }
+
+    /// The options every query from this store runs with: the spatial index, and the base
+    /// IRI when there is one.
+    fn options(&self, base: Option<String>) -> QueryOptions {
+        let options = QueryOptions::new().with_spatial(Arc::clone(&self.spatial));
+        match base {
+            Some(base) => options.with_base_iri(base),
+            None => options,
+        }
+    }
+
+    /// Brings the spatial index up to date after a write. A failure loses speed, not
+    /// answers: the query path sees the index no longer describes the store and scans.
+    fn refresh_spatial(&self) {
+        let _ = self.spatial.refresh(self.engine.store());
     }
 
     /// Query results as the JavaScript values documented on [`Self::query`].
@@ -523,7 +552,10 @@ impl Store {
         let parsed = parser
             .parse_query(query)
             .map_err(|e| failed("parsing the query", &e))?;
-        let results = Engine::query_prepared_with_handler(&view, &parsed, self.services.clone())
+        let options = self
+            .options(None)
+            .with_service_handler(self.services.clone());
+        let (results, _) = Engine::query_prepared_with_options(&view, &parsed, &options)
             .map_err(|e| failed("querying", &e))?;
         let value = Self::results_to_js(results)?;
 
