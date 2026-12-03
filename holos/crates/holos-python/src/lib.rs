@@ -1087,23 +1087,7 @@ impl PyStore {
             collect(results, limit)
         })?;
 
-        match collected {
-            Collected::Boolean(v) => Ok(v.into_pyobject(py)?.to_owned().into_any().unbind()),
-            Collected::Graph(triples) => Ok(PyList::new(py, triples)?.into_any().unbind()),
-            Collected::Solutions(names, rows) => {
-                let list = PyList::empty(py);
-                for values in rows {
-                    list.append(Py::new(
-                        py,
-                        PyQuerySolution {
-                            names: Arc::clone(&names),
-                            values,
-                        },
-                    )?)?;
-                }
-                Ok(list.into_any().unbind())
-            }
-        }
+        collected_to_python(py, collected)
     }
 
     /// The plan a query runs with, as a dict, with each operator's row count and time.
@@ -1433,6 +1417,95 @@ enum Collected {
     Solutions(Arc<Vec<String>>, Vec<Vec<Option<Term>>>),
 }
 
+/// What `Store.query()` returns: a `bool`, a list of N-Triples lines, or a list of
+/// `QuerySolution`s.
+fn collected_to_python(py: Python<'_>, collected: Collected) -> PyResult<Py<PyAny>> {
+    match collected {
+        Collected::Boolean(v) => Ok(v.into_pyobject(py)?.to_owned().into_any().unbind()),
+        Collected::Graph(triples) => Ok(PyList::new(py, triples)?.into_any().unbind()),
+        Collected::Solutions(names, rows) => {
+            let list = PyList::empty(py);
+            for values in rows {
+                list.append(Py::new(
+                    py,
+                    PyQuerySolution {
+                        names: Arc::clone(&names),
+                        values,
+                    },
+                )?)?;
+            }
+            Ok(list.into_any().unbind())
+        }
+    }
+}
+
+/// A SPARQL query result document from another engine -- a remote endpoint's answer -- as the
+/// values `Store.query()` returns: a `SELECT`'s rows as `QuerySolution`s, whose terms keep
+/// their kind, and an `ASK`'s answer as a `bool`.
+///
+/// `format` is `"json"` (the default), `"xml"` or `"tsv"`, or a media type such as
+/// `"application/sparql-results+json"`. `data` is a `str` or `bytes`. CSV is refused: it
+/// drops datatypes and languages and cannot tell an IRI from a literal, so it cannot be read
+/// back as RDF terms; ask the endpoint for one of the others.
+#[pyfunction]
+#[pyo3(signature = (data, format = "json"))]
+fn parse_results(py: Python<'_>, data: &Bound<'_, PyAny>, format: &str) -> PyResult<Py<PyAny>> {
+    use sparesults::{QueryResultsFormat, QueryResultsParser, SliceQueryResultsParserOutput};
+    let bytes: Vec<u8> = match data.extract::<String>() {
+        Ok(text) => text.into_bytes(),
+        Err(_) => data
+            .extract::<Vec<u8>>()
+            .map_err(|_| PyValueError::new_err("parse_results() takes a str or bytes"))?,
+    };
+    let results_format = match format.to_ascii_lowercase().as_str() {
+        "json" | "srj" => QueryResultsFormat::Json,
+        "xml" | "srx" => QueryResultsFormat::Xml,
+        "csv" | "text/csv" => {
+            return Err(PyValueError::new_err(
+                "CSV results drop datatypes and languages and cannot tell an IRI from a \
+                 literal, so they cannot be read back as terms; ask for json, xml or tsv",
+            ));
+        }
+        "tsv" => QueryResultsFormat::Tsv,
+        other => QueryResultsFormat::from_media_type(other).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown results format {format:?}; expected json, xml, csv, tsv or a media type"
+            ))
+        })?,
+    };
+    let collected = py
+        .detach(|| -> Result<Collected, String> {
+            match QueryResultsParser::from_format(results_format)
+                .for_slice(&bytes)
+                .map_err(|e| e.to_string())?
+            {
+                SliceQueryResultsParserOutput::Boolean(value) => Ok(Collected::Boolean(value)),
+                SliceQueryResultsParserOutput::Solutions(solutions) => {
+                    let names: Arc<Vec<String>> = Arc::new(
+                        solutions
+                            .variables()
+                            .iter()
+                            .map(|v| v.as_str().to_owned())
+                            .collect(),
+                    );
+                    let mut rows = Vec::new();
+                    for solution in solutions {
+                        let solution = solution.map_err(|e| e.to_string())?;
+                        rows.push(
+                            names
+                                .iter()
+                                .map(|n| solution.get(n.as_str()).cloned())
+                                .collect(),
+                        );
+                    }
+                    Ok(Collected::Solutions(names, rows))
+                }
+            }
+        })
+        .map_err(PyValueError::new_err)?;
+    collected_to_python(py, collected)
+}
+
 // ---------------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------------
@@ -1754,6 +1827,7 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     module.add_function(wrap_pyfunction!(graph::prefixes, module)?)?;
     module.add_function(wrap_pyfunction!(graph::prefixes_text, module)?)?;
+    module.add_function(wrap_pyfunction!(parse_results, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())

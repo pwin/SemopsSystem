@@ -29,6 +29,11 @@ and `tarka/`, for their history before the workspace.
   since a lookup with one matched nothing and said nothing. A comment in the code that said
   such a string was taken as an IRI was wrong, and is corrected (#60).
 
+- `holosdb.parse_results(data, format="json")` reads another engine's SPARQL results (JSON,
+  XML or TSV, or a media type) into the values `Store.query()` returns: `QuerySolution` rows
+  whose terms keep their kind, or a `bool` for `ASK`. A remote endpoint's answer needed
+  rdflib's `Result.parse` until now; the Ontology Quality Suite's Fuseki client is the case.
+  CSV is refused, since it cannot tell an IRI from a literal. In `semops_system.holos` too.
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
   them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.
