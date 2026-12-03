@@ -106,6 +106,25 @@ test('the quality checks run', () => {
   assert.deepStrictEqual(others(lowered).sort(), others(run).sort());
 });
 
+// The geometry functions are the engine's, so this checks they cross to wasm32 and that
+// the corrections to spargeo's answers are in the module the browser gets.
+test('GeoSPARQL runs, with the engine\'s corrections', () => {
+  const store = new semops.Store();
+  const value = (expression) => store.query(
+    'PREFIX geo: <http://www.opengis.net/ont/geosparql#> '
+    + 'PREFIX geof: <http://www.opengis.net/def/function/geosparql/> '
+    + `SELECT ?r WHERE { BIND((${expression}) AS ?r) }`, undefined)[0].r.value;
+  const wkt = (text) => `"${text}"^^geo:wktLiteral`;
+  const square = wkt('POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))');
+  // Inside the square, sharing two of its edges: within it, but not Egenhofer-inside it.
+  const corner = wkt('POLYGON((0 0, 0.5 0, 0.5 0.5, 0 0.5, 0 0))');
+  assert.strictEqual(value(`geof:sfWithin(${corner}, ${square})`), 'true');
+  assert.strictEqual(value(`geof:ehInside(${corner}, ${square})`), 'false');
+  assert.strictEqual(value(`geof:isSimple(${wkt('LINESTRING(0 0, 1 1, 1 0, 0 1)')})`), 'false');
+  assert.strictEqual(value(`geof:coordinateDimension(${wkt('POINT Z(1 2 3)')})`), '3');
+  store.free();
+});
+
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);

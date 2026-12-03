@@ -21,6 +21,16 @@ and `tarka/`, for their history before the workspace.
   moves; their closure forms are for `--inference owl-rl`. A closure over the entailment
   budget leaves the two unrun, reported as a failed check. `semops check` runs 50 of the
   61 checks. In HOLOS, an OWL 2 RL `Clash` carries the `terms` its rule matched (#57).
+- Eight GeoSPARQL functions give GeoSPARQL 1.1's answer, not `spargeo`'s, which answered a
+  different question under the right name. `geof:ehInside` and `geof:ehContains` no longer
+  hold when the boundaries meet, and `geof:ehCovers` and `geof:ehCoveredBy` hold only when
+  they do. `geof:ehOverlap` holds between geometries of different dimension, such as a line
+  crossing a polygon. Each is now the intersection pattern of the specification's Table 7.
+  `geof:isSimple` is false for a self-crossing or self-touching line, where it reported
+  validity. `geof:coordinateDimension` counts Z and M (`POINT Z(1 2 3)` is 3, not 2), and
+  `geof:spatialDimension` is that count less a measure (a point is 2, not 0). The topology
+  properties, such as `?a geo:ehInside ?b`, give the corrected answers too. The other relations
+  agree with the specification for the geometry types it applies them to, and are unchanged.
 
 ## 0.33.0, 3 December 2026
 
