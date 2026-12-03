@@ -21,10 +21,13 @@
 //! into the equivalent of
 //!
 //! ```sparql
-//! ?a (geo:hasDefaultGeometry|geo:hasGeometry)?/geo:asWKT ?_topo_wkt_0 .
-//! ?b (geo:hasDefaultGeometry|geo:hasGeometry)?/geo:asWKT ?_topo_wkt_1 .
+//! ?a (geo:hasDefaultGeometry|geo:hasGeometry)?/(geo:asWKT|geo:asGeoJSON) ?_topo_wkt_0 .
+//! ?b (geo:hasDefaultGeometry|geo:hasGeometry)?/(geo:asWKT|geo:asGeoJSON) ?_topo_wkt_1 .
 //! FILTER(geof:sfContains(?_topo_wkt_0, ?_topo_wkt_1))
 //! ```
+//!
+//! Both serialisations, because GeoSPARQL 1.1 writes the rule over any property linking a
+//! geometry to a literal, and the functions read both.
 //!
 //! # Why the optional hop
 //!
@@ -527,45 +530,56 @@ fn side(
 /// the path never used them.
 ///
 /// Written out as a union of ordinary triple patterns, each branch is a BGP the evaluator can
-/// probe by object, so a bound `?target` becomes a lookup. The three branches are the three
-/// alternatives the path expression stood for — the zero-length hop, and each of the two
-/// properties — so the answer is unchanged, including the duplicate a resource carrying both
-/// spellings produces.
+/// probe by object, so a bound `?target` becomes a lookup. The branches are the alternatives
+/// the path expression stood for — the zero-length hop, and each of the two properties — for
+/// each serialisation in [`SERIALISATIONS`], so the answer is unchanged, including the
+/// duplicate a resource carrying two spellings produces.
 fn geometry_path(resource: &TermPattern, target: &Variable, counter: &mut usize) -> GraphPattern {
-    let direct = GraphPattern::Bgp {
-        patterns: vec![TriplePattern {
-            subject: resource.clone(),
-            predicate: NamedNodePattern::NamedNode(iri(GEO, "asWKT")),
-            object: TermPattern::Variable(target.clone()),
-        }],
-    };
-
-    let through = |property: &str, counter: &mut usize| {
-        let intermediate = fresh(counter);
-        GraphPattern::Bgp {
-            patterns: vec![
-                TriplePattern {
-                    subject: resource.clone(),
-                    predicate: NamedNodePattern::NamedNode(iri(GEO, property)),
-                    object: TermPattern::Variable(intermediate.clone()),
-                },
-                TriplePattern {
-                    subject: TermPattern::Variable(intermediate),
-                    predicate: NamedNodePattern::NamedNode(iri(GEO, "asWKT")),
-                    object: TermPattern::Variable(target.clone()),
-                },
-            ],
+    let mut branches = Vec::new();
+    for serialisation in SERIALISATIONS {
+        branches.push(GraphPattern::Bgp {
+            patterns: vec![TriplePattern {
+                subject: resource.clone(),
+                predicate: NamedNodePattern::NamedNode(iri(GEO, serialisation)),
+                object: TermPattern::Variable(target.clone()),
+            }],
+        });
+        for property in ["hasDefaultGeometry", "hasGeometry"] {
+            let intermediate = fresh(counter);
+            branches.push(GraphPattern::Bgp {
+                patterns: vec![
+                    TriplePattern {
+                        subject: resource.clone(),
+                        predicate: NamedNodePattern::NamedNode(iri(GEO, property)),
+                        object: TermPattern::Variable(intermediate.clone()),
+                    },
+                    TriplePattern {
+                        subject: TermPattern::Variable(intermediate),
+                        predicate: NamedNodePattern::NamedNode(iri(GEO, serialisation)),
+                        object: TermPattern::Variable(target.clone()),
+                    },
+                ],
+            });
         }
-    };
-
-    GraphPattern::Union {
-        left: Box::new(direct),
-        right: Box::new(GraphPattern::Union {
-            left: Box::new(through("hasDefaultGeometry", counter)),
-            right: Box::new(through("hasGeometry", counter)),
-        }),
     }
+    branches
+        .into_iter()
+        .rev()
+        .reduce(|right, left| GraphPattern::Union {
+            left: Box::new(left),
+            right: Box::new(right),
+        })
+        .expect("at least one serialisation")
 }
+
+/// The properties linking a geometry to a literal this engine can read.
+///
+/// GeoSPARQL 1.1's rewrite rules (§13) are written over `ogc:asGeomLiteral`, a placeholder
+/// for "one of the properties that link `geo:Geometry` instances to serialisations", and the
+/// rewrite reaches every one whose literals the `geof:` functions accept. Following only
+/// `geo:asWKT` left a feature whose geometry was GeoJSON invisible to `?a geo:sfWithin ?b`,
+/// though every function read it.
+const SERIALISATIONS: [&str; 2] = ["asWKT", "asGeoJSON"];
 
 /// `geof:<relation>(left, right)`, over whatever each operand resolved to.
 fn call(relation: &str, left: Expression, right: Expression) -> Expression {
@@ -641,6 +655,7 @@ mod tests {
             "no function call was produced: {text}"
         );
         assert!(text.contains("asWKT"), "no geometry lookup: {text}");
+        assert!(text.contains("asGeoJSON"), "no GeoJSON lookup: {text}");
     }
 
     #[test]
