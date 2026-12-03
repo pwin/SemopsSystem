@@ -196,7 +196,7 @@ fn the_registry_can_be_listed() {
         row("CNF-003")
     );
     assert!(
-        stdout.contains("48 run (5 of them only with --data), 13 do not:"),
+        stdout.contains("50 run (5 of them only with --data), 11 do not:"),
         "{stdout}"
     );
     assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
@@ -514,7 +514,7 @@ fn a_run_says_which_checks_it_did_not_run() {
     let domain = domain.to_str().expect("path");
     let (_, _, stderr) = semops(&["check", domain, "--fail-on", "never"]);
     assert!(
-        stderr.contains("43 of the registry's 61 checks ran"),
+        stderr.contains("45 of the registry's 61 checks ran"),
         "{stderr}"
     );
     assert!(
@@ -532,7 +532,7 @@ fn a_run_says_which_checks_it_did_not_run() {
         "never",
     ]);
     assert!(
-        stderr.contains("48 of the registry's 61 checks ran"),
+        stderr.contains("50 of the registry's 61 checks ran"),
         "{stderr}"
     );
 }

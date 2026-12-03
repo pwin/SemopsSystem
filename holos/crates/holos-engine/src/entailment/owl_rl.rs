@@ -1102,6 +1102,19 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
     found
 }
 
+/// A clash as the report gives it: the rule, the message, and the terms decoded.
+fn clash(engine: &Engine, found: &Found) -> Clash {
+    Clash {
+        rule: found.rule,
+        message: describe(engine, found),
+        terms: found
+            .terms
+            .iter()
+            .filter_map(|&id| engine.store().decode_term(id).ok().flatten())
+            .collect(),
+    }
+}
+
 fn describe(engine: &Engine, found: &Found) -> String {
     let names: Vec<String> = found
         .terms
@@ -1276,10 +1289,7 @@ pub(super) fn closure(
     let clashes = found
         .iter()
         .take(MAX_CLASHES)
-        .map(|f| Clash {
-            rule: f.rule,
-            message: describe(engine, f),
-        })
+        .map(|f| clash(engine, f))
         .collect();
     Ok(Closure {
         fresh,

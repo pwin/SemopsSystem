@@ -95,5 +95,7 @@ Three differences were found, and none is a different finding:
 - `CNF-001` to `CNF-005` compare a data graph with an ontology's declarations, so they need
   the two apart, which one graph cannot give. `src/run/conformance.rs` ports the suite's
   data stage (`dataquality/data_quality.py`), and they run when the data is given with
-  `semops check --data`, held to the suite's output by `tests/conformance.rs`. So
-  `semops check` runs 48 checks, five of them only with `--data`.
+  `semops check --data`, held to the suite's output by `tests/conformance.rs`.
+- `REA-005` and `REA-006`, which only the extension ran, off its EYE ruleset, come from the
+  inconsistencies the OWL 2 RL closure finds (`src/run/reasoning.rs`). So `semops check`
+  runs 50 checks, five of them only with `--data`.

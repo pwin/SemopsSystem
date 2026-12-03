@@ -1,6 +1,6 @@
 # Checking an ontology {#checking}
 
-`semops check` runs the Ontology Quality Suite's checks, 48 of the registry's 61, over an
+`semops check` runs the Ontology Quality Suite's checks, 50 of the registry's 61, over an
 ontology and its data, and exits with a status a build can gate on. The checks are compiled into the command: it
 needs no Python, no network and no files beside the ones you give it.
 
@@ -54,8 +54,8 @@ CNF-003  Violation  conformance  with --data         rdfs:domain violation
 VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
 TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 48 run (5 of them only with --data), 13 do not:
-  REA-005, …, REA-022: needs a reasoner or an OWL 2 profile checker, and semops check runs neither (OWL 2 RL entailment is semops entail)
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 50 run (5 of them only with --data), 11 do not:
+  REA-010, …, REA-022: needs an OWL 2 profile checker or a DL reasoner, which semops does not have
   TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
 ```
@@ -68,7 +68,7 @@ TQL-004  Violation  tarql        not run             Constructed IRI variable ne
 | Style | `STY` | Naming: class and property name conventions, labels without a language tag |
 | Data | `DAT` | Values: literals invalid for their datatype, IRIs nothing describes, duplicated values |
 | Efficiency | `EFF` | The shape of the graph: deep class chains, blank node ratios, fan-out from one subject |
-| Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself |
+| Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself, and (REA-005, REA-006) whatever the OWL 2 RL closure finds contradictory |
 | Vocabulary | `VOC` | An axiom naming a term nobody declares: a superclass, domain, range, restriction, shape target or path, in a namespace the graph declares terms in |
 | Conformance | `CNF` | With `--data`: the data against the ontology's declarations |
 | TARQL | `TQL` | Not run by this command: see `--list` |
@@ -80,15 +80,21 @@ The suite never ran it: it was the VS Code extension's, from the extension's own
 the command now runs it natively, under every engine. Unlike the extension, it also reads
 the restrictions and property shapes written as blank nodes.
 
-Thirteen of the registry's checks do not run here. Eight need a reasoner or an OWL 2
-profile checker, and five read TARQL queries, or a graph built from them.
+REA-005 and REA-006 are native too. They come from the OWL 2 RL closure, which finds
+contradictions no query over the asserted triples can see: a functional property that makes
+two individuals declared `owl:differentFrom` the same (REA-005), an individual in a class and
+its complement, disjoint properties both holding, a negative property assertion contradicted
+(REA-006). The VS Code extension ran them, off its own ruleset; the suite does not.
+
+Eleven of the registry's checks do not run here. Six check an OWL 2 profile or need a DL
+reasoner, and five read TARQL queries, or a graph built from them.
 
 Every run says so on its standard error, whatever the format, so a report is not read as
 all 61 checks':
 
 ```text
-semops: 43 of the registry's 61 checks ran; `semops check --list` names the 18 that did not:
-   8  needs a reasoner or an OWL 2 profile checker, and semops check runs neither (OWL 2 RL entailment is semops entail)
+semops: 45 of the registry's 61 checks ran; `semops check --list` names the 16 that did not:
+   6  needs an OWL 2 profile checker or a DL reasoner, which semops does not have
    5  compares a data graph with the ontology, and runs when one is given with --data
    4  reads TARQL query files, which semops check does not take
    1  reads the TARQL BIND facts graph, which semops does not build

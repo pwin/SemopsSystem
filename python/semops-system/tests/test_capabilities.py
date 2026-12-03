@@ -74,7 +74,7 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
     assert by_id["VOC-001"]["native"] == "vocabulary" and by_id["VOC-001"]["runs"]
     assert not by_id["TQL-004"]["runs"] and "BIND facts graph" in by_id["TQL-004"]["not_run"]
     assert all((c["not_run"] is None) == c["runs"] for c in checks)
-    assert sum(c["runs"] for c in checks) == 48
+    assert sum(c["runs"] for c in checks) == 50
     assert [c["id"] for c in checks if c["with_data"]] == [f"CNF-00{i}" for i in range(1, 6)]
     run = so.check_text(ONTOLOGY, "ttl")
     assert run["complete"], run["failed"]
@@ -369,7 +369,7 @@ def test_a_severity_policy_as_the_suite_reads_it(tmp_path):
 
 def test_a_run_says_which_checks_it_did_not_run():
     without = {c["check_id"] for c in so.check_text(ONTOLOGY_TEXT)["not_run"]}
-    assert len(without) == 18 and "CNF-001" in without
+    assert len(without) == 16 and "CNF-001" in without
     data = "@prefix ex: <https://example.org/> .\nex:a a ex:Person .\n"
     with_data = so.check_text(ONTOLOGY_TEXT, data=data)["not_run"]
-    assert len(with_data) == 13 and all(c["reason"] for c in with_data)
+    assert len(with_data) == 11 and all(c["reason"] for c in with_data)

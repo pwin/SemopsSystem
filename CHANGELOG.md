@@ -3,6 +3,21 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- `semops check` runs `REA-005` and `REA-006`, from the inconsistencies the OWL 2 RL closure
+  finds: an individual both `owl:sameAs` and `owl:differentFrom` another (`REA-005`, the other
+  as the value), and a contradiction no other reasoning check names (`REA-006`): an
+  individual in a class and its complement, disjoint properties both holding, a negative
+  property assertion contradicted, a maximum cardinality broken, and any rule added later.
+  The registry declared both and only the VS Code extension ran them, off its own ruleset.
+  A contradiction only inference shows is found, as a functional property making two
+  `owl:differentFrom` individuals the same. `REA-001` to `REA-004` still run as queries over
+  the asserted triples, as the Python suite's ordinary run does, so no existing finding
+  moves; their closure forms are for `--inference owl-rl`. A closure over the entailment
+  budget leaves the two unrun, reported as a failed check. `semops check` runs 50 of the
+  61 checks. In HOLOS, an OWL 2 RL `Clash` carries the `terms` its rule matched (#57).
+
 ## 0.33.0, 3 December 2026
 
 - `semops check --severity-policy FILE [--stringency STAGE]` reads the Ontology Quality

@@ -48,7 +48,7 @@ applies as it stands:
 and runs each check as a SHACL shape and as a SPARQL query, merging the findings.
 `so.check_text(text, format)` does the same for text, and `so.list_checks()` lists the
 registry, each check with how `check` runs it (`sparql`, `shacl`, `native`), and `runs` and
-`not_run` for the 13 that only the suite or the extension runs. With `data`, a list of
+`not_run` for the 11 that only the suite or the extension runs. With `data`, a list of
 files, the data is also checked against the ontology the paths give (CNF-001 to CNF-005,
 `with_data` in the list), as `semops check --data` does; `check_text(text, data=...)` takes
 the data as text, so data held in memory needs no file. `severity`, such as
