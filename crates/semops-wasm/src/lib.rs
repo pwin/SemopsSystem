@@ -18,7 +18,7 @@ use semops_checks::run::{self, Engine};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-pub use holos_wasm::Store;
+pub use holos_wasm::{Store, parse, serialize};
 pub use shacl_wasm::{Report, Validator, rdfs_closure_turtle, validate_turtle_once};
 
 /// Installs the panic hook, for both engines, when the module is instantiated.

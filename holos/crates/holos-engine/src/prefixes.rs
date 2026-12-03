@@ -215,43 +215,40 @@ impl Scanner {
     /// kept, so one inside a comment can at worst order a declared prefix by an earlier
     /// mention.
     fn xml(&mut self, b: u8) {
-        match self.state {
-            State::Name => {
-                if b == b'=' || b.is_ascii_whitespace() {
-                    let name = std::mem::take(&mut self.name);
-                    self.found(&name);
-                    self.state = State::Normal;
-                } else if self.name.len() > 1024 {
-                    self.state = State::Normal;
-                } else {
-                    self.name.push(b);
-                }
+        if self.state == State::Name {
+            if b == b'=' || b.is_ascii_whitespace() {
+                let name = std::mem::take(&mut self.name);
+                self.found(&name);
+                self.state = State::Normal;
+            } else if self.name.len() > 1024 {
+                self.state = State::Normal;
+            } else {
+                self.name.push(b);
             }
-            _ => {
-                if self.word.len() == 5 && self.word == b"xmlns" {
-                    self.word.clear();
-                    match b {
-                        b':' => {
-                            self.name.clear();
-                            self.state = State::Name;
-                            return;
-                        }
-                        b'=' => {
-                            self.found(b"");
-                            return;
-                        }
-                        _ => {}
-                    }
+            return;
+        }
+        if self.word.len() == 5 && self.word == b"xmlns" {
+            self.word.clear();
+            match b {
+                b':' => {
+                    self.name.clear();
+                    self.state = State::Name;
+                    return;
                 }
-                if b.is_ascii_alphanumeric() {
-                    self.word.push(b);
-                    if self.word.len() > 5 {
-                        self.word.remove(0);
-                    }
-                } else {
-                    self.word.clear();
+                b'=' => {
+                    self.found(b"");
+                    return;
                 }
+                _ => {}
             }
+        }
+        if b.is_ascii_alphanumeric() {
+            self.word.push(b);
+            if self.word.len() > 5 {
+                self.word.remove(0);
+            }
+        } else {
+            self.word.clear();
         }
     }
 
@@ -278,6 +275,56 @@ impl<R: Read> Read for Tee<'_, R> {
         self.scanner.feed(&buf[..n]);
         Ok(n)
     }
+}
+
+/// `pairs`, a document's prefixes as its parser reports them, in the order the document
+/// first declares them; any the scan did not see, and every one for a format with no order,
+/// after them, by name. For a caller that has the whole document in hand.
+#[must_use]
+pub fn in_document_order(
+    format: oxrdfio::RdfFormat,
+    document: &[u8],
+    pairs: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    let mut scanner = Scanner::new(format);
+    scanner.feed(document);
+    scanner.order(pairs)
+}
+
+/// The prefixes a document declares, read through to its end, where they are all known, in
+/// the order it first declares them.
+///
+/// The parser keeps them in a `HashMap`, so its order changed from run to run; the order is
+/// recovered from the bytes the parser reads, as they stream past.
+///
+/// # Errors
+///
+/// The parser's message, for a document that does not parse or a base that is not an IRI.
+pub fn declared(
+    format: oxrdfio::RdfFormat,
+    reader: impl Read,
+    base: Option<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    let mut scanner = Scanner::new(format);
+    let mut parser = oxrdfio::RdfParser::from_format(format);
+    if let Some(base) = base {
+        parser = parser
+            .with_base_iri(base)
+            .map_err(|e| format!("base <{base}>: {e}"))?;
+    }
+    let mut parser = parser.for_reader(Tee {
+        inner: reader,
+        scanner: &mut scanner,
+    });
+    for quad in parser.by_ref() {
+        quad.map_err(|e| e.to_string())?;
+    }
+    let pairs = parser
+        .prefixes()
+        .map(|(prefix, namespace)| (prefix.to_owned(), namespace.to_owned()))
+        .collect();
+    drop(parser);
+    Ok(scanner.order(pairs))
 }
 
 #[cfg(test)]

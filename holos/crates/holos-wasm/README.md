@@ -123,6 +123,43 @@ does. The index is brought up to date after each `load` and `update`, and checke
 each use: an index that missed a write costs a full scan, never a missing row. `explain`
 shows the candidates as `StaticBindings`.
 
+## Graphs as rdf-js quads
+
+The store and two free functions do what a host kept a second RDF library for: parse a
+document into quads, write quads back out with prefixes, and hold a graph between the two.
+Terms are rdf-js objects both ways: what comes out is the shape `query` returns, and what goes
+in may be any object of that shape, including N3.js's.
+
+```js
+const { parse, serialize, Store } = require('holos-wasm-node');
+
+// Every quad that parses, the prefixes in document order, and each syntax error with its
+// zero-based line and column -- an editor's diagnostics, without losing the rest of the file.
+const { quads, prefixes, errors } = parse(text, 'turtle', baseIri);
+
+serialize(quads, 'turtle', { ex: 'https://example.org/' });   // a document, prefixed
+
+const store = new Store();
+store.addAll(quads);                         // or add(quad); delete(quad); has(quad)
+store.match(s, undefined, undefined, undefined);   // rdf-js Quads, any graph
+store.subjects(rdfType, owlClass, undefined);      // distinct terms
+store.objects(cat, rdfsLabel, undefined);
+store.value(cat, rdfsLabel, undefined, undefined); // one term, or undefined
+store.items(listHead, undefined);                  // an RDF list's members, in order
+store.serialize('turtle', prefixes);               // the whole store, prefixed
+store.namedGraphs();
+```
+
+A position left `undefined` matches anything; a graph left `undefined` means every graph, and
+`{termType: 'DefaultGraph'}` the default graph alone. They are the Python binding's
+`Store.triples`, `subjects`, `objects`, `value`, `items`, `serialize` and `prefixes_text`,
+under JavaScript's names.
+
+How much of a broken document `parse` keeps depends on the mistake. Every quad before it is
+kept in every format. N-Triples and N-Quads recover at the next line, and Turtle and TriG at
+the next statement from many mistakes, though not all: a string left open runs to the end of
+the file. RDF/XML and JSON-LD stop at their first.
+
 ## What this build cannot do
 
 Each of these is a property of the host, not of the engine. None is a stripped-down

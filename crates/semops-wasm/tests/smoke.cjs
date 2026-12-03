@@ -108,6 +108,22 @@ test('the quality checks run', () => {
 
 // The geometry functions are the engine's, so this checks they cross to wasm32 and that
 // the corrections to spargeo's answers are in the module the browser gets.
+// holos-wasm's graph API, under the same names here: parse and serialize without a store,
+// and the Store's own reads. Its full checks are in holos-wasm's smoke test.
+test('parse, serialize and the Store graph API are this package\'s too', () => {
+  const { quads, prefixes, errors } = semops.parse(DATA, 'turtle', undefined);
+  assert.strictEqual(quads.length, 4);
+  assert.deepStrictEqual(Object.keys(prefixes), ['ex']);
+  assert.strictEqual(errors.length, 0);
+  const text = semops.serialize(quads, 'turtle', prefixes);
+  assert.ok(text.includes('ex:inkwell'), text);
+  const store = new semops.Store();
+  assert.strictEqual(store.addAll(quads), 4);
+  const shops = store.subjects(undefined, { termType: 'NamedNode', value: 'https://example.org/Shop' }, undefined);
+  assert.deepStrictEqual(shops.map((t) => t.value).sort(), ['https://example.org/bookwyrm', 'https://example.org/inkwell']);
+  store.free();
+});
+
 test('GeoSPARQL runs, with the engine\'s corrections', () => {
   const store = new semops.Store();
   const value = (expression) => store.query(

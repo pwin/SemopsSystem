@@ -92,6 +92,20 @@ and `tarka/`, for their history before the workspace.
   terms it matched, in rdf-js shape. With this, a browser or VS Code host gets HOLOS's
   closure and contradiction report in place of a separate reasoner. The Python
   `Store.entail` gains the same `terms`, as term objects.
+- A graph API over rdf-js quads in `semops-wasm` and `holos-wasm`, matching the Python
+  binding's from 0.32.0. With it a JavaScript host needs no second RDF library beside the
+  engine.
+  - `parse(text, format, base)` returns every quad that parses, the prefixes in the order
+    the document declares them, and each syntax error with its zero-based line and
+    column. It keeps going past errors where the format allows, so one mistake does not
+    blank an editor's view of the rest of the file.
+  - `serialize(quads, format, prefixes)` writes quads back out.
+  - On `Store`: `add`, `addAll`, `delete`, `has`, `match`, `subjects`, `predicates`,
+    `objects`, `value`, `items`, `serialize(format, prefixes)` and `namedGraphs`.
+  - Terms going in may be any rdf-js objects, N3.js's included.
+
+  In HOLOS, the tolerant parse is `holos_engine::document`, and the prefix-order scanner
+  moved from the Python binding to `holos_engine::prefixes`, so both bindings share it.
 
 ## 0.33.0, 3 December 2026
 
