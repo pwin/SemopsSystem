@@ -260,8 +260,8 @@ pub(super) fn geof_spatial_dimension(args: &[Term]) -> Option<Term> {
 ///
 /// A literal no other function here can read is refused here too, so the two functions
 /// cannot be the one place a malformed geometry, or one in a system this engine does not
-/// know, gets an answer.
-fn dimensions(args: &[Term]) -> Option<(i64, i64)> {
+/// know, gets an answer. `geof:is3D` and `geof:isMeasured` read the same pair.
+pub(super) fn dimensions(args: &[Term]) -> Option<(i64, i64)> {
     let [term] = args else {
         return None;
     };

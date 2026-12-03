@@ -31,6 +31,17 @@ and `tarka/`, for their history before the workspace.
   `geof:spatialDimension` is that count less a measure (a point is 2, not 0). The topology
   properties, such as `?a geo:ehInside ?b`, give the corrected answers too. The other relations
   agree with the specification for the geometry types it applies them to, and are unchanged.
+- 18 GeoSPARQL 1.1 functions that `spargeo` lacks, taking the engine from 45 of the
+  specification's 74 `geof:` functions to 63:
+  - `geof:transform`, the standard's name for `holos:transform`;
+  - the five metric functions (`metricArea`, `metricLength`, `metricPerimeter`,
+    `metricDistance`, `metricBuffer`);
+  - `asWKT`, `geometryType`, `numGeometries`, `geometryN`, `is3D` and `isMeasured`;
+  - `minX` to `maxZ`, which give the extent in the literal's own system: eastings for a
+    British National Grid geometry, not degrees.
+
+  `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates are
+  still refused as unsupported.
 
 ## 0.33.0, 3 December 2026
 

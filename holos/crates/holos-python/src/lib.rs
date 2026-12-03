@@ -1769,8 +1769,8 @@ fn has_rocksdb() -> bool {
 
 /// The geometry function IRIs this build registers.
 ///
-/// Mostly `geof:`, plus `holos:transform`, which is here because GeoSPARQL defines no
-/// transform function and one in the OGC namespace would claim a sanction it does not have.
+/// Mostly `geof:`, plus `holos:transform`, which this engine added when GeoSPARQL 1.0 had no
+/// transform function. GeoSPARQL 1.1 has since named it `geof:transform`, also listed.
 #[pyfunction]
 fn geosparql_functions() -> Vec<String> {
     let mut out: Vec<String> = spargeo_names();

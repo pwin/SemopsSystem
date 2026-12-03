@@ -252,9 +252,9 @@ needs no network access at all.
 
 ## GeoSPARQL
 
-45 GeoSPARQL functions are registered on the evaluator — 43 from `spargeo` plus
-`geof:buffer` and `geof:boundary` implemented here — so spatial predicates compose with
-ordinary SPARQL, and with the access policy:
+63 GeoSPARQL functions are registered on the evaluator — 43 from `spargeo`, plus
+`geof:buffer`, `geof:boundary` and 18 more of GeoSPARQL 1.1's implemented here — so spatial
+predicates compose with ordinary SPARQL, and with the access policy:
 
 ```sparql
 PREFIX geo:  <http://www.opengis.net/ont/geosparql#>
@@ -287,9 +287,10 @@ SELECT ?name ?metres ?grid WHERE {
 ```
 
 `geof:distance` answers in metres for any pair of geometries, `geof:buffer` takes a radius
-in metres, and `holos:transform` hands the answer back as a grid reference — GeoSPARQL
-defines no transform function, so that one is in this project's namespace rather than the
-OGC's. An unrecognised system is **refused**, never assumed to be CRS84.
+in metres, and `holos:transform` hands the answer back as a grid reference. GeoSPARQL 1.0
+defined no transform function, so this one began in this project's namespace; GeoSPARQL 1.1
+has since named it `geof:transform`, and both names reach the same function. An
+unrecognised system is **refused**, never assumed to be CRS84.
 
 EPSG:27700 uses the Ordnance Survey 7-parameter Helmert datum shift: no data files, and
 **2.0 m mean / 5.8 m worst** against OSTN15, measured over 1330 points across Great Britain.
