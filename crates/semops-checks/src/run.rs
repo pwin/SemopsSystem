@@ -28,6 +28,7 @@
 pub mod conformance;
 mod literal;
 mod merge;
+pub mod reasoning;
 mod severity;
 mod shacl;
 pub mod vocabulary;
@@ -212,24 +213,49 @@ fn run_arms(
     } else {
         shacl::check(triples, registry)?
     };
-    let (sparql, outcomes) = if engine == Engine::Shacl {
+    let (sparql, mut outcomes) = if engine == Engine::Shacl {
         (Vec::new(), Vec::new())
     } else {
         portable(triples, registry, queries)?
     };
     let literals = merge::extract(&literal::check(triples), registry, literal::SOURCE);
     let vocabulary = merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE);
+    // A closure that cannot be computed leaves REA-005 and REA-006 unrun, which is reported
+    // as a query that failed is: nothing found must not read as nothing wrong.
+    let reasoning = match reasoning::check(triples) {
+        Ok(results) => merge::extract(&results, registry, reasoning::SOURCE),
+        Err(error) => {
+            for id in reasoning::IDS {
+                outcomes.push(QueryOutcome {
+                    id: id.to_owned(),
+                    path: format!("native:{}", reasoning::SOURCE),
+                    error: Some(error.clone()),
+                    triples: 0,
+                });
+            }
+            Vec::new()
+        }
+    };
     let conformance = apart.map_or_else(Vec::new, |(o, d)| conformance::check(o, d));
     Ok(Run {
-        findings: merge::unify(vec![shacl, sparql, literals, vocabulary, conformance]),
+        findings: merge::unify(vec![
+            shacl,
+            sparql,
+            literals,
+            vocabulary,
+            reasoning,
+            conformance,
+        ]),
         queries: outcomes,
     })
 }
 
 /// The checks that are native code, with the source their findings carry. They run under
 /// every [`Engine`].
-pub const NATIVE: [(&str, &str); 2] = [
+pub const NATIVE: [(&str, &str); 4] = [
     ("DAT-001", literal::SOURCE),
+    ("REA-005", reasoning::SOURCE),
+    ("REA-006", reasoning::SOURCE),
     ("VOC-001", vocabulary::SOURCE),
 ];
 
@@ -377,11 +403,11 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     match check.category.as_str() {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
-                            // semops has OWL 2 RL entailment since 0.32.0, but `check` does
-                            // not run it, and nothing here checks an OWL 2 profile or reasons
-                            // in full DL.
-                            "needs a reasoner or an OWL 2 profile checker, and semops check runs \
-                             neither (OWL 2 RL entailment is semops entail)"
+                            // REA-005 and REA-006 run from the OWL 2 RL closure (see
+                            // `reasoning`). What is left checks an OWL 2 profile, or needs a
+                            // DL reasoner, and nothing here does either.
+                            "needs an OWL 2 profile checker or a DL reasoner, which semops does \
+                             not have"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"
