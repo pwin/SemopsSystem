@@ -8,17 +8,21 @@
 #
 #   Pull request or push to main     build and test only
 #   Run workflow (manual)            build, test, then publish to the index chosen
-#   Tag  py-v*                       build, test, then publish to PyPI
+#   Tag  v*  (the workspace release)  build, test, then publish to PyPI
+#   Tag  py-v*                       the same, for a Python-only republish
 #
-# The tag is `py-v*`, not `v*`, so that a workspace release tag does not publish the Python
-# package by accident.
+# The package takes the workspace's version (pyproject's `dynamic = ["version"]`, read from
+# Cargo), so the release tag publishes it: `v0.32.0` reached the GitHub release and npm but
+# not PyPI until a manual run nearly two hours later (#65). Before publishing, the job checks
+# that every file it built carries the tag's version, so a tag on the wrong commit fails
+# rather than uploading something else.
 name: python package
 
 on:
-  # No `paths` filter on push, so that a `py-v*` tag always runs whatever its commit touched.
+  # No `paths` filter on push, so that a release tag always runs whatever its commit touched.
   push:
     branches: [main]
-    tags: ["py-v*"]
+    tags: ["v*", "py-v*"]
   pull_request:
     paths:
       - "python/semops-system/**"
@@ -190,6 +194,7 @@ jobs:
     needs: [test, sdist]
     if: >
       (github.event_name == 'workflow_dispatch' && inputs.index == 'pypi') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/py-v'))
     runs-on: ubuntu-latest
     environment:
@@ -204,4 +209,17 @@ jobs:
           merge-multiple: true
           path: dist
       - run: ls -l dist
+      # A release tag publishes what its commit builds; this is what stops a tag on the wrong
+      # commit uploading a different version under it.
+      - name: Every file carries the tag's version
+        if: github.event_name == 'push'
+        run: |
+          version="${GITHUB_REF_NAME#py-}"
+          version="${version#v}"
+          for f in dist/*; do
+            case "$(basename "$f")" in
+              semops_system-"$version"-*.whl | semops_system-"$version".tar.gz) ;;
+              *) echo "::error::$f is not version $version, which the tag $GITHUB_REF_NAME names"; exit 1 ;;
+            esac
+          done
       - uses: pypa/gh-action-pypi-publish@release/v1
