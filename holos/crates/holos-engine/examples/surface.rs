@@ -171,7 +171,8 @@ fn prefixes() -> String {
          PREFIX geo: <http://www.opengis.net/ont/geosparql#> \
          PREFIX geof: <{GEOF}> \
          PREFIX uom: <{UOM}> \
-         PREFIX holos: <https://holos.dev/ns#> "
+         PREFIX holos: <https://holos.dev/ns#> \
+         PREFIX spatialF: <http://jena.apache.org/function/spatial#> "
     )
 }
 
@@ -604,7 +605,7 @@ fn geosparql() -> Vec<Probe> {
             "reference systems",
             "GeoSPARQL",
             expr(&format!("geof:distance({grid}, {wkt}, uom:metre)")),
-            "**added by HOLOS**: EPSG:4326, 27700 and 3857, not CRS84 alone",
+            "**added by HOLOS**: EPSG:4326, 27700, 3857, and every UTM zone — 326zz, 327zz, 258zz — not CRS84 alone. **Axis order is the CRS's own:** `EPSG:4326` is latitude first, CRS84 longitude first, and a literal with the axes the other way round is read as it is written",
         ),
         p(
             "holos:transform",
@@ -629,6 +630,26 @@ fn geosparql() -> Vec<Probe> {
             "GeoSPARQL 1.1",
             expr(&format!("geof:maxX({grid})")),
             "**added by HOLOS**: in the literal's own system; also minX to maxZ, asWKT, geometryType, numGeometries, geometryN, is3D and isMeasured",
+        ),
+        p(
+            "spatialF:transformSRS",
+            "Jena",
+            expr(&format!(
+                "STR(spatialF:transformSRS({wkt}, \"http://www.opengis.net/def/crs/EPSG/0/27700\"))"
+            )),
+            "`holos:transform` under Jena's name, argument for argument; the system may be an IRI, an `xsd:anyURI` or a plain string; the systems above, not any EPSG code",
+        ),
+        p(
+            "spatialF:transformDatatype",
+            "Jena",
+            expr(&format!("STR(spatialF:transformDatatype({wkt}, geo:geoJSONLiteral))")),
+            "WKT ↔ GeoJSON, keeping the system; GeoJSON only for CRS84; GML refused",
+        ),
+        p(
+            "spatialF:transform",
+            "Jena",
+            expr(&format!("STR(spatialF:transform({wkt}, geo:wktLiteral, {bng}))")),
+            "both, in Jena's order: geometry, datatype, system",
         ),
     ]
 }
@@ -1040,7 +1061,7 @@ fn main() {
         &session,
     );
     section(
-        "GeoSPARQL (sample of 63, plus holos:transform)",
+        "GeoSPARQL (sample of 63, plus holos:transform and Jena's spatialF transforms)",
         "Function",
         geosparql(),
         &engine,
@@ -1075,8 +1096,11 @@ fn main() {
         "\n---\n\n## The complete GeoSPARQL set\n\n\
          63 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
          `geof:boundary` and 18 of GeoSPARQL 1.1's implemented here — and `holos:transform`\n\
-         alongside them. GeoSPARQL 1.1 defines 74; the 11 still missing are\n\
-         `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates.\n\
+         alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and\n\
+         `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same\n\
+         code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
+         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 11 still missing\n\
+         are `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates.\n\
          Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
@@ -1085,8 +1109,11 @@ fn main() {
          them; the full list is:\n"
     );
     let local = |iri: &str| iri.rsplit(['/', '#']).next().unwrap_or("").to_owned();
+    // The `geof:` set only: `transform` is `geof:transform` here too, and Jena's names are
+    // the paragraph above's, not GeoSPARQL's.
     let ours: BTreeSet<String> = holos_engine::geo_ext::function_iris()
         .iter()
+        .filter(|iri| iri.as_str().starts_with(GEOF))
         .map(|iri| local(iri.as_str()))
         .collect();
     let mut names: BTreeSet<String> = spargeo::GEOSPARQL_EXTENSION_FUNCTIONS
