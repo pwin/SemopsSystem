@@ -506,6 +506,7 @@ fn a_severity_policy_is_applied_and_every_remapping_printed() {
     );
     let (_, _, stderr) = semops(&["check", module, "--severity", "VOC-001=Warning"]);
     assert!(stderr.contains("changed nothing"), "{stderr}");
+}
 
 #[test]
 fn a_run_says_which_checks_it_did_not_run() {
