@@ -86,6 +86,12 @@ and `tarka/`, for their history before the workspace.
 
   The engine now has 73 of GeoSPARQL 1.1's 74 functions. `geof:asDGGS` stays unsupported:
   it needs a discrete global grid system, and none is implemented.
+- `Store.entail(profile, graph, budget)` in `semops-wasm` and `holos-wasm`: the RDFS or OWL 2
+  RL closure written into a graph of its own, as `holos entail` and the Python `Store.entail`
+  do. Each inconsistency the OWL 2 RL rules find comes back with its rule, a message, and the
+  terms it matched, in rdf-js shape. With this, a browser or VS Code host gets HOLOS's
+  closure and contradiction report in place of a separate reasoner. The Python
+  `Store.entail` gains the same `terms`, as term objects.
 
 ## 0.33.0, 3 December 2026
 

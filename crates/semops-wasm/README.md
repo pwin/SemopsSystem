@@ -36,7 +36,8 @@ semops.listChecks();  // the 61 checks, each with how check() runs it (`runs`, `
 ## What is in it
 
 - **`Store`**: HOLOS's in-memory store and SPARQL 1.2 engine, with RDF 1.2, the SPARQL
-  extension functions, `queryFederated` for `SERVICE`, and `update`, `dump` and `explain`.
+  extension functions, `queryFederated` for `SERVICE`, `update`, `dump`, `explain`, and
+  `entail`, the RDFS or OWL 2 RL closure with the contradictions it finds.
 - **`Validator`, `Report`, `validateTurtle`, `rdfsClosure`**: the SHACL engine, with SHACL
   1.0 and 1.2 Core, SHACL-SPARQL, node expressions and SHACL-AF rules.
 - **`check`, `listChecks`**: the quality checks. Each runs as a SHACL shape and as a SPARQL
