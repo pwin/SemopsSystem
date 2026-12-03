@@ -3,7 +3,7 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.33.0, 3 December 2026
 
 - `semops check --severity-policy FILE [--stringency STAGE]` reads the Ontology Quality
   Suite's severity policy, ported from its `checks/severity_policy.py` rule for rule, so one
@@ -19,61 +19,58 @@ and `tarka/`, for their history before the workspace.
   `severity_policy=` and `stringency=`, return `severity_changes`, and give each finding
   `declared_severity`; their `severity=` is as exact as a policy file. In the library,
   `run::Policy`, and `Run::set_severities` returns each `Change`. The manual no longer lists
-  severity policies as not finished.
-
+  severity policies as not finished (#74).
 - The embedded check registry's wording for REA-001, REA-004, REA-012, REA-020 and REA-022
   describes the OWL 2 RL closure, not the `owlrl` package that the Python suite used to
   compute it with. Eight fields: those checks' descriptions and remediations, and REA-022's
   title. `list_checks()`, `semops check --list` and JUnit carry the new text. Copied from the
   suite, which computes the closure with `Store.entail(profile="owl-rl")` since its 0.30.0
   (pwin/consolidated-ontology-quality-suite-python#9). The suite's
-  `test_embedded_registry_parity` needs the next release to pass on that change.
+  `test_embedded_registry_parity` needs the next release to pass on that change (#71).
 - OWL 2 RL reports one contradiction of equality once. `a owl:sameAs b . a owl:differentFrom b`
   gave three `eq-diff1` clashes, since equality replacement also derives `a differentFrom a`
   and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
   individual gave one `eq-diff2` clash per pair. Each is now reported once per pair of
-  equality classes, by the asserted pair of distinct terms where there is one.
+  equality classes, by the asserted pair of distinct terms where there is one (#67).
 - `holosdb.prefixes()` and `prefixes_text()` return the prefixes in the order the document
   first declares them. The parsers keep them in a hash map, so the order changed from run to
   run; it is now recovered from the bytes the parser reads, for Turtle, TriG and N3 (outside
   strings, IRIs and comments) and RDF/XML, and other formats are sorted by name. Writing is
-  unchanged: the Turtle and TriG writers sort prefixes by name (#60).
+  unchanged: the Turtle and TriG writers sort prefixes by name (#64).
 - `scripts/check_pins.py --repos DIR` finds a consumer's checkout by its git remote when it is
   not cloned under the repository's name, as `consolidated_ontology_suite_python` for
   `consolidated-ontology-quality-suite-python`. It skipped such a checkout as absent, so a
   local run checked nothing for most consumers. The remote is read from the git config, both
-  `https://` and `git@` forms, and a worktree's too.
+  `https://` and `git@` forms, and a worktree's too (#69).
 - `Store.query()` and `Store.explain()` take `default_graph`, a list of `DEFAULT_GRAPH` and
   IRIs that together are the query's default graph, as the CLI's `--default-graph` does:
   `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` reads what `entail()` concluded
-  alongside what was asserted, without `ADD ... TO DEFAULT` mixing them for good (#60).
+  alongside what was asserted, without `ADD ... TO DEFAULT` mixing them for good (#64).
 - `semops check` says on standard error which of the registry's checks did not run, and why,
   in every format: `43 of the registry's 61 checks ran`, then a count per reason (the five
   CNF checks without `--data`, the reasoner checks, the TARQL ones, and under `--engine`
   the checks with no formulation for it). A report listed only what was found, so it read
   as all 61 checks', and a guide said as much. Python's `check()` and `check_text()` return
-  the same as `not_run`, and the library has `run::not_run`. The last part of #54.
-
+  the same as `not_run`, and the library has `run::not_run`. The last part of #54 (#72).
 - An object given as a `str` that reads as an absolute IRI (`http:`, `https:`, `urn:`) is
   still a plain literal, as it always was, and now gives a `UserWarning` naming `IRI(...)`,
   since a lookup with one matched nothing and said nothing. A comment in the code that said
-  such a string was taken as an IRI was wrong, and is corrected (#60).
-
+  such a string was taken as an IRI was wrong, and is corrected (#64).
 - `holosdb.parse_results(data, format="json")` reads another engine's SPARQL results (JSON,
   XML or TSV, or a media type) into the values `Store.query()` returns: `QuerySolution` rows
   whose terms keep their kind, or a `bool` for `ASK`. A remote endpoint's answer needed
   rdflib's `Result.parse` until now; the Ontology Quality Suite's Fuseki client is the case.
-  CSV is refused, since it cannot tell an IRI from a literal. In `semops_system.holos` too.
+  CSV is refused, since it cannot tell an IRI from a literal. In `semops_system.holos` too (#73).
 - `holos entail --fail-on-inconsistency` (and `semops entail`) exits 1 when OWL 2 RL finds
   an inconsistency, and 2 when the command cannot run, so a build can gate on it. It found
   them, printed them and exited 0, so a gate on `entail` passed an inconsistent ontology.
   Without the flag the exit status is still 0, and a note on standard error now says so. The
   flag is refused under RDFS, which has no rules that find an inconsistency, and RDFS's
-  report now says the consistency was not checked rather than leaving it to be assumed.
+  report now says the consistency was not checked rather than leaving it to be assumed (#61).
 - `holos entail --format json`: the report as JSON, with the keys Python's `Store.entail()`
   returns (`profile`, `graph`, `added`, `rounds`, `inconsistencyCount`, `inconsistencies`)
   and `consistencyChecked`, `quadsBefore` and `quadsAfter`. `inconsistencyCount` is null
-  under RDFS. `dump` refuses `--format json`, which is not an RDF format.
+  under RDFS. `dump` refuses `--format json`, which is not an RDF format (#61).
 - `semops check --severity ID=LEVEL` (repeatable) sets a check's severity over the
   registry's default, in every format and for `--fail-on`: `--severity VOC-001=Violation`
   fails a build on an undeclared term without failing it on every Warning. The level is
@@ -81,10 +78,10 @@ and `tarka/`, for their history before the workspace.
   Violation, Warning or Info, is an error (exit 2), so a misspelling cannot match nothing.
   In Python, `check(..., severity={"VOC-001": "Violation"})` and the same on
   `check_text()`; in WASM, `check(text, format, engine, base, { "VOC-001": "Violation" })`.
-  In the library, `run::Severities` and `Run::set_severities`.
+  In the library, `run::Severities` and `Run::set_severities` (#63).
 - Python's `check_text(text, ..., data=...)` checks RDF text held in memory against the
   ontology `text` gives, as `check(..., data=[...])` does for files (`data_format` when
-  it is not in `format`), so data in a store or a string needs no temporary file.
+  it is not in `format`), so data in a store or a string needs no temporary file (#63).
 
 ## 0.32.0, 2 December 2026
 
