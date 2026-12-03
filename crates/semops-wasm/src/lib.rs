@@ -107,6 +107,8 @@ struct JsRun {
 /// `format` defaults to `turtle`; `engine` is `both` (the default, both formulations
 /// merged), `sparql` (the portable queries on HOLOS) or `shacl` (the shapes on the SHACL
 /// engine, which misses the checks that have only a query); `base` resolves relative IRIs.
+/// `severity`, an object such as `{ "VOC-001": "Violation" }`, sets a check's severity over
+/// the registry's default, as `semops check --severity` does.
 ///
 /// Returns `{ findings, failed, complete }`. Each finding carries `checkId`, `category`,
 /// `title`, `severity` (`Violation`, `Warning` or `Info`), `focusNode`, `focusIsBlank`,
@@ -115,16 +117,26 @@ struct JsRun {
 ///
 /// # Errors
 ///
-/// If the text does not parse, or `format` or `engine` is not one of the names above.
+/// If the text does not parse, `format` or `engine` is not one of the names above, or
+/// `severity` names a check the registry does not have or a severity other than
+/// `Violation`, `Warning` or `Info`.
 #[wasm_bindgen]
 pub fn check(
     text: &str,
     format: Option<String>,
     engine: Option<String>,
     base: Option<String>,
+    severity: JsValue,
 ) -> Result<JsValue, JsValue> {
     let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
     let engine = engine_by_name(engine.as_deref().unwrap_or("both"))?;
+    let severities = if severity.is_undefined() || severity.is_null() {
+        run::Severities::default()
+    } else {
+        let pairs: std::collections::HashMap<String, String> =
+            serde_wasm_bindgen::from_value(severity).map_err(error)?;
+        run::Severities::new(semops_checks::Registry::builtin(), pairs).map_err(error)?
+    };
     let mut parser = RdfParser::from_format(format);
     if let Some(base) = base {
         parser = parser.with_base_iri(&base).map_err(error)?;
@@ -134,13 +146,14 @@ pub fn check(
         .map(|quad| quad.map(Triple::from))
         .collect::<Result<Vec<_>, _>>()
         .map_err(error)?;
-    let outcome = run::check_with(
+    let mut outcome = run::check_with(
         &triples,
         semops_checks::Registry::builtin(),
         &semops_checks::queries(),
         engine,
     )
     .map_err(error)?;
+    outcome.set_severities(&severities);
     let complete = outcome.complete();
     let result = JsRun {
         findings: outcome

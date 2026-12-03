@@ -39,6 +39,17 @@ and `tarka/`, for their history before the workspace.
   returns (`profile`, `graph`, `added`, `rounds`, `inconsistencyCount`, `inconsistencies`)
   and `consistencyChecked`, `quadsBefore` and `quadsAfter`. `inconsistencyCount` is null
   under RDFS. `dump` refuses `--format json`, which is not an RDF format.
+- `semops check --severity ID=LEVEL` (repeatable) sets a check's severity over the
+  registry's default, in every format and for `--fail-on`: `--severity VOC-001=Violation`
+  fails a build on an undeclared term without failing it on every Warning. The level is
+  read in any case. A check id the registry does not have, or a level other than
+  Violation, Warning or Info, is an error (exit 2), so a misspelling cannot match nothing.
+  In Python, `check(..., severity={"VOC-001": "Violation"})` and the same on
+  `check_text()`; in WASM, `check(text, format, engine, base, { "VOC-001": "Violation" })`.
+  In the library, `run::Severities` and `Run::set_severities`.
+- Python's `check_text(text, ..., data=...)` checks RDF text held in memory against the
+  ontology `text` gives, as `check(..., data=[...])` does for files (`data_format` when
+  it is not in `format`), so data in a store or a string needs no temporary file.
 
 ## 0.32.0, 2 December 2026
 

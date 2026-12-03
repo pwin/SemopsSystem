@@ -321,13 +321,19 @@ pub fn unify(arms: Vec<Vec<Finding>>) -> Vec<Finding> {
             }
         }
     }
+    order(&mut merged);
+    merged
+}
+
+/// The suite's order: by severity, then category, then check id, then focus node.
+pub(crate) fn order(findings: &mut [Finding]) {
     let rank = |s: &str| match s {
         "Violation" => 0,
         "Warning" => 1,
         "Info" => 2,
         _ => 9,
     };
-    merged.sort_by(|a, b| {
+    findings.sort_by(|a, b| {
         (
             rank(&a.severity),
             a.category.as_deref().unwrap_or("zzz"),
@@ -341,7 +347,6 @@ pub fn unify(arms: Vec<Vec<Finding>>) -> Vec<Finding> {
                 &b.focus_node,
             ))
     });
-    merged
 }
 
 #[cfg(test)]

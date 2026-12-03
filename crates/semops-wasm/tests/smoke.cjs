@@ -97,11 +97,20 @@ test('the quality checks run', () => {
   const ids = new Set(run.findings.map((f) => f.checkId));
   assert.ok([...ids].some((id) => id && id.length > 0));
   assert.ok(run.findings.every((f) => ['Violation', 'Warning', 'Info'].includes(f.severity)));
+  // A severity set per check applies to that check's findings, and to no other check's.
+  const first = run.findings[0];
+  const lowered = semops.check(ONTOLOGY, 'turtle', 'both', undefined, { [first.checkId]: 'Info' });
+  const mine = lowered.findings.filter((f) => f.checkId === first.checkId);
+  assert.ok(mine.length > 0 && mine.every((f) => f.severity === 'Info'));
+  const others = (r) => r.findings.filter((f) => f.checkId !== first.checkId).map((f) => f.severity);
+  assert.deepStrictEqual(others(lowered).sort(), others(run).sort());
 });
 
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);
+  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'NOPE-001': 'Info' }), /unknown check/);
+  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'VOC-001': 'Fatal' }), /unknown severity/);
 });
 
 console.log(`\n${passed} passed`);

@@ -198,6 +198,11 @@ enum Command {
         /// The least severe finding that fails the run.
         #[arg(long, value_enum, default_value_t = FailOn::Violation)]
         fail_on: FailOn,
+        /// A check's severity, over the registry's default: VOC-001=Violation fails the run
+        /// on an undeclared term without failing it on every Warning. Applies to every
+        /// format and to --fail-on. Repeatable; an unknown check is an error.
+        #[arg(long, value_name = "ID=LEVEL")]
+        severity: Vec<String>,
         /// Which formulation of the checks runs: the shapes on the SHACL engine, the
         /// portable queries on HOLOS, or both merged. `both` and `sparql` find the same
         /// things, and `both` cross-checks the two formulations; `shacl` alone misses the
@@ -272,6 +277,7 @@ impl From<EngineArg> for run::Engine {
 struct Options {
     format: Format,
     fail_on: FailOn,
+    severities: Vec<String>,
     out: Option<PathBuf>,
     engine: run::Engine,
 }
@@ -648,6 +654,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             data,
             format,
             fail_on,
+            severity,
             engine,
             out,
             list,
@@ -661,6 +668,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                 Options {
                     format,
                     fail_on,
+                    severities: severity,
                     out,
                     engine: engine.into(),
                 },
@@ -715,16 +723,19 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
     let Options {
         format,
         fail_on,
+        severities,
         out,
         engine,
     } = options;
     if files.is_empty() {
         bail!("no files to check");
     }
+    let registry = semops_checks::Registry::builtin();
+    // Before anything is read, so a misspelt check id fails at once.
+    let severities = run::Severities::parse(registry, &severities)?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
     let triples = run::load(&paths)?;
-    let registry = semops_checks::Registry::builtin();
-    let report = if data.is_empty() {
+    let mut report = if data.is_empty() {
         run::check_with(&triples, registry, &semops_checks::queries(), engine)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
@@ -737,6 +748,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
+    report.set_severities(&severities);
 
     // The rank at or below which a finding fails the run (0 Violation, 1 Warning, 2 Info).
     let threshold = match fail_on {

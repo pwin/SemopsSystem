@@ -302,3 +302,41 @@ def test_data_is_checked_against_the_ontology(tmp_path):
     assert {"CNF-001", "CNF-002", "CNF-003", "CNF-005"} <= found
     together = so.check(str(ontology), str(data))["findings"]
     assert not any((f["check_id"] or "").startswith("CNF-") for f in together)
+
+
+ONTOLOGY_TEXT = (
+    "@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    "ex:Person a owl:Class . ex:worksFor a owl:ObjectProperty ; rdfs:domain ex:Person .\n"
+    "ex:Manager a owl:Class ; rdfs:subClassOf ex:Lead .\n"
+)
+
+
+def test_data_held_in_memory_is_checked_against_the_ontology():
+    data = '@prefix ex: <https://example.org/> .\nex:acme a ex:Company ; ex:worksFor ex:acme .\n'
+    found = {f["check_id"] for f in so.check_text(ONTOLOGY_TEXT, data=data)["findings"]}
+    assert {"CNF-001", "CNF-003"} <= found
+    # N-Triples data against a Turtle ontology. Typed, since an untyped subject's domain
+    # cannot be judged and CNF-003 rightly says nothing about it.
+    nt = (
+        "<https://example.org/acme> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/Company> .\n"
+        "<https://example.org/acme> <https://example.org/worksFor> <https://example.org/acme> .\n"
+    )
+    found = {f["check_id"] for f in so.check_text(ONTOLOGY_TEXT, data=nt, data_format="nt")["findings"]}
+    assert "CNF-003" in found
+    assert not any((f["check_id"] or "").startswith("CNF-") for f in so.check_text(ONTOLOGY_TEXT)["findings"])
+
+
+def test_a_severity_set_per_check(tmp_path):
+    def voc(run):
+        return {f["severity"] for f in run["findings"] if f["check_id"] == "VOC-001"}
+
+    assert voc(so.check_text(ONTOLOGY_TEXT)) == {"Warning"}
+    assert voc(so.check_text(ONTOLOGY_TEXT, severity={"VOC-001": "Violation"})) == {"Violation"}
+    path = tmp_path / "o.ttl"
+    path.write_text(ONTOLOGY_TEXT, encoding="utf-8")
+    assert voc(so.check(str(path), severity={"VOC-001": "info"})) == {"Info"}
+    with pytest.raises(ValueError, match="unknown check"):
+        so.check_text(ONTOLOGY_TEXT, severity={"VOC-01": "Violation"})
+    with pytest.raises(ValueError, match="unknown severity"):
+        so.check(str(path), severity={"VOC-001": "Fatal"})
