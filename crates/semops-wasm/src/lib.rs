@@ -75,6 +75,9 @@ struct JsFinding {
     category: Option<String>,
     title: Option<String>,
     severity: String,
+    /// What the check declared, when `severity` moved it; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declared_severity: Option<String>,
     focus_node: String,
     focus_is_blank: bool,
     path: Option<String>,
@@ -164,6 +167,7 @@ pub fn check(
                 category: f.category,
                 title: f.title,
                 severity: f.severity,
+                declared_severity: f.declared_severity,
                 focus_node: f.focus_node,
                 focus_is_blank: f.focus_is_blank,
                 path: f.path,

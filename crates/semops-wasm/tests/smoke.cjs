@@ -109,8 +109,8 @@ test('the quality checks run', () => {
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);
-  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'NOPE-001': 'Info' }), /unknown check/);
-  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'VOC-001': 'Fatal' }), /unknown severity/);
+  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'NOPE-001': 'Info' }), /is not a check in this registry/);
+  assert.throws(() => semops.check(ONTOLOGY, 'turtle', 'both', undefined, { 'VOC-001': 'Fatal' }), /'Fatal' is not a severity/);
 });
 
 console.log(`\n${passed} passed`);

@@ -17,7 +17,7 @@ use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use pyo3::wrap_pymodule;
-use semops_checks::run::{self, Engine, Run, Severities};
+use semops_checks::run::{self, Engine, Policy, Run, Severities};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -45,6 +45,7 @@ fn to_python<'py>(py: Python<'py>, outcome: Run) -> PyResult<Bound<'py, PyDict>>
         d.set_item("category", f.category)?;
         d.set_item("title", f.title)?;
         d.set_item("severity", f.severity)?;
+        d.set_item("declared_severity", f.declared_severity)?;
         d.set_item("focus_node", f.focus_node)?;
         d.set_item("focus_is_blank", f.focus_is_blank)?;
         d.set_item("path", f.path)?;
@@ -70,13 +71,32 @@ fn to_python<'py>(py: Python<'py>, outcome: Run) -> PyResult<Bound<'py, PyDict>>
     Ok(result)
 }
 
-/// `severity`, `{check_id: "Violation" | "Warning" | "Info"}`, checked against the registry.
-fn severities(severity: Option<HashMap<String, String>>) -> PyResult<Severities> {
-    Severities::new(
-        semops_checks::Registry::builtin(),
-        severity.unwrap_or_default(),
-    )
-    .map_err(|e| PyValueError::new_err(e.to_string()))
+/// The severities a run applies: `severity_policy`'s stage (a path to the Ontology Quality
+/// Suite's policy format), with `severity` (`{check_id: "Violation" | "Warning" | "Info" |
+/// "off"}`, as exact as a policy file) on top. Checked against the registry before anything
+/// runs.
+fn severities(
+    severity: Option<HashMap<String, String>>,
+    severity_policy: Option<&str>,
+    stringency: Option<&str>,
+) -> PyResult<Severities> {
+    let registry = semops_checks::Registry::builtin();
+    let invalid = |e: run::Error| PyValueError::new_err(e.to_string());
+    let from_policy = match severity_policy {
+        Some(path) => {
+            let policy = Policy::load(Path::new(path)).map_err(invalid)?;
+            let (_, resolved) = policy.resolve(stringency).map_err(invalid)?;
+            Severities::new(registry, resolved).map_err(invalid)?
+        }
+        None if stringency.is_some() => {
+            return Err(PyValueError::new_err(
+                "stringency needs severity_policy; there is no default policy to take a stage from",
+            ));
+        }
+        None => Severities::default(),
+    };
+    let inline = Severities::new(registry, severity.unwrap_or_default()).map_err(invalid)?;
+    Ok(from_policy.layered(inline))
 }
 
 /// The checks over `triples`, and `data` against them when there is any, as `semops check
@@ -99,8 +119,19 @@ fn run_checks<'py>(
             }
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    outcome.set_severities(severities);
+    let changes = outcome.set_severities(severities);
     let result = to_python(py, outcome)?;
+    // Every re-mapping, so nothing is relabelled quietly: what the CLI prints.
+    let severity_changes = PyList::empty(py);
+    for c in changes {
+        let d = PyDict::new(py);
+        d.set_item("check_id", c.check_id)?;
+        d.set_item("declared", c.declared)?;
+        d.set_item("applied", c.applied)?;
+        d.set_item("findings", c.findings)?;
+        severity_changes.append(d)?;
+    }
+    result.set_item("severity_changes", severity_changes)?;
     // The checks this run did not run, and why, so its findings are not read as every
     // check's.
     let not_run = PyList::empty(py);
@@ -148,21 +179,28 @@ fn parse_text(text: &str, format: &str, base: Option<&str>) -> PyResult<Vec<Trip
 /// `data`, the five CNF checks among them), so the findings are not read as every check's.
 ///
 /// `severity`, a dict such as `{"VOC-001": "Violation"}`, sets a check's severity over the
-/// registry's default, as `semops check --severity` does; an unknown check id is a
-/// `ValueError`.
+/// registry's default, as `semops check --severity` does, and `"off"` drops its findings.
+/// `severity_policy`, a path, is the Ontology Quality Suite's policy file, and `stringency`
+/// the stage to apply when it has several; `severity` goes on top. A moved finding keeps the
+/// check's own severity as `declared_severity`, and `severity_changes` lists each re-mapping
+/// (`check_id`, `declared`, `applied`, `findings`). An unknown check id or stage, or a level
+/// a policy file would not accept, is a `ValueError`.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both", data = None, severity = None))]
+#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None))]
+#[allow(clippy::too_many_arguments)]
 fn check<'py>(
     py: Python<'py>,
     paths: Vec<String>,
     engine: &str,
     data: Option<Vec<String>>,
     severity: Option<HashMap<String, String>>,
+    severity_policy: Option<&str>,
+    stringency: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
     }
-    let severities = severities(severity)?;
+    let severities = severities(severity, severity_policy, stringency)?;
     let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
     let triples = run::load(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
     let data = match data.filter(|d| !d.is_empty()) {
@@ -180,9 +218,10 @@ fn check<'py>(
 ///
 /// `data`, RDF text too (in `data_format`, or `format` when that is not given), is checked
 /// against the ontology `text` gives, as `check(..., data=[...])` checks files, so data held
-/// in memory needs no temporary file. `severity` is as for `check`.
+/// in memory needs no temporary file. `severity`, `severity_policy` and `stringency` are as
+/// for `check`.
 #[pyfunction]
-#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None))]
+#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None))]
 #[allow(clippy::too_many_arguments)]
 fn check_text<'py>(
     py: Python<'py>,
@@ -193,8 +232,10 @@ fn check_text<'py>(
     data: Option<&str>,
     data_format: Option<&str>,
     severity: Option<HashMap<String, String>>,
+    severity_policy: Option<&str>,
+    stringency: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let severities = severities(severity)?;
+    let severities = severities(severity, severity_policy, stringency)?;
     let triples = parse_text(text, format, base)?;
     let data = data
         .map(|d| parse_text(d, data_format.unwrap_or(format), base))

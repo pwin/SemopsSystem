@@ -199,10 +199,20 @@ enum Command {
         #[arg(long, value_enum, default_value_t = FailOn::Violation)]
         fail_on: FailOn,
         /// A check's severity, over the registry's default: VOC-001=Violation fails the run
-        /// on an undeclared term without failing it on every Warning. Applies to every
-        /// format and to --fail-on. Repeatable; an unknown check is an error.
+        /// on an undeclared term without failing it on every Warning; `off` drops the
+        /// check's findings. Applies to every format and to --fail-on, and over
+        /// --severity-policy. Repeatable; an unknown check is an error.
         #[arg(long, value_name = "ID=LEVEL")]
         severity: Vec<String>,
+        /// A JSON file of check severities, optionally per named stage: the Ontology Quality
+        /// Suite's --severity-policy format, read the same way. Applied to finished
+        /// findings; every re-mapping is printed on standard error and kept in the CSV's
+        /// declared_severity column, so nothing is relabelled quietly.
+        #[arg(long, value_name = "FILE")]
+        severity_policy: Option<PathBuf>,
+        /// Which stage of --severity-policy to apply. Optional when it has one.
+        #[arg(long, value_name = "STAGE")]
+        stringency: Option<String>,
         /// Which formulation of the checks runs: the shapes on the SHACL engine, the
         /// portable queries on HOLOS, or both merged. `both` and `sparql` find the same
         /// things, and `both` cross-checks the two formulations; `shacl` alone misses the
@@ -278,6 +288,8 @@ struct Options {
     format: Format,
     fail_on: FailOn,
     severities: Vec<String>,
+    severity_policy: Option<PathBuf>,
+    stringency: Option<String>,
     out: Option<PathBuf>,
     engine: run::Engine,
 }
@@ -655,6 +667,8 @@ fn run_check(command: Command) -> Result<ExitCode> {
             format,
             fail_on,
             severity,
+            severity_policy,
+            stringency,
             engine,
             out,
             list,
@@ -669,6 +683,8 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     format,
                     fail_on,
                     severities: severity,
+                    severity_policy,
+                    stringency,
                     out,
                     engine: engine.into(),
                 },
@@ -719,11 +735,51 @@ fn list_checks() -> Result<()> {
     Ok(())
 }
 
+/// The severities a run applies, and what to call them when it prints what they changed: a
+/// policy's stage, with `--severity` on top. `None` when there are none.
+fn severities_for(
+    registry: &semops_checks::Registry,
+    inline: &[String],
+    policy: Option<&std::path::Path>,
+    stringency: Option<&str>,
+) -> Result<(run::Severities, Option<String>)> {
+    let (mut severities, mut applied_by) = match policy {
+        Some(path) => {
+            let policy = run::Policy::load(path)?;
+            let (stage, resolved) = policy.resolve(stringency)?;
+            let name = path.file_name().map_or_else(
+                || path.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            (
+                run::Severities::new(registry, resolved)?,
+                Some(format!("Severity policy '{stage}' from {name}")),
+            )
+        }
+        None if stringency.is_some() => {
+            bail!(
+                "--stringency needs --severity-policy; there is no default policy to take a stage from"
+            )
+        }
+        None => (run::Severities::default(), None),
+    };
+    if !inline.is_empty() {
+        severities = severities.layered(run::Severities::parse(registry, inline)?);
+        applied_by = Some(applied_by.map_or_else(
+            || "Severity overrides from --severity".to_owned(),
+            |by| format!("{by}, with --severity"),
+        ));
+    }
+    Ok((severities, applied_by))
+}
+
 fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCode> {
     let Options {
         format,
         fail_on,
         severities,
+        severity_policy,
+        stringency,
         out,
         engine,
     } = options;
@@ -731,8 +787,13 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         bail!("no files to check");
     }
     let registry = semops_checks::Registry::builtin();
-    // Before anything is read, so a misspelt check id fails at once.
-    let severities = run::Severities::parse(registry, &severities)?;
+    // Before anything is read, so a misspelt check id or stage fails at once.
+    let (severities, applied_by) = severities_for(
+        registry,
+        &severities,
+        severity_policy.as_deref(),
+        stringency.as_deref(),
+    )?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
     let triples = run::load(&paths)?;
     let mut report = if data.is_empty() {
@@ -748,7 +809,24 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
-    report.set_severities(&severities);
+    let changes = report.set_severities(&severities);
+    if let Some(applied_by) = &applied_by {
+        // Printed, always, on the run that did it: a policy that changed what blocks a build
+        // quietly is what it must never be.
+        eprintln!("{applied_by}: {} check(s) re-mapped", changes.len());
+        for change in &changes {
+            eprintln!("  {}", change.describe());
+        }
+        if changes.is_empty() {
+            // Usually a wrong stage or a stale id list, and otherwise indistinguishable from a
+            // correct run.
+            eprintln!(
+                "warning: {applied_by} changed nothing: none of its {} check(s) produced a \
+                 finding whose severity differed. Check the stage name if that is a surprise.",
+                severities.len()
+            );
+        }
+    }
 
     // The rank at or below which a finding fails the run (0 Violation, 1 Warning, 2 Info).
     let threshold = match fail_on {
@@ -894,7 +972,7 @@ fn write_csv(out: &mut impl Write, findings: &[Finding]) -> Result<()> {
             f.category.as_deref().unwrap_or("unmapped"),
             f.title.as_deref().unwrap_or(""),
             &f.severity,
-            "",
+            f.declared_severity.as_deref().unwrap_or(""),
             &f.focus_node,
             f.path.as_deref().unwrap_or(""),
             f.value.as_deref().unwrap_or(""),

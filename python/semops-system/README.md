@@ -52,8 +52,11 @@ registry, each check with how `check` runs it (`sparql`, `shacl`, `native`), and
 files, the data is also checked against the ontology the paths give (CNF-001 to CNF-005,
 `with_data` in the list), as `semops check --data` does; `check_text(text, data=...)` takes
 the data as text, so data held in memory needs no file. `severity`, such as
-`{"VOC-001": "Violation"}`, sets a check's severity over the registry's default, as
-`semops check --severity` does. A run is a dict: `findings`, `failed` (the checks whose
+`{"VOC-001": "Violation"}` (or `"off"`), sets a check's severity over the registry's
+default, as `semops check --severity` does, and `severity_policy=` with `stringency=` reads
+the Ontology Quality Suite's policy file, as `--severity-policy` does. A finding that was
+moved keeps the check's own severity as `declared_severity`, and `severity_changes` lists
+every re-mapping. A run is a dict: `findings`, `failed` (the checks whose
 query did not run) and `complete`, which is false when any did not.
 
 ## The `semops` command

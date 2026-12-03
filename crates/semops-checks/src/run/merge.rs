@@ -14,6 +14,11 @@ pub struct Finding {
     pub title: Option<String>,
     /// `Violation`, `Warning` or `Info`, or the severity IRI if it is none of those.
     pub severity: String,
+    /// What the check declared, when a severity policy moved it ([`super::Severities`]);
+    /// `None` when it was not moved, so a value means "this was re-mapped". Left out of JSON
+    /// when `None`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declared_severity: Option<String>,
     /// The focus node's IRI, or a blank node's label (see `focus_is_blank`).
     pub focus_node: String,
     /// A property path in SPARQL syntax; several paths are sorted and joined with `, `.
@@ -247,6 +252,7 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 remediation: check.map(|c| c.remediation.clone()),
                 check_id,
                 severity: severity_label(&severity),
+                declared_severity: None,
                 message: substitute(
                     &message,
                     focus_text.as_deref(),

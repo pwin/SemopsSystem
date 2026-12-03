@@ -389,6 +389,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
         category: Some("conformance".to_owned()),
         title: Some(title.to_owned()),
         severity: severity.to_owned(),
+        declared_severity: None,
         focus_node: text(focus),
         path: path.map(text),
         value: None,
