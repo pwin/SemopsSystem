@@ -73,12 +73,13 @@ const DISTANCE: NamedNodeRef<'_> =
 /// `geof:getSRID`.
 const GET_SRID: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/getSRID");
-/// `holos:transform`, which GeoSPARQL has no equivalent of.
+/// `holos:transform`, which GeoSPARQL 1.0 has no equivalent of.
 ///
-/// The specification has no transform function at all — it assumes every literal in a
-/// dataset already shares a reference system, which stops being true the moment two
-/// datasets are joined. Putting one in the `geof:` namespace would claim OGC sanction it
-/// does not have, so it goes in this project's own.
+/// GeoSPARQL 1.0 has no transform function at all — it assumes every literal in a dataset
+/// already shares a reference system, which stops being true the moment two datasets are
+/// joined. This engine added one in its own namespace, since one in `geof:` would have
+/// claimed OGC sanction it did not have. GeoSPARQL 1.1 has since standardised the
+/// operation as `geof:transform`, registered as the same function (see `geosparql11`).
 const TRANSFORM: NamedNodeRef<'_> = NamedNodeRef::new_unchecked("https://holos.dev/ns#transform");
 
 /// Apache Jena's spatial function namespace, `spatialF:` in its documentation.
@@ -99,12 +100,13 @@ const SPATIALF_TRANSFORM: NamedNodeRef<'_> =
 pub type GeoFunction = fn(&[Term]) -> Option<Term>;
 
 mod conformance;
+mod geosparql11;
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 20] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 38] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
-    // Not a geometry operation at all: the one thing GeoSPARQL leaves out.
+    // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
     (TRANSFORM, holos_transform),
     // Jena's names for the same operation, so its queries run unchanged.
     (SPATIALF_TRANSFORM_SRS, spatialf_transform_srs),
@@ -139,6 +141,34 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 20] 
         conformance::SPATIAL_DIMENSION,
         conformance::geof_spatial_dimension,
     ),
+    // GeoSPARQL 1.1 functions `spargeo` does not have. See `geosparql11`.
+    (geosparql11::TRANSFORM, geosparql11::geof_transform),
+    (geosparql11::METRIC_AREA, geosparql11::geof_metric_area),
+    (geosparql11::METRIC_LENGTH, geosparql11::geof_metric_length),
+    (
+        geosparql11::METRIC_PERIMETER,
+        geosparql11::geof_metric_perimeter,
+    ),
+    (
+        geosparql11::METRIC_DISTANCE,
+        geosparql11::geof_metric_distance,
+    ),
+    (geosparql11::METRIC_BUFFER, geosparql11::geof_metric_buffer),
+    (geosparql11::AS_WKT, geosparql11::geof_as_wkt),
+    (geosparql11::GEOMETRY_TYPE, geosparql11::geof_geometry_type),
+    (
+        geosparql11::NUM_GEOMETRIES,
+        geosparql11::geof_num_geometries,
+    ),
+    (geosparql11::GEOMETRY_N, geosparql11::geof_geometry_n),
+    (geosparql11::IS_3D, geosparql11::geof_is_3d),
+    (geosparql11::IS_MEASURED, geosparql11::geof_is_measured),
+    (geosparql11::MIN_X, geosparql11::geof_min_x),
+    (geosparql11::MAX_X, geosparql11::geof_max_x),
+    (geosparql11::MIN_Y, geosparql11::geof_min_y),
+    (geosparql11::MAX_Y, geosparql11::geof_max_y),
+    (geosparql11::MIN_Z, geosparql11::geof_min_z),
+    (geosparql11::MAX_Z, geosparql11::geof_max_z),
 ];
 
 // ---------------------------------------------------------------------------------

@@ -440,3 +440,50 @@ fn the_topology_property_uses_the_corrected_relation() {
         .collect();
     assert_eq!(found, vec!["<http://example.com/middle>"], "{found:?}");
 }
+
+#[test]
+fn the_geosparql_1_1_functions_are_registered() {
+    let square = format!(r#""POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))"{WKT}"#);
+    let grid = format!(
+        r#""<http://www.opengis.net/def/crs/EPSG/0/27700> LINESTRING Z(530000 180000 5, 531000 181000 9)"{WKT}"#
+    );
+    let double = "^^<http://www.w3.org/2001/XMLSchema#double>";
+    for (call, expected) in [
+        (
+            format!("geof:numGeometries({square})"),
+            format!("\"1\"{INTEGER}"),
+        ),
+        (format!("geof:is3D({grid})"), format!("\"true\"{BOOLEAN}")),
+        (
+            format!("geof:isMeasured({grid})"),
+            format!("\"false\"{BOOLEAN}"),
+        ),
+        (format!("geof:maxX({grid})"), format!("\"531000\"{double}")),
+        (format!("geof:minZ({grid})"), format!("\"5\"{double}")),
+        (
+            format!("geof:geometryType({square})"),
+            "\"http://www.opengis.net/ont/sf#Polygon\"^^<http://www.w3.org/2001/XMLSchema#anyURI>"
+                .to_owned(),
+        ),
+    ] {
+        assert_eq!(value(&call), expected, "{call}");
+    }
+    // The standard's transform is the engine's own.
+    let target = "\"http://www.opengis.net/def/crs/EPSG/0/27700\"^^<http://www.w3.org/2001/XMLSchema#anyURI>";
+    let london = format!(r#""POINT(-0.1276 51.5072)"{WKT}"#);
+    assert_eq!(
+        value(&format!("geof:transform({london}, {target})")),
+        value(&format!(
+            "<https://holos.dev/ns#transform>({london}, {target})"
+        ))
+    );
+    // And a metric function answers in metres: a degree of longitude at the equator.
+    let metres: f64 = value(&format!(
+        r#"geof:metricDistance("POINT(0 0)"{WKT}, "POINT(1 0)"{WKT})"#
+    ))
+    .split('"')
+    .nth(1)
+    .and_then(|v| v.parse().ok())
+    .expect("a number");
+    assert!((metres - 111_195.0).abs() < 500.0, "{metres}");
+}

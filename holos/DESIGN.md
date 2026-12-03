@@ -1641,7 +1641,7 @@ radius in a local equirectangular projection centred on the geometry, so a 100 k
 spans about twice as many degrees of longitude at 60°N as at the equator, which is correct;
 it is **not** a geodesic buffer and should not be trusted over continental distances.
 
-All 45 are registered on the evaluator, so they compose with the rest of SPARQL and with
+All 45 are registered on the evaluator, with 18 more of GeoSPARQL 1.1's since, so they compose with the rest of SPARQL and with
 everything below: a WKT literal is a typed literal that takes the dictionary path like any
 other, and **access policy applies to geometry** — denying `geo:asWKT` makes a spatial join
 find nothing, because §14's property does not get a geospatial exemption.

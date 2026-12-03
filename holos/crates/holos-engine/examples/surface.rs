@@ -610,7 +610,25 @@ fn geosparql() -> Vec<Probe> {
             "holos:transform",
             "HOLOS",
             expr(&format!("STR(holos:transform({wkt}, {bng}))")),
-            "**added by HOLOS**: GeoSPARQL has no transform",
+            "**added by HOLOS** before GeoSPARQL 1.1 named it `geof:transform`; both names reach the same function",
+        ),
+        p(
+            "geof:transform",
+            "GeoSPARQL 1.1",
+            expr(&format!("STR(geof:transform({wkt}, {bng}))")),
+            "**added by HOLOS**: `holos:transform` under the standard's name",
+        ),
+        p(
+            "geof:metricDistance",
+            "GeoSPARQL 1.1",
+            expr(&format!("geof:metricDistance({wkt}, {grid})")),
+            "**added by HOLOS**: also metricArea, metricLength, metricPerimeter and metricBuffer",
+        ),
+        p(
+            "geof:maxX",
+            "GeoSPARQL 1.1",
+            expr(&format!("geof:maxX({grid})")),
+            "**added by HOLOS**: in the literal's own system; also minX to maxZ, asWKT, geometryType, numGeometries, geometryN, is3D and isMeasured",
         ),
     ]
 }
@@ -1022,7 +1040,7 @@ fn main() {
         &session,
     );
     section(
-        "GeoSPARQL (sample of 45, plus holos:transform)",
+        "GeoSPARQL (sample of 63, plus holos:transform)",
         "Function",
         geosparql(),
         &engine,
@@ -1055,8 +1073,10 @@ fn main() {
 
     println!(
         "\n---\n\n## The complete GeoSPARQL set\n\n\
-         All 45 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer`\n\
-         and `geof:boundary` implemented here — and `holos:transform` alongside them.\n\
+         63 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
+         `geof:boundary` and 18 of GeoSPARQL 1.1's implemented here — and `holos:transform`\n\
+         alongside them. GeoSPARQL 1.1 defines 74; the 11 still missing are\n\
+         `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates.\n\
          Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
@@ -1086,10 +1106,10 @@ fn main() {
         .collect();
     println!("{}\n", listed.join(" - "));
     println!(
-        "Names in **bold** are implemented or replaced by HOLOS. `transform` is in the\n\
-         `holos:` namespace rather than `geof:`, because GeoSPARQL defines no transform\n\
-         function and putting one in the OGC namespace would claim a sanction it does not\n\
-         have.\n\n\
+        "Names in **bold** are implemented or replaced by HOLOS. `transform` is both\n\
+         `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform\n\
+         function, and `geof:transform`, the name GeoSPARQL 1.1 later gave the same\n\
+         operation.\n\n\
          Every one of them reads geometry literals in **CRS84, EPSG:4326, EPSG:27700 and\n\
          EPSG:3857**, converting to CRS84 on the way in, so data published on the British\n\
          National Grid can be queried against data in degrees. An unrecognised reference\n\
