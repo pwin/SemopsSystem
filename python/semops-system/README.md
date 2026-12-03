@@ -83,6 +83,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.33.0 reads the Ontology Quality Suite's severity policies (`severity_policy=`), sets a
+  check's severity (`severity=`), says which checks did not run (`not_run`), reads RDF data
+  from memory in `check_text()`, and adds `holos.parse_results()` for another engine's
+  SPARQL results, `query(default_graph=...)`, and prefixes in document order.
 - 0.32.0 adds a graph API to `semops_system.holos` (term objects, `triples()`, `subjects()`,
   `objects()`, `value()`, prefixes, `load_text()`), OWL 2 RL entailment
   (`Store.entail(profile="owl-rl")`), and `check(..., data=[...])` for the CNF checks.
