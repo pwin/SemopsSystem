@@ -419,3 +419,32 @@ fn data_given_apart_is_checked_against_the_ontology() {
     ]);
     assert!(!json.contains("\"CNF-"));
 }
+
+#[test]
+fn a_run_says_which_checks_it_did_not_run() {
+    let domain = fixture("ontology/domain.ttl");
+    let domain = domain.to_str().expect("path");
+    let (_, _, stderr) = semops(&["check", domain, "--fail-on", "never"]);
+    assert!(
+        stderr.contains("43 of the registry's 61 checks ran"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("--data"),
+        "the five CNF checks, and why: {stderr}"
+    );
+    let ontology = fixture("gist_patterns/ontology.ttl");
+    let data = fixture("gist_patterns/data.ttl");
+    let (_, _, stderr) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        "--data",
+        data.to_str().expect("path"),
+        "--fail-on",
+        "never",
+    ]);
+    assert!(
+        stderr.contains("48 of the registry's 61 checks ran"),
+        "{stderr}"
+    );
+}

@@ -456,8 +456,11 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     match check.category.as_str() {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
-                            "needs a reasoner or an OWL 2 profile checker, which semops does not \
-                             have"
+                            // semops has OWL 2 RL entailment since 0.32.0, but `check` does
+                            // not run it, and nothing here checks an OWL 2 profile or reasons
+                            // in full DL.
+                            "needs a reasoner or an OWL 2 profile checker, and semops check runs \
+                             neither (OWL 2 RL entailment is semops entail)"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"
@@ -467,6 +470,27 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
             }
             coverage
         })
+        .collect())
+}
+
+/// The registry's checks that a run under `engine`, with or without the data given apart,
+/// does not run, each with why, in the registry's order.
+///
+/// A run says nothing about a check it did not run, so its findings read as all 61 checks'.
+/// That is how a guide came to say every check ran when 48 did: `semops check` prints this on
+/// standard error, and Python's `check()` returns it as `not_run`.
+///
+/// # Errors
+///
+/// As [`coverage`].
+pub fn not_run(
+    registry: &crate::Registry,
+    engine: Engine,
+    data: bool,
+) -> Result<Vec<(String, &'static str)>, Error> {
+    Ok(coverage(registry)?
+        .into_iter()
+        .filter_map(|c| c.not_run_under(engine, data).map(|why| (c.id, why)))
         .collect())
 }
 

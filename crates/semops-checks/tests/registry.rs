@@ -267,3 +267,31 @@ fn coverage_says_which_checks_run() {
     assert_eq!(all.iter().filter(|c| c.runs()).count(), 48);
     assert_eq!(all.iter().filter(|c| c.with_data).count(), 5);
 }
+
+/// What a run did not run, which `semops check` prints and Python's `check()` returns, so a
+/// report is not read as every check's.
+#[test]
+fn not_run_names_what_a_run_leaves_out() {
+    use semops_checks::run::{Engine, not_run};
+    let registry = Registry::builtin();
+    let ids = |engine, data| -> Vec<String> {
+        not_run(registry, engine, data)
+            .expect("coverage")
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    };
+    // The 13 nothing runs, and without --data the five CNF checks too.
+    assert_eq!(ids(Engine::Both, true).len(), 13);
+    let without = ids(Engine::Both, false);
+    assert_eq!(without.len(), 18);
+    assert!(without.iter().any(|id| id == "CNF-001"));
+    // --engine shacl leaves out the checks that have only a query.
+    let shacl = not_run(registry, Engine::Shacl, true).expect("coverage");
+    assert!(shacl.len() > 13);
+    let (_, why) = shacl
+        .iter()
+        .find(|(id, _)| id == "STR-005")
+        .expect("query-only");
+    assert!(why.contains("--engine shacl"), "{why}");
+}

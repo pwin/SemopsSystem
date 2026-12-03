@@ -31,6 +31,13 @@ and `tarka/`, for their history before the workspace.
   IRIs that together are the query's default graph, as the CLI's `--default-graph` does:
   `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` reads what `entail()` concluded
   alongside what was asserted, without `ADD ... TO DEFAULT` mixing them for good (#60).
+- `semops check` says on standard error which of the registry's checks did not run, and why,
+  in every format: `43 of the registry's 61 checks ran`, then a count per reason (the five
+  CNF checks without `--data`, the reasoner checks, the TARQL ones, and under `--engine`
+  the checks with no formulation for it). A report listed only what was found, so it read
+  as all 61 checks', and a guide said as much. Python's `check()` and `check_text()` return
+  the same as `not_run`, and the library has `run::not_run`. The last part of #54.
+
 - An object given as a `str` that reads as an absolute IRI (`http:`, `https:`, `urn:`) is
   still a plain literal, as it always was, and now gives a `UserWarning` naming `IRI(...)`,
   since a lookup with one matched nothing and said nothing. A comment in the code that said
