@@ -555,3 +555,54 @@ fn the_hull_functions_are_registered() {
     ));
     assert!(hull.contains("POLYGON"), "{hull}");
 }
+
+const GML: &str = "^^<http://www.opengis.net/ont/geosparql#gmlLiteral>";
+const KML: &str = "^^<http://www.opengis.net/ont/geosparql#kmlLiteral>";
+
+#[test]
+fn gml_and_kml_literals_are_read_by_every_function() {
+    let square = format!(r#""POLYGON((-1 50, 1 50, 1 53, -1 53, -1 50))"{WKT}"#);
+    // A spargeo function, reached through the wrapper that hands it CRS84 WKT.
+    let gml = format!(
+        r#""<gml:Point xmlns:gml='http://www.opengis.net/gml/3.2' srsName='http://www.opengis.net/def/crs/EPSG/0/27700'><gml:pos>530000 180000</gml:pos></gml:Point>"{GML}"#
+    );
+    let kml = format!(
+        r#""<Point xmlns='http://www.opengis.net/kml/2.2'><coordinates>-0.1276,51.5072</coordinates></Point>"{KML}"#
+    );
+    for literal in [&gml, &kml] {
+        assert_eq!(
+            value(&format!("geof:sfWithin({literal}, {square})")),
+            format!("\"true\"{BOOLEAN}"),
+            "{literal}"
+        );
+    }
+    // HOLOS's own functions, and the system a GML literal declares.
+    let metres: f64 = value(&format!(
+        "geof:distance({gml}, {kml}, <http://www.opengis.net/def/uom/OGC/1.0/metre>)"
+    ))
+    .split('"')
+    .nth(1)
+    .and_then(|v| v.parse().ok())
+    .expect("a distance");
+    assert!(metres < 500.0, "{metres}");
+    assert_eq!(
+        value(&format!("geof:getSRID({gml})")),
+        "\"http://www.opengis.net/def/crs/EPSG/0/27700\"^^<http://www.w3.org/2001/XMLSchema#anyURI>"
+    );
+    assert_eq!(
+        value(&format!("geof:getSRID({kml})")),
+        "\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\"^^<http://www.w3.org/2001/XMLSchema#anyURI>"
+    );
+}
+
+#[test]
+fn as_gml_and_as_kml_are_registered() {
+    let grid =
+        format!(r#""<http://www.opengis.net/def/crs/EPSG/0/27700> POINT(530000 180000)"{WKT}"#);
+    let gml = value(&format!("geof:asGML({grid}, \"3.2\")"));
+    assert!(gml.contains("<gml:pos>530000 180000</gml:pos>"), "{gml}");
+    assert!(gml.ends_with(GML), "{gml}");
+    let kml = value(&format!("geof:asKML({grid})"));
+    assert!(kml.contains("<coordinates>-0.12"), "in CRS84: {kml}");
+    assert!(kml.ends_with(KML), "{kml}");
+}

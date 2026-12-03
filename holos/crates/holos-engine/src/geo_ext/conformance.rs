@@ -24,7 +24,7 @@
 //! `ehEquals`, `ehDisjoint` and `ehMeet` stay `spargeo`'s: they agree with Table 7 for every
 //! pair it applies to. So do the RCC8 relations, which apply to two areas only.
 
-use super::{declared_crs, extract_geometry, GEO_JSON_LITERAL, WKT_LITERAL};
+use super::{extract_geometry, own_wkt, GEO_JSON_LITERAL};
 use geo::algorithm::line_intersection::LineIntersection;
 use geo::algorithm::sweep::{Cross, Intersections};
 use geo::{Coord, Geometry, Line, LineString, Polygon, Relate};
@@ -270,9 +270,8 @@ pub(super) fn dimensions(args: &[Term]) -> Option<(i64, i64)> {
         return None;
     };
     let value = literal.value().trim();
-    if literal.datatype() == WKT_LITERAL {
-        let (_, text) = declared_crs(value)?;
-        let parsed = wkt::Wkt::<f64>::from_str(text).ok()?;
+    if let Some((_, text)) = own_wkt(term) {
+        let parsed = wkt::Wkt::<f64>::from_str(&text).ok()?;
         Some(match parsed.dimension() {
             wkt::types::Dimension::XY => (2, 2),
             wkt::types::Dimension::XYZ => (3, 3),
@@ -329,7 +328,7 @@ mod tests {
     use super::*;
 
     fn wkt(text: &str) -> Term {
-        Literal::new_typed_literal(text.to_owned(), WKT_LITERAL).into()
+        Literal::new_typed_literal(text.to_owned(), super::super::WKT_LITERAL).into()
     }
     fn geojson(text: &str) -> Term {
         Literal::new_typed_literal(text.to_owned(), GEO_JSON_LITERAL).into()

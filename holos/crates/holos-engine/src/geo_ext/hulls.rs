@@ -19,7 +19,7 @@
 //! the points closely and infinity is the convex hull. Fewer than three distinct points have
 //! no area to enclose, and are answered with the point or the line between them.
 
-use super::{declared_crs, extract_geometry, pick_output_kind, reproject, to_literal, WKT_LITERAL};
+use super::{extract_geometry, own_wkt, pick_output_kind, reproject, to_literal};
 use crate::crs::Crs;
 use geo::{ConcaveHull, Coord, CoordsIter, Geometry, LineString, MultiPoint, Point, Polygon};
 use oxrdf::Term;
@@ -59,13 +59,10 @@ fn in_own_system(args: &[Term], hull: impl Fn(&[Coord]) -> Option<Geometry>) -> 
 /// place a malformed literal, or one in a system the engine does not know, gets an answer.
 fn own_system(term: &Term) -> Option<(Geometry, Crs)> {
     let in_crs84 = extract_geometry(term)?;
-    match term {
-        Term::Literal(literal) if literal.datatype() == WKT_LITERAL => {
-            let (crs, text) = declared_crs(literal.value().trim())?;
-            Some((Geometry::try_from_wkt_str(text).ok()?, crs))
-        }
+    match own_wkt(term) {
+        Some((crs, text)) => Some((Geometry::try_from_wkt_str(&text).ok()?, crs)),
         // GeoJSON is CRS84 by definition.
-        _ => Some((in_crs84, Crs::Crs84)),
+        None => Some((in_crs84, Crs::Crs84)),
     }
 }
 
@@ -198,7 +195,7 @@ mod tests {
     use oxrdf::Literal;
 
     fn wkt(text: &str) -> Term {
-        Literal::new_typed_literal(text.to_owned(), WKT_LITERAL).into()
+        Literal::new_typed_literal(text.to_owned(), super::super::WKT_LITERAL).into()
     }
     fn geometry(term: Option<Term>) -> Geometry {
         extract_geometry(&term.expect("an answer")).expect("a geometry")

@@ -252,10 +252,10 @@ needs no network access at all.
 
 ## GeoSPARQL
 
-71 GeoSPARQL functions are registered on the evaluator — 43 from `spargeo`, plus
-`geof:buffer`, `geof:boundary` and 26 more of GeoSPARQL 1.1's implemented here, six of them
+73 GeoSPARQL functions are registered on the evaluator — 43 from `spargeo`, plus
+`geof:buffer`, `geof:boundary` and 28 more of GeoSPARQL 1.1's implemented here, six of them
 aggregates such as `geof:aggUnion` — so spatial predicates compose with ordinary SPARQL,
-and with the access policy:
+and with the access policy. Every one reads WKT, GeoJSON, GML and KML literals:
 
 ```sparql
 PREFIX geo:  <http://www.opengis.net/ont/geosparql#>

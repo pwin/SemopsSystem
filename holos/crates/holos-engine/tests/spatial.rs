@@ -940,3 +940,30 @@ fn a_routed_query_shows_its_candidates_in_the_plan() {
     );
     assert!(!plan(&QueryOptions::new()).contains("StaticBindings"));
 }
+
+/// GML and KML geometries are found by a topology property, routed and not.
+#[test]
+fn gml_and_kml_geometries_are_found_by_a_topology_property() {
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(
+            br#"@prefix ex: <http://example.com/> . @prefix geo: <http://www.opengis.net/ont/geosparql#> .
+                ex:gml geo:hasGeometry [ geo:asGML "<gml:Point xmlns:gml='http://www.opengis.net/gml/3.2'><gml:pos>2 2</gml:pos></gml:Point>"^^geo:gmlLiteral ] .
+                ex:kml geo:asKML "<Point xmlns='http://www.opengis.net/kml/2.2'><coordinates>3,3</coordinates></Point>"^^geo:kmlLiteral .
+                ex:away geo:asKML "<Point xmlns='http://www.opengis.net/kml/2.2'><coordinates>50,50</coordinates></Point>"^^geo:kmlLiteral ."#
+                .as_slice(),
+            RdfFormat::Turtle,
+            None,
+        )
+        .expect("load");
+    let query = "PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+        SELECT ?s WHERE { ?s geo:sfWithin \"POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))\"^^geo:wktLiteral
+                          FILTER(isIRI(?s)) }";
+    let (plain, routed) = both_ways(&engine, query);
+    assert_eq!(
+        plain,
+        vec!["s=<http://example.com/gml>", "s=<http://example.com/kml>"],
+        "{plain:?}"
+    );
+    assert_eq!(plain, routed, "the index changed the answer");
+}

@@ -653,6 +653,18 @@ fn geosparql() -> Vec<Probe> {
             "**added by HOLOS**: an aggregate, like aggBoundingBox, aggBoundingCircle, aggCentroid, aggConvexHull and aggConcaveHull, which takes the geometry alone: the specification never defines its targetPercent",
         ),
         p(
+            "geof:asGML",
+            "GeoSPARQL 1.1",
+            expr(&format!("STRLEN(STR(geof:asGML({grid}, \"3.2\")))")),
+            "**added by HOLOS**: in the literal's own system; profiles 3.2, 3.1.1 and 2.1.2; GML literals are read too",
+        ),
+        p(
+            "geof:asKML",
+            "GeoSPARQL 1.1",
+            expr(&format!("STRLEN(STR(geof:asKML({grid})))")),
+            "**added by HOLOS**: KML 2.2, in CRS84 as KML always is; KML literals are read too",
+        ),
+        p(
             "spatialF:transformSRS",
             "Jena",
             expr(&format!(
@@ -1082,7 +1094,7 @@ fn main() {
         &session,
     );
     section(
-        "GeoSPARQL (sample of 71, plus holos:transform and Jena's spatialF transforms)",
+        "GeoSPARQL (sample of 73, plus holos:transform and Jena's spatialF transforms)",
         "Function",
         geosparql(),
         &engine,
@@ -1115,14 +1127,14 @@ fn main() {
 
     println!(
         "\n---\n\n## The complete GeoSPARQL set\n\n\
-         71 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
-         `geof:boundary` and 26 of GeoSPARQL 1.1's implemented here, six of them aggregates —\n\
+         73 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
+         `geof:boundary` and 28 of GeoSPARQL 1.1's implemented here, six of them aggregates —\n\
          and `holos:transform`\n\
          alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and\n\
          `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same\n\
          code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
-         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 3 still missing\n\
-         are `asGML`, `asKML` and `asDGGS`.\n\
+         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is\n\
+         `asDGGS`, which needs a discrete global grid system, and this engine has none.\n\
          Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
@@ -1160,8 +1172,8 @@ fn main() {
          `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform\n\
          function, and `geof:transform`, the name GeoSPARQL 1.1 later gave the same\n\
          operation.\n\n\
-         Every one of them reads geometry literals in **CRS84, EPSG:4326, EPSG:27700 and\n\
-         EPSG:3857**, converting to CRS84 on the way in, so data published on the British\n\
+         Every one of them reads WKT, GeoJSON, GML and KML literals, in **CRS84, EPSG:4326,\n\
+         EPSG:27700 and EPSG:3857**, converting to CRS84 on the way in, so data published on the British\n\
          National Grid can be queried against data in degrees. An unrecognised reference\n\
          system is refused rather than assumed to be CRS84. See `crates/holos-engine/src/crs.rs`\n\
          for the transformations and the accuracy they are good for."
