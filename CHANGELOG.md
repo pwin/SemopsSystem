@@ -5,6 +5,13 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- The embedded check registry's wording for REA-001, REA-004, REA-012, REA-020 and REA-022
+  describes the OWL 2 RL closure, not the `owlrl` package that the Python suite used to
+  compute it with. Eight fields: those checks' descriptions and remediations, and REA-022's
+  title. `list_checks()`, `semops check --list` and JUnit carry the new text. Copied from the
+  suite, which computes the closure with `Store.entail(profile="owl-rl")` since its 0.30.0
+  (pwin/consolidated-ontology-quality-suite-python#9). The suite's
+  `test_embedded_registry_parity` needs the next release to pass on that change.
 - OWL 2 RL reports one contradiction of equality once. `a owl:sameAs b . a owl:differentFrom b`
   gave three `eq-diff1` clashes, since equality replacement also derives `a differentFrom a`
   and `b differentFrom b`; and three members of an `owl:AllDifferent` that are all one
