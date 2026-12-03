@@ -3,6 +3,13 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the
+  GitHub release: `v0.32.0` reached npm and the release page but not PyPI until a manual run
+  nearly two hours later. Before uploading, the job checks that every file it built carries
+  the tag's version. `py-v*` still publishes, for a Python-only republish (#65).
+
 ## 0.33.0, 3 December 2026
 
 - `semops check --severity-policy FILE [--stringency STAGE]` reads the Ontology Quality

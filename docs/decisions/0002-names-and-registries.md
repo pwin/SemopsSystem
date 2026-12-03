@@ -85,8 +85,12 @@ triple functions, SEP-0002 dates, GeoSPARQL, `fn:`/`afn:`/`spif:` functions, SHA
 SHACL-SPARQL, tarka with `apf:strSplit`, and the SPARQL 1.2 lift of tarka's output. All 21
 passed on Windows with CPython 3.13 on 21 November 2026.
 
-Publishing tags are `py-v*`, kept apart from the workspace's `v*` tags while the two are
-versioned separately.
+Publishing tags were `py-v*`, kept apart from the workspace's `v*` tags while the two were
+versioned separately. Since 0.29.0 the package takes the workspace's version, so the
+workspace's `v*` release tag publishes it to PyPI too (#65): `v0.32.0` had reached the GitHub
+release and npm, but not PyPI, until a manual run nearly two hours later. `py-v*` still
+publishes, for a Python-only republish, and both check that what they upload carries the
+tag's version.
 
 ### Claiming the name
 
