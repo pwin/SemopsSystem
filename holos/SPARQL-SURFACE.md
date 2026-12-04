@@ -238,7 +238,7 @@ A yes means *this build evaluates it*, not that every edge case of the specifica
 | `triple term pattern` | 1.2 | ✅ yes | matches a triple term in object position; zero rows here is correct |
 | `VERSION` | 1.2 | ✅ yes |  |
 
-### GeoSPARQL (sample of 63, plus holos:transform and Jena's spatialF transforms)
+### GeoSPARQL (sample of 71, plus holos:transform and Jena's spatialF transforms)
 
 | Function | Spec | Status | Notes |
 |---|---|---|---|
@@ -259,6 +259,9 @@ A yes means *this build evaluates it*, not that every edge case of the specifica
 | `geof:transform` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: `holos:transform` under the standard's name |
 | `geof:metricDistance` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: also metricArea, metricLength, metricPerimeter and metricBuffer |
 | `geof:maxX` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: in the literal's own system; also minX to maxZ, asWKT, geometryType, numGeometries, geometryN, is3D and isMeasured |
+| `geof:boundingCircle` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: the 64-gon around the minimum enclosing circle, in the literal's own system |
+| `geof:concaveHull` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: concavity 2, which the specification leaves to the implementation |
+| `geof:aggUnion` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: an aggregate, like aggBoundingBox, aggBoundingCircle, aggCentroid, aggConvexHull and aggConcaveHull, which takes the geometry alone: the specification never defines its targetPercent |
 | `spatialF:transformSRS` | Jena | ✅ yes | `holos:transform` under Jena's name, argument for argument; the system may be an IRI, an `xsd:anyURI` or a plain string; the systems above, not any EPSG code |
 | `spatialF:transformDatatype` | Jena | ✅ yes | WKT ↔ GeoJSON, keeping the system; GeoJSON only for CRS84; GML refused |
 | `spatialF:transform` | Jena | ✅ yes | both, in Jena's order: geometry, datatype, system |
@@ -329,13 +332,14 @@ For `fn:`, the SPARQL built-ins cover the same ground under different names:
 
 ## The complete GeoSPARQL set
 
-63 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and
-`geof:boundary` and 18 of GeoSPARQL 1.1's implemented here — and `holos:transform`
+71 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and
+`geof:boundary` and 26 of GeoSPARQL 1.1's implemented here, six of them aggregates —
+and `holos:transform`
 alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and
 `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same
 code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's
-`spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 11 still missing
-are `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates.
+`spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the 3 still missing
+are `asGML`, `asKML` and `asDGGS`.
 Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
 the four set operations, where `spargeo`'s answer was narrower than the
 specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
@@ -343,7 +347,7 @@ specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
 answered a different question under the right name. The table above samples
 them; the full list is:
 
-area - asGeoJSON - **asWKT** - **boundary** - **buffer** - centroid - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - length - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - perimeter - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
+**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - area - asGeoJSON - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - length - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - perimeter - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
 
 Names in **bold** are implemented or replaced by HOLOS. `transform` is both
 `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform

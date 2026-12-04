@@ -81,7 +81,7 @@ use oxrdf::{GraphName, NamedNode, Quad, Triple};
 use spareval::QueryResults;
 use spargebra::algebra::{Expression, GraphPattern};
 use spargebra::term::TermPattern;
-use spargebra::{Query, SparqlParser};
+use spargebra::Query;
 
 use holos_security::Session;
 
@@ -205,7 +205,7 @@ impl RuleSet {
             ));
         }
 
-        let mut parser = SparqlParser::new();
+        let mut parser = crate::Engine::parser();
         if let Some(base) = base {
             parser = parser
                 .with_base_iri(base)

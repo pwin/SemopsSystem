@@ -56,6 +56,22 @@ and `tarka/`, for their history before the workspace.
     already.
   - HOLOS has `Engine::query_prepared_with_options`, for a caller that parses a query
     itself and still needs options.
+- `geof:boundingCircle`, `geof:concaveHull` and GeoSPARQL 1.1's six spatial aggregates
+  (`aggBoundingBox`, `aggBoundingCircle`, `aggCentroid`, `aggConcaveHull`, `aggConvexHull`,
+  `aggUnion`). This takes the engine to 71 of the specification's 74 `geof:` functions;
+  `asGML`, `asKML` and `asDGGS` remain.
+  - The two functions calculate in the literal's own system, as the specification says.
+  - The bounding circle is the 64-gon around Welzl's minimum enclosing circle, so it
+    contains the geometry.
+  - The concave hull's concavity is 2. The specification leaves the value to the
+    implementation and asks that the default be documented.
+  - The aggregates work over a group in CRS84. `aggConcaveHull` takes the geometry alone:
+    the specification never defines its `targetPercent`, and the parser gives a custom
+    aggregate one argument.
+  - `aggUnion` is `geof:union` folded, so like it, it answers for polygons only.
+
+  `Engine::parser()` is the SPARQL parser every entry point now uses. It declares the
+  aggregate IRIs, which the parser must know as well as the evaluator.
 
 ## 0.33.0, 3 December 2026
 
