@@ -743,6 +743,8 @@ def test_entail_owl_rl_writes_its_own_graph_and_reports_inconsistencies(tmp_path
     assert report["inconsistencyCount"] == 1
     (clash,) = report["inconsistencies"]
     assert clash["rule"] == "cax-dw" and f"{EX}felix" in clash["message"]
+    # The terms the rule matched: the individual, then the two disjoint classes.
+    assert len(clash["terms"]) == 3 and clash["terms"][0] == f"{EX}felix"
     # Idempotent, and the entailment can be dropped again exactly.
     assert s.entail(profile="owl-rl")["added"] == 0
     s.update(f"DROP GRAPH <{ENTAILED}>")

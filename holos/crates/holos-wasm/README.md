@@ -52,6 +52,15 @@ store.dump('nquads');                // everything the store holds
 | `{inserted, deleted, graphsCreated, graphsDropped}` | `update` |
 | `{pending, result}`, the host fetching what is pending | `queryFederated` |
 | the plan as JSON, with statistics from the run | `explain` |
+| `{added, rounds, graph, profile, inconsistencyCount, inconsistencies}`, each inconsistency `{rule, message, terms}` | `entail` |
+
+`entail(profile, graph, budget)` writes the RDFS closure, or with `'owl-rl'` the OWL 2 RL/RDF
+closure on top of it, into a graph of its own (`https://holos.dev/ns#entailed` unless named),
+the same closure `holos entail` and the Python `Store.entail` write. Under OWL 2 RL each
+contradiction the rules find comes back with its rule (`cax-dw`, `eq-diff1`, `cls-com`, …), a
+message, and the terms it matched in rdf-js shape, so an editor can point at the individual
+and the classes. Query the closure with `GRAPH <…> { … }`; drop it with
+`update('DROP GRAPH <…>')`.
 
 A SELECT result carries **`.variables`**, the projected variables in order, as a property on the
 array — so `result.length` and `for (const row of result)` keep working. The rows cannot carry

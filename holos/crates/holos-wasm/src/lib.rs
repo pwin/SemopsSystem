@@ -376,6 +376,105 @@ impl Store {
         Ok(out.into())
     }
 
+    /// Materialise entailments into a graph of their own, as `holos entail` and the Python
+    /// binding's `Store.entail` do.
+    ///
+    /// `profile` is `"rdfs"` (the default) or `"owl-rl"`: the OWL 2 RL/RDF rules on top of
+    /// RDFS. The conclusions go into `graph`, `https://holos.dev/ns#entailed` unless named,
+    /// so a query sees them by naming the graph (`GRAPH <…> { … }`) and `update("DROP GRAPH
+    /// <…>")` removes them again.
+    ///
+    /// Returns `{added, rounds, graph, profile, inconsistencyCount, inconsistencies}`. Under
+    /// `"owl-rl"`, `inconsistencies` holds one `{rule, message, terms}` per contradiction the
+    /// rules found (`cax-dw`, `eq-diff1`, `cls-com`, …), the first thousand of them, with the
+    /// terms the rule matched in rdf-js shape: the individual and the two classes, the two
+    /// individuals. The closure is written even when there are some.
+    ///
+    /// Running it twice adds nothing the second time. A closure larger than `budget` new
+    /// triples (ten million by default) is refused and writes nothing.
+    pub fn entail(
+        &mut self,
+        profile: Option<String>,
+        graph: Option<String>,
+        budget: Option<usize>,
+    ) -> Result<JsValue, JsValue> {
+        use holos_engine::entailment::{self, Profile};
+        let profile = profile.unwrap_or_else(|| "rdfs".to_owned());
+        let regime = match profile.as_str() {
+            "rdfs" => Profile::Rdfs,
+            "owl-rl" => Profile::OwlRl,
+            other => {
+                return Err(JsError::new(&format!(
+                    "unknown profile {other:?}; expected \"rdfs\" or \"owl-rl\""
+                ))
+                .into())
+            }
+        };
+        let iri = graph.unwrap_or_else(|| entailment::DEFAULT_GRAPH_IRI.to_owned());
+        let graph_node =
+            oxrdf::NamedNode::new(&iri).map_err(|e| failed(&format!("graph {iri:?}"), &e))?;
+        // The graph name has to be a term id, and interning it is the only way to get one:
+        // encoding a quad interns its terms without inserting it. As the Python binding does.
+        let graph_id = self
+            .engine
+            .store_mut()
+            .encode_quad(
+                oxrdf::Quad::new(
+                    graph_node.clone(),
+                    oxrdf::NamedNode::new_unchecked("https://holos.dev/ns#entailmentGraphMarker"),
+                    graph_node,
+                    oxrdf::GraphName::DefaultGraph,
+                )
+                .as_ref(),
+            )
+            .map_err(|e| failed("naming the graph", &e))?
+            .object;
+        let mut session = Session::open(
+            self.engine.store(),
+            Principal::anonymous(),
+            Policy::permit_all(),
+        )
+        .map_err(|e| failed("opening a session", &e))?;
+        let report = entailment::materialise_profile(
+            &mut self.engine,
+            &mut session,
+            Some(graph_id),
+            budget.unwrap_or(entailment::DEFAULT_BUDGET),
+            regime,
+        )
+        .map_err(|e| failed("entailing", &e))?;
+        self.refresh_spatial();
+
+        let out = js_sys::Object::new();
+        let set = |object: &js_sys::Object, key: &str, value: &JsValue| {
+            let _ = js_sys::Reflect::set(object, &JsValue::from_str(key), value);
+        };
+        // f64, for the reason `update` gives.
+        set(&out, "added", &JsValue::from_f64(report.added as f64));
+        set(&out, "rounds", &JsValue::from_f64(report.rounds as f64));
+        set(&out, "graph", &JsValue::from_str(&iri));
+        set(&out, "profile", &JsValue::from_str(&profile));
+        set(
+            &out,
+            "inconsistencyCount",
+            &JsValue::from_f64(report.clash_count as f64),
+        );
+        let clashes = js_sys::Array::new();
+        for clash in &report.clashes {
+            let item = js_sys::Object::new();
+            set(&item, "rule", &JsValue::from_str(clash.rule));
+            set(&item, "message", &JsValue::from_str(&clash.message));
+            let terms = js_sys::Array::new();
+            for term in &clash.terms {
+                terms.push(&term_to_js(term));
+            }
+            set(&item, "terms", &terms.into());
+            clashes.push(&item.into());
+        }
+        set(&out, "inconsistencies", &clashes.into());
+        Ok(out.into())
+    }
+
     /// Run a CONSTRUCT or DESCRIBE and return the graph serialised in `format`.
     ///
     /// For when a caller wants a *document* rather than terms: a preview pane showing

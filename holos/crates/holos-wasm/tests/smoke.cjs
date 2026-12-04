@@ -606,6 +606,41 @@ check('a topology query routes through the spatial index and stays right across 
   }
 });
 
+check('entail writes the OWL 2 RL closure to its own graph and reports contradictions with their terms', () => {
+  const s = new holos.Store();
+  try {
+    s.loadTurtle(`@prefix ex: <urn:ex:> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+      @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+      ex:Cat owl:disjointWith ex:Dog . ex:Kitten rdfs:subClassOf ex:Cat .
+      ex:felix a ex:Kitten , ex:Dog .
+      ex:ann owl:sameAs ex:bea . ex:ann owl:differentFrom ex:bea .`, undefined);
+    const before = s.size;
+    const report = s.entail('owl-rl', undefined, undefined);
+    assert.strictEqual(report.profile, 'owl-rl');
+    assert.strictEqual(report.graph, 'https://holos.dev/ns#entailed');
+    assert.ok(report.added > 0 && s.size === before + report.added, JSON.stringify(report));
+    // Only through the subclass: felix is a Cat by entailment, and so in two disjoint classes.
+    const rules = report.inconsistencies.map((c) => c.rule).sort();
+    assert.ok(rules.includes('cax-dw') && rules.some((r) => r.startsWith('eq-diff')), rules.join(' '));
+    assert.strictEqual(report.inconsistencyCount, report.inconsistencies.length);
+    const disjoint = report.inconsistencies.find((c) => c.rule === 'cax-dw');
+    assert.deepStrictEqual(disjoint.terms.map((t) => t.value), ['urn:ex:felix', 'urn:ex:Cat', 'urn:ex:Dog']);
+    assert.strictEqual(disjoint.terms[0].termType, 'NamedNode');
+    assert.ok(s.query('ASK { GRAPH <https://holos.dev/ns#entailed> { <urn:ex:felix> a <urn:ex:Cat> } }', undefined));
+    // Idempotent, and dropped again exactly.
+    assert.strictEqual(s.entail('owl-rl', undefined, undefined).added, 0);
+    s.update('DROP GRAPH <https://holos.dev/ns#entailed>', undefined);
+    assert.strictEqual(s.size, before);
+    // RDFS is the default and knows no OWL.
+    const rdfs = s.entail(undefined, 'urn:ex:closure', undefined);
+    assert.strictEqual(rdfs.profile, 'rdfs');
+    assert.strictEqual(rdfs.inconsistencies.length, 0);
+    assert.throws(() => s.entail('owl-dl', undefined, undefined), /unknown profile/);
+  } finally {
+    s.free?.();
+  }
+});
+
 check('loads JSON-LD', () => {
   const s = new holos.Store();
   try {

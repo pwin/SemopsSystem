@@ -1215,8 +1215,9 @@ impl PyStore {
     ///
     /// Returns `added` (new quads), `rounds`, `graph`, `profile`, `inconsistencyCount` and
     /// `inconsistencies`: under `"owl-rl"`, one dict per contradiction the rules found, with
-    /// `rule` (`cax-dw`, `eq-diff1`, ...) and `message`, the first thousand of them. The
-    /// closure is written even when there are some.
+    /// `rule` (`cax-dw`, `eq-diff1`, ...), `message`, and `terms`, the term objects the rule
+    /// matched (the individual and the two classes, the two individuals), the first thousand
+    /// of them. The closure is written even when there are some.
     ///
     /// Running it twice adds nothing the second time. A closure larger than `budget` new
     /// triples (ten million by default) raises `HolosError` and writes nothing. Policy
@@ -1300,6 +1301,13 @@ impl PyStore {
             let item = PyDict::new(py);
             item.set_item("rule", clash.rule)?;
             item.set_item("message", &clash.message)?;
+            // The terms the rule matched, as term objects: what a caller needs to point at the
+            // individual and classes involved without parsing the message.
+            let terms = PyList::empty(py);
+            for term in &clash.terms {
+                terms.append(graph::to_object(py, term)?)?;
+            }
+            item.set_item("terms", terms)?;
             clashes.append(item)?;
         }
         dict.set_item("inconsistencies", clashes)?;
