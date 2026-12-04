@@ -3,12 +3,12 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.34.0, 4 December 2026
 
 - The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the
   GitHub release: `v0.32.0` reached npm and the release page but not PyPI until a manual run
   nearly two hours later. Before uploading, the job checks that every file it built carries
-  the tag's version. `py-v*` still publishes, for a Python-only republish (#65).
+  the tag's version. `py-v*` still publishes, for a Python-only republish (#65, #78).
 - `semops check` runs `REA-005` and `REA-006`, from the inconsistencies the OWL 2 RL closure
   finds: an individual both `owl:sameAs` and `owl:differentFrom` another (`REA-005`, the other
   as the value), and a contradiction no other reasoning check names (`REA-006`): an
@@ -20,7 +20,7 @@ and `tarka/`, for their history before the workspace.
   the asserted triples, as the Python suite's ordinary run does, so no existing finding
   moves; their closure forms are for `--inference owl-rl`. A closure over the entailment
   budget leaves the two unrun, reported as a failed check. `semops check` runs 50 of the
-  61 checks. In HOLOS, an OWL 2 RL `Clash` carries the `terms` its rule matched (#57).
+  61 checks. In HOLOS, an OWL 2 RL `Clash` carries the `terms` its rule matched (#57, #77).
 - Eight GeoSPARQL functions give GeoSPARQL 1.1's answer, not `spargeo`'s, which answered a
   different question under the right name. `geof:ehInside` and `geof:ehContains` no longer
   hold when the boundaries meet, and `geof:ehCovers` and `geof:ehCoveredBy` hold only when
@@ -30,7 +30,7 @@ and `tarka/`, for their history before the workspace.
   validity. `geof:coordinateDimension` counts Z and M (`POINT Z(1 2 3)` is 3, not 2), and
   `geof:spatialDimension` is that count less a measure (a point is 2, not 0). The topology
   properties, such as `?a geo:ehInside ?b`, give the corrected answers too. The other relations
-  agree with the specification for the geometry types it applies them to, and are unchanged.
+  agree with the specification for the geometry types it applies them to, and are unchanged (#79).
 - 18 GeoSPARQL 1.1 functions that `spargeo` lacks, taking the engine from 45 of the
   specification's 74 `geof:` functions to 63:
   - `geof:transform`, the standard's name for `holos:transform`;
@@ -41,12 +41,12 @@ and `tarka/`, for their history before the workspace.
     British National Grid geometry, not degrees.
 
   `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates are
-  still refused as unsupported.
+  still refused as unsupported (#80).
 - A GeoSPARQL topology property, such as `?a geo:sfWithin ?b`, finds geometries serialised as
   `geo:asGeoJSON` as well as `geo:asWKT`. GeoSPARQL 1.1 writes its rewrite rules over any
   property that links a geometry to a literal. Before, a feature whose geometry was only
   GeoJSON was invisible to the property, though every function read it. The spatial index
-  already held GeoJSON literals, so routed queries find them too.
+  already held GeoJSON literals, so routed queries find them too (#82).
 - In the wasm packages (`semops-wasm`, `holos-wasm`):
   - `Store` keeps the R-tree over geometries that the server keeps. A topology query
     against a constant region probes it, where before it tested every geometry. It is
@@ -55,7 +55,7 @@ and `tarka/`, for their history before the workspace.
   - `load`, `queryRdf`, `dump` and `check` read `jsonld`, as the SHACL `Validator` did
     already.
   - HOLOS has `Engine::query_prepared_with_options`, for a caller that parses a query
-    itself and still needs options.
+    itself and still needs options (#83).
 - `geof:boundingCircle`, `geof:concaveHull` and GeoSPARQL 1.1's six spatial aggregates
   (`aggBoundingBox`, `aggBoundingCircle`, `aggCentroid`, `aggConcaveHull`, `aggConvexHull`,
   `aggUnion`). This takes the engine to 71 of the specification's 74 `geof:` functions;
@@ -71,7 +71,7 @@ and `tarka/`, for their history before the workspace.
   - `aggUnion` is `geof:union` folded, so like it, it answers for polygons only.
 
   `Engine::parser()` is the SPARQL parser every entry point now uses. It declares the
-  aggregate IRIs, which the parser must know as well as the evaluator.
+  aggregate IRIs, which the parser must know as well as the evaluator (#84).
 - GML and KML geometry literals, read and written:
   - Every `geof:` function, the topology properties (through `geo:asGML` and `geo:asKML`)
     and the spatial index read `geo:gmlLiteral` and `geo:kmlLiteral`.
@@ -85,13 +85,13 @@ and `tarka/`, for their history before the workspace.
     attributes.
 
   The engine now has 73 of GeoSPARQL 1.1's 74 functions. `geof:asDGGS` stays unsupported:
-  it needs a discrete global grid system, and none is implemented.
+  it needs a discrete global grid system, and none is implemented (#85).
 - `Store.entail(profile, graph, budget)` in `semops-wasm` and `holos-wasm`: the RDFS or OWL 2
   RL closure written into a graph of its own, as `holos entail` and the Python `Store.entail`
   do. Each inconsistency the OWL 2 RL rules find comes back with its rule, a message, and the
   terms it matched, in rdf-js shape. With this, a browser or VS Code host gets HOLOS's
   closure and contradiction report in place of a separate reasoner. The Python
-  `Store.entail` gains the same `terms`, as term objects.
+  `Store.entail` gains the same `terms`, as term objects (#86).
 - A graph API over rdf-js quads in `semops-wasm` and `holos-wasm`, matching the Python
   binding's from 0.32.0. With it a JavaScript host needs no second RDF library beside the
   engine.
@@ -105,7 +105,7 @@ and `tarka/`, for their history before the workspace.
   - Terms going in may be any rdf-js objects, N3.js's included.
 
   In HOLOS, the tolerant parse is `holos_engine::document`, and the prefix-order scanner
-  moved from the Python binding to `holos_engine::prefixes`, so both bindings share it.
+  moved from the Python binding to `holos_engine::prefixes`, so both bindings share it (#87).
 - The SHACL engine validates against the OWL 2 RL closure: `inference="owl-rl"` in
   `semops_system.shacl` and `semops-wasm`'s `Validator`, and `semops validate --inference
   owl-rl`. HOLOS computes the closure, RDFS included, and hands the data graph back closed.
@@ -117,7 +117,7 @@ and `tarka/`, for their history before the workspace.
   The standalone `shacl` wheel, `shacl-wasm` package and `shacl` binary do not link HOLOS.
   They refuse the mode and say where it is: it sits behind an `owl-rl` feature that the
   SemOps packages turn on. In HOLOS this is `entailment::close_text`; the SHACL crate
-  cannot call HOLOS itself, since HOLOS depends on it.
+  cannot call HOLOS itself, since HOLOS depends on it (#88).
 
 ## 0.33.0, 3 December 2026
 
