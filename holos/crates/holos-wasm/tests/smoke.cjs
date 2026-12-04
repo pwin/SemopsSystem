@@ -641,6 +641,88 @@ check('entail writes the OWL 2 RL closure to its own graph and reports contradic
   }
 });
 
+// The graph API: what a host used N3.js for -- parsing to quads, writing quads with
+// prefixes, holding a graph -- on the same engine as everything else.
+const nn = (value) => ({ termType: 'NamedNode', value });
+const lit = (value, language = '', direction = '') => ({
+  termType: 'Literal', value, language, direction,
+  datatype: nn(language ? 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString' : 'http://www.w3.org/2001/XMLSchema#string'),
+});
+const dg = { termType: 'DefaultGraph', value: '' };
+const q = (s, p, o, g = dg) => ({ termType: 'Quad', value: '', subject: s, predicate: p, object: o, graph: g });
+
+check('parse reads every quad it can, the prefixes in order, and each error with its place', () => {
+  const doc = '@prefix z: <urn:z#> .\n@prefix a: <urn:a#> .\nz:s a:p "x" .\nex:bad a:p a:o .\nz:t a:p a:o .\n';
+  const { quads, prefixes, errors } = holos.parse(doc, 'turtle', undefined);
+  assert.deepStrictEqual(Object.keys(prefixes), ['z', 'a'], 'document order, not by name');
+  assert.deepStrictEqual(quads.map((x) => x.subject.value), ['urn:z#s', 'urn:z#t'], 'past the mistake');
+  assert.strictEqual(quads[0].termType, 'Quad');
+  assert.strictEqual(quads[0].graph.termType, 'DefaultGraph');
+  assert.strictEqual(errors.length, 1);
+  assert.strictEqual(errors[0].line, 3, 'zero-based: the fourth line');
+  assert.strictEqual(errors[0].column, 0);
+  assert.match(errors[0].message, /ex:/);
+  assert.throws(() => holos.parse(doc, 'yaml', undefined), /unknown RDF format/);
+});
+
+check('serialize writes quads with prefixes, and they read back the same', () => {
+  const quads = [
+    q(nn('urn:ex:a'), nn('urn:ex:p'), lit('hello', 'ar', 'rtl')),
+    q(nn('urn:ex:a'), nn('urn:ex:q'), { termType: 'Quad', value: '', subject: nn('urn:ex:s'), predicate: nn('urn:ex:p'), object: nn('urn:ex:o'), graph: dg }),
+  ];
+  const text = holos.serialize(quads, 'turtle', { ex: 'urn:ex:' });
+  assert.ok(text.includes('@prefix ex: <urn:ex:>') && text.includes('ex:a'), text);
+  const back = holos.parse(text, 'turtle', undefined);
+  assert.strictEqual(back.errors.length, 0, JSON.stringify(back.errors));
+  assert.strictEqual(back.quads.length, 2);
+  const literal = back.quads.find((x) => x.object.termType === 'Literal').object;
+  assert.strictEqual(literal.direction, 'rtl');
+  assert.ok(back.quads.some((x) => x.object.termType === 'Quad' && x.object.subject.value === 'urn:ex:s'));
+  // A quad in a named graph has nowhere to go in Turtle, and is refused rather than moved.
+  assert.throws(() => holos.serialize([q(nn('urn:ex:a'), nn('urn:ex:p'), nn('urn:ex:b'), nn('urn:ex:g'))], 'turtle', undefined));
+  assert.ok(holos.serialize([q(nn('urn:ex:a'), nn('urn:ex:p'), nn('urn:ex:b'), nn('urn:ex:g'))], 'trig', undefined).includes('urn:ex:g'));
+});
+
+check('the Store holds rdf-js quads: add, has, match, subjects, objects, value, items, delete', () => {
+  const s = new holos.Store();
+  try {
+    const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
+    assert.strictEqual(s.add(q(nn('urn:ex:cat'), nn('urn:ex:label'), lit('Cat', 'en'))), true);
+    assert.strictEqual(s.add(q(nn('urn:ex:cat'), nn('urn:ex:label'), lit('Cat', 'en'))), false, 'already there');
+    const added = s.addAll([
+      q(nn('urn:ex:cat'), nn('urn:ex:label'), lit('Chat', 'fr')),
+      q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en')),
+      q(nn('urn:ex:cat'), nn('urn:ex:in'), nn('urn:ex:mammals'), nn('urn:ex:g')),
+    ]);
+    assert.strictEqual(added, 3);
+    assert.strictEqual(s.size, 4);
+    assert.ok(s.has(q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en'))));
+    assert.strictEqual(s.match(nn('urn:ex:cat'), undefined, undefined, undefined).length, 3, 'every graph');
+    assert.strictEqual(s.match(nn('urn:ex:cat'), undefined, undefined, dg).length, 2, 'the default graph');
+    const inG = s.match(undefined, undefined, undefined, nn('urn:ex:g'));
+    assert.strictEqual(inG.length, 1);
+    assert.strictEqual(inG[0].graph.value, 'urn:ex:g');
+    assert.deepStrictEqual(s.subjects(nn('urn:ex:label'), undefined, undefined).map((t) => t.value).sort(), ['urn:ex:cat', 'urn:ex:dog']);
+    assert.deepStrictEqual(s.objects(nn('urn:ex:cat'), nn('urn:ex:label'), undefined).map((t) => t.language).sort(), ['en', 'fr']);
+    assert.strictEqual(s.value(nn('urn:ex:dog'), nn('urn:ex:label'), undefined, undefined).value, 'Dog');
+    assert.strictEqual(s.value(nn('urn:ex:nobody'), nn('urn:ex:label'), undefined, undefined), undefined);
+    assert.throws(() => s.value(nn('urn:ex:dog'), undefined, undefined, undefined), /exactly two/);
+    assert.deepStrictEqual(s.namedGraphs().map((t) => t.value), ['urn:ex:g']);
+    // An RDF list, followed in order.
+    s.loadTurtle('<urn:ex:x> <urn:ex:has> ( <urn:ex:one> <urn:ex:two> <urn:ex:three> ) .', undefined);
+    const head = s.value(nn('urn:ex:x'), nn('urn:ex:has'), undefined, undefined);
+    assert.deepStrictEqual(s.items(head, undefined).map((t) => t.value), ['urn:ex:one', 'urn:ex:two', 'urn:ex:three']);
+    assert.strictEqual(s.objects(head, nn(`${RDF}first`), undefined)[0].value, 'urn:ex:one');
+    // Prefixed output of the whole store, and removal.
+    assert.ok(s.serialize('trig', { ex: 'urn:ex:' }).includes('ex:cat'));
+    assert.strictEqual(s.delete(q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en'))), true);
+    assert.strictEqual(s.delete(q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en'))), false);
+    assert.throws(() => s.add({ termType: 'Quad', subject: lit('x'), predicate: nn('urn:ex:p'), object: nn('urn:ex:o') }), /subject/);
+  } finally {
+    s.free?.();
+  }
+});
+
 check('loads JSON-LD', () => {
   const s = new holos.Store();
   try {

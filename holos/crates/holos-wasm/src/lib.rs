@@ -34,7 +34,10 @@
 //! instantiation, so a host cannot forget to.
 #![allow(clippy::needless_pass_by_value)]
 
+mod graph;
 mod service;
+
+pub use graph::{parse, serialize};
 
 use holos_engine::spatial::SpatialIndex;
 use holos_engine::{Engine, QueryOptions};

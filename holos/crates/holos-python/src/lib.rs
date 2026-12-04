@@ -35,7 +35,6 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 mod graph;
-mod prefix_order;
 
 // ---------------------------------------------------------------------------------
 // errors

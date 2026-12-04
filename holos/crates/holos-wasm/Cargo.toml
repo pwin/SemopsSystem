@@ -27,6 +27,8 @@ start = []
 # is the ordinary build rather than a special one.
 holos-engine.workspace = true
 holos-security.workspace = true
+# The graph API scans the store by pattern, as the Python binding's does (src/graph.rs).
+holos-store.workspace = true
 # For the SERVICE handler: spargebra to turn a pattern back into a query, sparesults to read
 # the endpoint's SPARQL Results JSON. See src/service.rs.
 spargebra.workspace = true

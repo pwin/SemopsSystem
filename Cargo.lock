@@ -1614,6 +1614,7 @@ dependencies = [
  "getrandom 0.3.4",
  "holos-engine",
  "holos-security",
+ "holos-store",
  "js-sys",
  "oxiri",
  "oxrdf",
