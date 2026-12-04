@@ -867,3 +867,36 @@ fn purging_an_index_with_nothing_to_drop_is_a_no_op() {
     assert_eq!(index.len(), before);
     assert!(index.is_current_for(engine.store()));
 }
+
+/// A feature whose geometry is GeoJSON is found by a topology property, with the index and
+/// without it: the rewrite follows `geo:asGeoJSON` as well as `geo:asWKT`.
+#[test]
+fn a_geojson_geometry_is_found_by_a_topology_property() {
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(
+            br#"@prefix ex: <http://example.com/> . @prefix geo: <http://www.opengis.net/ont/geosparql#> .
+                ex:wkt geo:hasGeometry [ geo:asWKT "POINT(1 1)"^^geo:wktLiteral ] .
+                ex:json geo:hasGeometry [ geo:asGeoJSON "{\"type\":\"Point\",\"coordinates\":[2,2]}"^^geo:geoJSONLiteral ] .
+                ex:bare geo:asGeoJSON "{\"type\":\"Point\",\"coordinates\":[3,3]}"^^geo:geoJSONLiteral .
+                ex:away geo:hasGeometry [ geo:asGeoJSON "{\"type\":\"Point\",\"coordinates\":[50,50]}"^^geo:geoJSONLiteral ] ."#
+                .as_slice(),
+            RdfFormat::Turtle,
+            None,
+        )
+        .expect("load");
+    let query = "PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+        SELECT ?s WHERE { ?s geo:sfWithin \"POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))\"^^geo:wktLiteral
+                          FILTER(isIRI(?s)) }";
+    let (plain, routed) = both_ways(&engine, query);
+    assert_eq!(
+        plain,
+        vec![
+            "s=<http://example.com/bare>",
+            "s=<http://example.com/json>",
+            "s=<http://example.com/wkt>"
+        ],
+        "{plain:?}"
+    );
+    assert_eq!(plain, routed, "the index changed the answer");
+}

@@ -42,6 +42,11 @@ and `tarka/`, for their history before the workspace.
 
   `boundingCircle`, `concaveHull`, `asGML`, `asKML`, `asDGGS` and the six aggregates are
   still refused as unsupported.
+- A GeoSPARQL topology property, such as `?a geo:sfWithin ?b`, finds geometries serialised as
+  `geo:asGeoJSON` as well as `geo:asWKT`. GeoSPARQL 1.1 writes its rewrite rules over any
+  property that links a geometry to a literal. Before, a feature whose geometry was only
+  GeoJSON was invisible to the property, though every function read it. The spatial index
+  already held GeoJSON literals, so routed queries find them too.
 
 ## 0.33.0, 3 December 2026
 
