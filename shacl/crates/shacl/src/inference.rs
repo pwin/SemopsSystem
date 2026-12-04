@@ -86,8 +86,17 @@ pub fn rdfs_closure_turtle(text: &str, base: &str) -> Result<String> {
     // disk -- could ever see one. Keeping them would mean the caller's copy of
     // the closure and this crate's differed, which is the divergence the
     // function exists to remove.
+    serialize_graph(&to_rdf_graph(&closed, &store), RdfFormat::Turtle)
+}
+
+/// A graph of this crate's as an RDF graph, dropping the generalised triples RDF cannot hold
+/// (a literal subject, a non-IRI predicate): see `rdfs_closure_turtle` for why dropping is
+/// right. Public for a binding that hands a data graph to another engine and reads the
+/// answer back -- the bindings' `inference="owl-rl"`, which closes the graph with HOLOS.
+#[must_use]
+pub fn to_rdf_graph(graph: &Graph, store: &TermStore) -> OxGraph {
     let mut out = OxGraph::new();
-    for [s, p, o] in closed.iter() {
+    for [s, p, o] in graph.iter() {
         let subject = match store.to_oxrdf(s) {
             oxrdf::Term::NamedNode(n) => oxrdf::NamedOrBlankNode::NamedNode(n),
             oxrdf::Term::BlankNode(b) => oxrdf::NamedOrBlankNode::BlankNode(b),
@@ -99,7 +108,7 @@ pub fn rdfs_closure_turtle(text: &str, base: &str) -> Result<String> {
         };
         out.insert(&oxrdf::Triple::new(subject, predicate, store.to_oxrdf(o)));
     }
-    serialize_graph(&out, RdfFormat::Turtle)
+    out
 }
 
 /// How large the closure may grow before it is abandoned, by default.

@@ -88,7 +88,7 @@ Other entry points:
 
 ```js
 Validator.fromText(text, format, base)                    // turtle|ntriples|nquads|trig|rdfxml|jsonld
-validator.validateText(text, format, base, inference)     // inference: "none" (default) | "rdfs"
+validator.validateText(text, format, base, inference)     // inference: "none" (default) | "rdfs" | "rules" | "rules-iterated" | "owl-rl" (semops-wasm)
 validator.shapeCount                                      // shapes compiled
 
 const { validateTurtle } = require('./pkg-node/shacl_wasm.js');
@@ -112,6 +112,11 @@ passing. `Validator.fromTurtle` stays permissive, since it exposes
 
 `inference: "rdfs"` validates against the RDFS closure of the data, so a finding
 can depend on an entailed `rdf:type` rather than only an asserted one.
+
+`inference: "owl-rl"` validates against the OWL 2 RL closure, RDFS included,
+which HOLOS computes. It is in `semops-wasm`, which links HOLOS, and this
+standalone package refuses it, saying so, rather than run something else under
+the name.
 
 ## Notes on the wasm32 build
 

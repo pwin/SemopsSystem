@@ -177,6 +177,33 @@ struct Args {
 enum Inference {
     None,
     Rdfs,
+    /// The OWL 2 RL closure, RDFS included, computed by HOLOS: in the `semops`
+    /// binary, and not in the standalone `shacl` one, which does not link HOLOS.
+    #[cfg(feature = "owl-rl")]
+    #[value(name = "owl-rl")]
+    OwlRl,
+}
+
+/// The data graph with its OWL 2 RL closure, computed by HOLOS: written out, closed, and
+/// read back in the data's scope, so its blank nodes keep apart from the shapes'.
+#[cfg(feature = "owl-rl")]
+fn owl_rl_closure(data: &Graph, store: &mut TermStore) -> Result<Graph> {
+    use holos_engine::entailment::{DEFAULT_BUDGET, Profile, close_text};
+    let format = shacl::model::loader::RdfFormat::NTriples;
+    let text =
+        shacl::report::serialize_graph(&shacl::inference::to_rdf_graph(data, store), format)?;
+    let (closed, _) = close_text(text.as_bytes(), format, Profile::OwlRl, DEFAULT_BUDGET)?;
+    let mut builder = shacl::model::GraphBuilder::new();
+    // N-Triples has no relative IRIs, so the base is never consulted.
+    loader::parse_str(
+        &closed,
+        format,
+        "http://example.org/data",
+        scope::DATA,
+        store,
+        &mut builder,
+    )?;
+    Ok(builder.build())
 }
 
 /// A severity threshold, ordered as SHACL orders them: Info, Warning,
@@ -854,6 +881,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<bool> {
     if args.inference == Inference::Rdfs {
         data = shacl::inference::rdfs_closure(&data, &vocab)
             .context("materialising RDFS entailments")?;
+    }
+    #[cfg(feature = "owl-rl")]
+    if args.inference == Inference::OwlRl {
+        data = owl_rl_closure(&data, &mut store).context("materialising the OWL 2 RL closure")?;
     }
     let shapes_graph = if shapes_paths == args.data {
         None

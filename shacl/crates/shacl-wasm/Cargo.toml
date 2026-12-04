@@ -19,8 +19,14 @@ default = ["start"]
 # others into one module, turns it off and installs the hook itself: a module has one start
 # function.
 start = []
+# OWL 2 RL inference (`inference = "owl-rl"`), computed by HOLOS, which closes the data
+# graph and hands it back. Off here, so the standalone package does not carry HOLOS; the
+# SemOps System package, which links HOLOS anyway, turns it on. The SHACL crate itself
+# cannot call HOLOS: HOLOS depends on it.
+owl-rl = ["dep:holos-engine"]
 
 [dependencies]
+holos-engine = { workspace = true, optional = true }
 # `default-features = false` drops `parallel` (rayon), which cannot build for
 # wasm32 -- there are no threads to split the Turtle parse across. See the
 # `parallel` feature's note in ../shacl/Cargo.toml. `rdf-12` is asked for again,

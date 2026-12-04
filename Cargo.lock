@@ -4313,6 +4313,7 @@ dependencies = [
  "anyhow",
  "clap",
  "flate2",
+ "holos-engine",
  "mimalloc",
  "shacl",
  "ureq",
@@ -4322,6 +4323,7 @@ dependencies = [
 name = "shacl-python"
 version = "0.33.0"
 dependencies = [
+ "holos-engine",
  "oxsdatatypes",
  "pyo3",
  "shacl",
@@ -4334,6 +4336,7 @@ version = "0.33.0"
 dependencies = [
  "console_error_panic_hook",
  "getrandom 0.3.4",
+ "holos-engine",
  "oxsdatatypes",
  "serde",
  "serde-wasm-bindgen",

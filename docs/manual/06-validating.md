@@ -34,9 +34,11 @@ The command exits 0 when the data conforms and 1 when it does not.
 | `-o`, `--output <FILE>` | Write the report to a file |
 | `--max-results <N>`, `--abort` | Stop after N results, or at the first: an answer to "is anything wrong" rather than "what is" |
 | `--build-index` | Cache the parsed data beside it as `<file>.shix`, so later runs over unchanged data skip parsing |
+| `-i`, `--inference <MODE>` | Validate against a closure of the data: `rdfs`, or `owl-rl`, the OWL 2 RL closure HOLOS computes, so a shape sees a type only OWL entails (through `owl:equivalentClass`, say) |
 
-`shacl --help` lists the rest: inference before validating (`rdfs`, SHACL-AF rules),
-the severity that breaks conformance, and the formats it reads.
+`semops validate --help` lists the rest: SHACL-AF rules before validating, the severity
+that breaks conformance, and the formats it reads. The standalone `shacl` binary has no
+`owl-rl`, since it does not carry HOLOS.
 
 ::: note
 The SHACL specification counts every result against conformance, warnings included. A

@@ -124,6 +124,23 @@ test('parse, serialize and the Store graph API are this package\'s too', () => {
   store.free();
 });
 
+const OWL_SHAPES = `@prefix ex: <https://example.org/> . @prefix sh: <http://www.w3.org/ns/shacl#> .
+ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ] .`;
+const OWL_DATA = `@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+ex:Human owl:equivalentClass ex:Person . ex:bob a ex:Human .`;
+
+// The SHACL engine validates against the OWL 2 RL closure HOLOS computes: here through
+// owl:equivalentClass, which RDFS knows nothing of.
+test('SHACL validates against the OWL 2 RL closure', () => {
+  const validator = semops.Validator.fromTurtle(OWL_SHAPES, undefined);
+  assert.ok(validator.validateTurtle(OWL_DATA, undefined, 'rdfs').conforms);
+  const report = validator.validateTurtle(OWL_DATA, undefined, 'owl-rl');
+  assert.ok(!report.conforms);
+  assert.strictEqual(report.results.length, 1);
+  assert.strictEqual(report.results[0].focusNode, 'https://example.org/bob');
+});
+
 test('GeoSPARQL runs, with the engine\'s corrections', () => {
   const store = new semops.Store();
   const value = (expression) => store.query(

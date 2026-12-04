@@ -157,6 +157,9 @@ class Shapes:
         - "rules" — SHACL-AF rules (`sh:rule`), one pass, as the spec defines
         - "rules-iterated" — the same, repeated to a fixpoint, which a
           transitive rule needs and the spec does not define
+        - "owl-rl" — the OWL 2 RL closure, RDFS included, computed by HOLOS:
+          in the semops-system wheel (`semops_system.shacl`), and refused by
+          the standalone shacl wheel, which does not link HOLOS
 
         Off by default because it changes what the report says, so it should
         be asked for rather than assumed.

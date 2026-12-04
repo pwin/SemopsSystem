@@ -38,11 +38,41 @@ enum Inference {
     /// The same, repeated to a fixpoint. Outside the specification, which
     /// defines a single pass, but what a transitive rule needs.
     RulesIterated,
+    /// The OWL 2 RL closure, RDFS included, computed by HOLOS. Only in a
+    /// build that links it: the `semops-system` wheel.
+    #[cfg(feature = "owl-rl")]
+    OwlRl,
 }
 
 /// Rounds `"rules-iterated"` allows before giving up. A rule set that mints a
 /// fresh term each round has no fixpoint to reach.
 const MAX_RULE_ROUNDS: usize = 10;
+
+/// The data graph with its OWL 2 RL closure, computed by HOLOS: written out,
+/// closed, and read back in the data's scope, so its blank nodes keep apart
+/// from the shapes'.
+#[cfg(feature = "owl-rl")]
+fn owl_rl_closure(data: &Graph, store: &mut TermStore) -> PyResult<Graph> {
+    use holos_engine::entailment::{DEFAULT_BUDGET, Profile, close_text};
+    let format = engine::report::RdfFormat::NTriples;
+    let text =
+        engine::report::serialize_graph(&engine::inference::to_rdf_graph(data, store), format)
+            .map_err(to_py_err)?;
+    let (closed, _) = close_text(text.as_bytes(), format, Profile::OwlRl, DEFAULT_BUDGET)
+        .map_err(|e| PyValueError::new_err(format!("the OWL 2 RL closure: {e}")))?;
+    let mut builder = engine::model::GraphBuilder::new();
+    // N-Triples has no relative IRIs, so the base is never consulted.
+    loader::parse_str(
+        &closed,
+        format,
+        "http://example.org/data",
+        scope::DATA,
+        store,
+        &mut builder,
+    )
+    .map_err(to_py_err)?;
+    Ok(builder.build())
+}
 
 impl Inference {
     fn parse(name: &str) -> PyResult<Self> {
@@ -51,9 +81,16 @@ impl Inference {
             "rdfs" => Ok(Self::Rdfs),
             "rules" => Ok(Self::Rules),
             "rules-iterated" | "rules_iterated" => Ok(Self::RulesIterated),
+            #[cfg(feature = "owl-rl")]
+            "owl-rl" | "owl_rl" | "owlrl" => Ok(Self::OwlRl),
+            #[cfg(not(feature = "owl-rl"))]
+            "owl-rl" | "owl_rl" | "owlrl" => Err(PyValueError::new_err(
+                "inference \"owl-rl\" is computed by HOLOS, which this build does not \
+                 link: it is in the semops-system wheel, as semops_system.shacl",
+            )),
             other => Err(PyValueError::new_err(format!(
-                "unknown inference {other:?}; use \"none\", \"rdfs\", \"rules\" \
-                 or \"rules-iterated\""
+                "unknown inference {other:?}; use \"none\", \"rdfs\", \"rules\", \
+                 \"rules-iterated\" or \"owl-rl\""
             ))),
         }
     }
@@ -73,6 +110,8 @@ impl Inference {
         match self {
             Self::None => Ok(data),
             Self::Rdfs => engine::inference::rdfs_closure(&data, vocab).map_err(to_py_err),
+            #[cfg(feature = "owl-rl")]
+            Self::OwlRl => owl_rl_closure(&data, store),
             Self::Rules => {
                 engine::rules::apply(&data, &shapes.compiled, &shapes.shapes_graph, store, vocab)
                     .map_err(to_py_err)

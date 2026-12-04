@@ -10,7 +10,14 @@ description = "Command line interface for the shacl validation engine"
 name = "shacl"
 path = "src/main.rs"
 
+[features]
+# `--inference owl-rl`, computed by HOLOS. Off here, so the standalone `shacl` binary
+# does not carry HOLOS; the `semops` binary, which links HOLOS anyway, turns it on. The
+# SHACL crate itself cannot call HOLOS: HOLOS depends on it.
+owl-rl = ["dep:holos-engine"]
+
 [dependencies]
+holos-engine = { workspace = true, optional = true }
 shacl = { path = "../shacl" }
 clap.workspace = true
 anyhow.workspace = true

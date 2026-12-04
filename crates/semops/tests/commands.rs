@@ -110,6 +110,41 @@ fn validate_exits_as_shacl_does() {
 }
 
 #[test]
+fn validate_takes_the_owl_rl_closure() {
+    // Through owl:equivalentClass, which RDFS knows nothing of: bob is a Person only by OWL.
+    let dir = scratch("validate-owl-rl");
+    let data = write(
+        &dir,
+        "data.ttl",
+        "@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         ex:Human owl:equivalentClass ex:Person . ex:bob a ex:Human .",
+    );
+    let shapes = write(
+        &dir,
+        "shapes.ttl",
+        "@prefix ex: <https://example.org/> . @prefix sh: <http://www.w3.org/ns/shacl#> .
+         ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;
+           sh:property [ sh:path ex:name ; sh:minCount 1 ] .",
+    );
+    let validate = |inference: &str| {
+        semops(&[
+            "validate",
+            "--data",
+            &data,
+            "--shapes",
+            &shapes,
+            "--inference",
+            inference,
+        ])
+    };
+    let rdfs = validate("rdfs");
+    assert_eq!(rdfs.code, 0, "{}{}", rdfs.stdout, rdfs.stderr);
+    let owl = validate("owl-rl");
+    assert_eq!(owl.code, 1, "{}{}", owl.stdout, owl.stderr);
+    assert!(owl.stdout.contains("bob"), "{}", owl.stdout);
+}
+
+#[test]
 fn load_then_query_a_store() {
     let dir = scratch("store");
     let data = write(&dir, "data.ttl", DATA);

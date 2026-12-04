@@ -18,7 +18,7 @@ crate-type = ["cdylib", "rlib"]
 # package's, under the names they already have. Each one's `start` is off, because a module
 # has one start function, and this crate's installs the panic hook for both.
 holos-wasm = { path = "../../holos/crates/holos-wasm", default-features = false }
-shacl-wasm = { path = "../../shacl/crates/shacl-wasm", default-features = false }
+shacl-wasm = { path = "../../shacl/crates/shacl-wasm", default-features = false, features = ["owl-rl"] }
 # The quality checks: the registry, its queries and shapes compiled in, and the runner,
 # which works on triples in memory and needs nothing a browser lacks.
 semops-checks.workspace = true

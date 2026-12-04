@@ -42,7 +42,9 @@ semops.listChecks();  // the 61 checks, each with how check() runs it (`runs`, `
 - **`parse`, `serialize`**: a document to rdf-js quads, keeping going past syntax errors
   and reporting each with its line and column; and quads back to a document, prefixed.
 - **`Validator`, `Report`, `validateTurtle`, `rdfsClosure`**: the SHACL engine, with SHACL
-  1.0 and 1.2 Core, SHACL-SPARQL, node expressions and SHACL-AF rules.
+  1.0 and 1.2 Core, SHACL-SPARQL, node expressions and SHACL-AF rules, validating against
+  the data as given or its RDFS, SHACL-AF or OWL 2 RL closure (`inference: "owl-rl"`,
+  computed by HOLOS).
 - **`check`, `listChecks`**: the quality checks. Each runs as a SHACL shape and as a SPARQL
   query, and the findings are merged as the Ontology Quality Suite merges them.
 - **`version`**: the SemOps System release the module was built from.
