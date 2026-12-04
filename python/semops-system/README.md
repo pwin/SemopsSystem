@@ -83,6 +83,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.34.0 validates against the OWL 2 RL closure (`semops_system.shacl`, `inference="owl-rl"`),
+  gives each `Store.entail()` inconsistency the `terms` its rule matched, runs `REA-005` and
+  `REA-006` in `check()`, and brings GeoSPARQL to 73 of 1.1's 74 functions, with GML and KML
+  literals and corrected Egenhofer relations. A `v*` release tag now publishes to PyPI.
 - 0.33.0 reads the Ontology Quality Suite's severity policies (`severity_policy=`), sets a
   check's severity (`severity=`), says which checks did not run (`not_run`), reads RDF data
   from memory in `check_text()`, and adds `holos.parse_results()` for another engine's
