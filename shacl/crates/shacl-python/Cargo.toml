@@ -13,6 +13,7 @@ name = "shacl"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+holos-engine = { workspace = true, optional = true }
 # The workspace patches these two crates from vendor/ ([patch] in the root Cargo.toml), and
 # maturin copies a crate's path dependencies into its sdist but not [patch] paths. Naming
 # them as path dependencies is what puts them in this package's sdist.
@@ -28,3 +29,8 @@ pyo3 = { version = "0.29", features = ["abi3-py39"] }
 # maturin turns it on, which is when the module resolves its Python symbols at
 # load time instead — necessary for a wheel, fatal for a standalone link.
 extension-module = ["pyo3/extension-module"]
+# OWL 2 RL inference (`inference = "owl-rl"`), computed by HOLOS, which closes the data
+# graph and hands it back. Off here, so the standalone package does not carry HOLOS; the
+# SemOps System package, which links HOLOS anyway, turns it on. The SHACL crate itself
+# cannot call HOLOS: HOLOS depends on it.
+owl-rl = ["dep:holos-engine"]

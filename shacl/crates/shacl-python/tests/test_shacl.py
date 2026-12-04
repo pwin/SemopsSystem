@@ -729,3 +729,11 @@ def test_this_inside_a_triple_term_is_the_focus_node():
         ex:source2 rdf:reifies <<( ex:person2 ex:born "1910-05-05"^^xsd:date )>> .
     """)
     assert [r.focus_node for r in report.results] == ["<http://example.org/person1>"]
+
+
+def test_owl_rl_is_in_the_semops_system_wheel():
+    """The standalone wheel does not link HOLOS, which computes the closure,
+    so the mode is refused with where to find it rather than run as RDFS."""
+    shapes = shacl.Shapes.from_turtle(RDFS_SHAPES)
+    with pytest.raises(ValueError, match="semops-system"):
+        shapes.validate_turtle(RDFS_DATA, inference="owl-rl")

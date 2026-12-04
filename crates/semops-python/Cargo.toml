@@ -19,7 +19,7 @@ crate-type = ["cdylib"]
 # The engines' Python modules, linked in whole and added as submodules: their classes and
 # functions are the ones the holosdb, shacl and tarka-rdf wheels have.
 holosdb = { package = "holos-python", path = "../../holos/crates/holos-python" }
-shacl-py = { package = "shacl-python", path = "../../shacl/crates/shacl-python" }
+shacl-py = { package = "shacl-python", path = "../../shacl/crates/shacl-python", features = ["owl-rl"] }
 tarka-py = { package = "tarka-python", path = "../../tarka/crates/tarka-python" }
 semops-checks.workspace = true
 # The `semops` command, for the wheel's console script.

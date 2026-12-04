@@ -106,6 +106,18 @@ and `tarka/`, for their history before the workspace.
 
   In HOLOS, the tolerant parse is `holos_engine::document`, and the prefix-order scanner
   moved from the Python binding to `holos_engine::prefixes`, so both bindings share it.
+- The SHACL engine validates against the OWL 2 RL closure: `inference="owl-rl"` in
+  `semops_system.shacl` and `semops-wasm`'s `Validator`, and `semops validate --inference
+  owl-rl`. HOLOS computes the closure, RDFS included, and hands the data graph back closed.
+  A shape can then see a type that only OWL entails, for instance through
+  `owl:equivalentClass`, `owl:inverseOf` or a property chain. The Ontology Quality Suite
+  dropped `--inference owlrl` from its checks path when it left pySHACL, for want of
+  this.
+
+  The standalone `shacl` wheel, `shacl-wasm` package and `shacl` binary do not link HOLOS.
+  They refuse the mode and say where it is: it sits behind an `owl-rl` feature that the
+  SemOps packages turn on. In HOLOS this is `entailment::close_text`; the SHACL crate
+  cannot call HOLOS itself, since HOLOS depends on it.
 
 ## 0.33.0, 3 December 2026
 

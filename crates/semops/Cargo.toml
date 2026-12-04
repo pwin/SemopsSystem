@@ -21,7 +21,8 @@ semops-checks.workspace = true
 # rest run the same code as holos-server, holos, shacl and tarka.
 holos-cli.workspace = true
 holos-server.workspace = true
-shacl-cli.workspace = true
+# With `--inference owl-rl`, which needs HOLOS, linked here anyway.
+shacl-cli = { workspace = true, features = ["owl-rl"] }
 tarka-cli.workspace = true
 # `src/alloc.rs` of holos-server, compiled in here, counts through holos_engine::memory.
 holos-engine.workspace = true

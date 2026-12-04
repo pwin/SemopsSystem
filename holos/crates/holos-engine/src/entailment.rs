@@ -412,6 +412,34 @@ pub fn materialise_profile(
     }
 }
 
+/// A graph and its closure under `profile`, text in and text out, for a reader that holds
+/// graphs of its own: the SHACL engine's bindings, which validate against the OWL 2 RL
+/// closure this way (`inference="owl-rl"`). The SHACL crate cannot call HOLOS itself, since
+/// HOLOS depends on it.
+///
+/// `text` is read as `format` into a store of its own; the closure goes into the default graph
+/// beside it; and the whole default graph comes back as N-Triples, with the report.
+///
+/// # Errors
+///
+/// If `text` does not parse, or the closure is over `budget` new triples.
+pub fn close_text(
+    text: &[u8],
+    format: oxrdfio::RdfFormat,
+    profile: Profile,
+    budget: usize,
+) -> Result<(String, Report), EngineError> {
+    let mut engine = Engine::new();
+    engine.bulk_load(text, format, None)?;
+    let mut session =
+        Session::unrestricted(engine.store()).map_err(|e| EngineError::Refused(e.to_string()))?;
+    let report = materialise_profile(&mut engine, &mut session, None, budget, profile)?;
+    let view = engine.view(&session);
+    let (_, bytes) = crate::dump::write(&view, oxrdfio::RdfFormat::NTriples, Vec::new())?;
+    let text = String::from_utf8(bytes).map_err(|e| EngineError::Io(std::io::Error::other(e)))?;
+    Ok((text, report))
+}
+
 /// Every statement in the store, in any graph, previous entailment included. Held as triples
 /// rather than quads: entailment is about the statements, and the same statement in two
 /// graphs entails the same things once.
@@ -576,5 +604,54 @@ fn close_transitively(map: &mut FxHashMap<TermId, FxHashSet<TermId>>) {
         // and useless, and rdfs9 would then re-derive every type statement for ever.
         reached.remove(&key);
         map.insert(key, reached);
+    }
+}
+
+#[cfg(test)]
+mod close_text_tests {
+    use super::*;
+
+    #[test]
+    fn close_text_hands_back_the_graph_and_its_closure() {
+        let text = b"@prefix ex: <urn:ex:> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+            ex:Human owl:equivalentClass ex:Person . ex:bob a ex:Human .";
+        let (closed, report) = close_text(
+            text,
+            oxrdfio::RdfFormat::Turtle,
+            Profile::OwlRl,
+            DEFAULT_BUDGET,
+        )
+        .expect("closes");
+        assert!(
+            closed.contains("<urn:ex:bob> <urn:ex:Human>")
+                || closed.contains(
+                    "<urn:ex:bob> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:ex:Human>"
+                )
+        );
+        assert!(
+            closed.contains(
+                "<urn:ex:bob> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:ex:Person>"
+            ),
+            "through owl:equivalentClass: {closed}"
+        );
+        assert!(report.added > 0 && report.clashes.is_empty());
+        // RDFS knows no equivalence.
+        let (rdfs, _) = close_text(
+            text,
+            oxrdfio::RdfFormat::Turtle,
+            Profile::Rdfs,
+            DEFAULT_BUDGET,
+        )
+        .expect("closes");
+        assert!(!rdfs.contains(
+            "<urn:ex:bob> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:ex:Person>"
+        ));
+        assert!(close_text(
+            b"not turtle",
+            oxrdfio::RdfFormat::Turtle,
+            Profile::OwlRl,
+            10
+        )
+        .is_err());
     }
 }

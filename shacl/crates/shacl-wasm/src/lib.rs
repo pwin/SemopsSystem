@@ -195,6 +195,9 @@ impl Validator {
     ///   specification defines
     /// - `"rules-iterated"` — the same, repeated to a fixpoint, which a
     ///   transitive rule needs and the specification does not define
+    /// - `"owl-rl"` — the OWL 2 RL closure (RDFS included), computed by
+    ///   HOLOS: in `semops-wasm`, which links it, and not in the standalone
+    ///   `shacl-wasm`, which refuses the mode and says where it is
     #[wasm_bindgen(js_name = validateText)]
     pub fn validate_text(
         &self,
@@ -239,10 +242,19 @@ impl Validator {
                 MAX_RULE_ROUNDS,
             )
             .map_err(err)?,
+            #[cfg(feature = "owl-rl")]
+            "owl-rl" => owl_rl_closure(&data, &mut store, &base)?,
+            #[cfg(not(feature = "owl-rl"))]
+            "owl-rl" => {
+                return Err(JsValue::from_str(
+                    "inference \"owl-rl\" is computed by HOLOS, which this build does not \
+                     link: it is in semops-wasm",
+                ));
+            }
             other => {
                 return Err(JsValue::from_str(&format!(
                     "unknown inference {other:?}: expected \"none\", \"rdfs\", \
-                     \"rules\" or \"rules-iterated\""
+                     \"rules\", \"rules-iterated\" or \"owl-rl\""
                 )));
             }
         };
@@ -391,6 +403,24 @@ fn default_base() -> String {
     // to be relative shows up as such rather than silently resolving against
     // something plausible.
     "http://shacl-wasm.invalid/".to_string()
+}
+
+/// The data graph with its OWL 2 RL closure, computed by HOLOS: written out, closed, and
+/// read back in the data's scope, so blank nodes keep apart from the shapes'.
+#[cfg(feature = "owl-rl")]
+fn owl_rl_closure(data: &Graph, store: &mut TermStore, base: &str) -> Result<Graph, JsValue> {
+    use holos_engine::entailment::{DEFAULT_BUDGET, Profile, close_text};
+    let text =
+        engine::report::serialize_graph(&inference::to_rdf_graph(data, store), RdfFormat::NTriples)
+            .map_err(err)?;
+    let (closed, _) = close_text(
+        text.as_bytes(),
+        RdfFormat::NTriples,
+        Profile::OwlRl,
+        DEFAULT_BUDGET,
+    )
+    .map_err(|e| JsValue::from_str(&format!("the OWL 2 RL closure: {e}")))?;
+    parse_graph(&closed, "ntriples", base, 1, store)
 }
 
 fn parse_graph(

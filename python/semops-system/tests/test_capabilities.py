@@ -198,6 +198,28 @@ def test_shacl_engine_core_and_sparql_constraints():
     assert len(report.results) == 1
 
 
+def test_shacl_validates_against_the_owl_rl_closure():
+    """`inference="owl-rl"` closes the data with HOLOS before validating: here
+    through owl:equivalentClass, which RDFS knows nothing of."""
+    shapes = so.shacl.Shapes.from_turtle(f"""
+@prefix ex: <{EX}> . @prefix sh: <http://www.w3.org/ns/shacl#> .
+ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ] .
+""")
+    data = f"""
+@prefix ex: <{EX}> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+ex:Human owl:equivalentClass ex:Person .
+ex:bob a ex:Human .
+"""
+    assert shapes.validate_turtle(data).conforms
+    assert shapes.validate_turtle(data, inference="rdfs").conforms
+    report = shapes.validate_turtle(data, inference="owl-rl")
+    assert not report.conforms
+    assert [r.component for r in report.results] == ["MinCountConstraintComponent"]
+    assert report.results[0].focus_node == f"<{EX}bob>"
+    assert not shapes.validate_text(data, format="turtle", inference="owl-rl").conforms
+
+
 def store_with(tmp_path, data: str) -> Store:
     path = tmp_path / "data.ttl"
     path.write_text(data, encoding="utf-8")

@@ -66,4 +66,17 @@ test('shapes that declare nothing are an error, not a pass', () => {
   assert.throws(() => shacl.validateTurtle(SHAPES, DATA, undefined), /declares no shapes/);
 });
 
+const OWL_SHAPES = `@prefix ex: <https://example.org/> . @prefix sh: <http://www.w3.org/ns/shacl#> .
+ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ] .`;
+const OWL_DATA = `@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+ex:Human owl:equivalentClass ex:Person . ex:bob a ex:Human .`;
+
+// The standalone package does not link HOLOS, which computes the OWL 2 RL closure, so the
+// mode is refused with where to find it, rather than run as something else.
+test('owl-rl inference is refused here, and says it is in semops-wasm', () => {
+  const validator = shacl.Validator.fromTurtle(OWL_SHAPES, undefined);
+  assert.throws(() => validator.validateTurtle(OWL_DATA, undefined, 'owl-rl'), /semops-wasm/);
+});
+
 console.log(`${passed} passed`);
