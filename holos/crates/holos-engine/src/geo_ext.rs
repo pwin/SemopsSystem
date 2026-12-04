@@ -9,7 +9,9 @@
 //! the two sets compose: `geo:wktLiteral` and `geo:geoJSONLiteral` accepted on input,
 //! output in whichever of the two the arguments used, and the same OGC unit IRIs. A
 //! function that round-tripped literals differently from its neighbours would be worse
-//! than one that did not exist.
+//! than one that did not exist. `geo:gmlLiteral` and `geo:kmlLiteral` are read as well,
+//! through WKT (see `xml`), by every function here and every `spargeo` one; a function
+//! given only GML or KML answers in WKT, and `geof:asGML` and `geof:asKML` convert.
 //!
 //! # Reference systems
 //!
@@ -103,6 +105,7 @@ mod aggregates;
 mod conformance;
 mod geosparql11;
 mod hulls;
+mod xml;
 
 /// The IRIs of the six GeoSPARQL spatial aggregates, which the SPARQL parser has to be told
 /// are aggregates. See `aggregates`.
@@ -125,7 +128,7 @@ const CONCAVE_HULL: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/concaveHull");
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 40] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 42] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
@@ -194,6 +197,9 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 40] 
     // The two hulls GeoSPARQL 1.1 calculates in the literal's own system. See `hulls`.
     (BOUNDING_CIRCLE, hulls::geof_bounding_circle),
     (CONCAVE_HULL, hulls::geof_concave_hull),
+    // GML and KML out; see `xml` for the profiles, and for reading them in.
+    (xml::AS_GML, xml::geof_as_gml),
+    (xml::AS_KML, xml::geof_as_kml),
 ];
 
 // ---------------------------------------------------------------------------------
@@ -387,6 +393,34 @@ fn extract_geometry(term: &Term) -> Option<Geometry> {
         parse_wkt_literal(value)
     } else if literal.datatype() == GEO_JSON_LITERAL {
         GeoJson::from_str(value).ok()?.try_into().ok()
+    } else if literal.datatype() == xml::GML_LITERAL || literal.datatype() == xml::KML_LITERAL {
+        let (crs, text) = own_wkt(term)?;
+        reproject(&Geometry::try_from_wkt_str(&text).ok()?, crs, Crs::Crs84)
+    } else {
+        None
+    }
+}
+
+/// A WKT, GML or KML literal as WKT text in the reference system it declares, with that
+/// system: the one place each of the three is read, so every function agrees on what
+/// a literal says. `None` for GeoJSON, which is CRS84 by definition and read as itself,
+/// and for anything none of them can read.
+fn own_wkt(term: &Term) -> Option<(Crs, std::borrow::Cow<'_, str>)> {
+    let Term::Literal(literal) = term else {
+        return None;
+    };
+    let value = literal.value().trim();
+    if literal.datatype() == WKT_LITERAL {
+        let (crs, text) = declared_crs(value)?;
+        Some((crs, std::borrow::Cow::Borrowed(text)))
+    } else if literal.datatype() == xml::GML_LITERAL {
+        let (srs, text) = xml::gml_to_wkt(value)?;
+        Some((
+            xml::gml_system(srs.as_deref())?,
+            std::borrow::Cow::Owned(text),
+        ))
+    } else if literal.datatype() == xml::KML_LITERAL {
+        Some((Crs::Crs84, std::borrow::Cow::Owned(xml::kml_to_wkt(value)?)))
     } else {
         None
     }
@@ -792,11 +826,11 @@ fn geof_get_srid(args: &[Term]) -> Option<Term> {
     let Term::Literal(literal) = term else {
         return None;
     };
-    let crs = if literal.datatype() == WKT_LITERAL {
+    let crs = if let Some((crs, wkt)) = own_wkt(term) {
         // Parsed, not just prefix-matched: a well-formed CRS on malformed WKT is not a
         // geometry, and this function should not be the one place that says otherwise.
-        let (crs, wkt) = declared_crs(literal.value().trim())?;
-        <Geometry>::try_from_wkt_str(wkt).ok()?;
+        // GML says its system in `srsName`, and KML is always CRS84.
+        <Geometry>::try_from_wkt_str(&wkt).ok()?;
         crs
     } else if literal.datatype() == GEO_JSON_LITERAL {
         GeoJson::from_str(literal.value().trim()).ok()?;
@@ -931,6 +965,8 @@ fn declared_system(term: &Term) -> Option<Crs> {
     };
     if literal.datatype() == WKT_LITERAL {
         declared_crs(literal.value().trim()).map(|(crs, _)| crs)
+    } else if literal.datatype() == xml::GML_LITERAL || literal.datatype() == xml::KML_LITERAL {
+        own_wkt(term).map(|(crs, _)| crs)
     } else if literal.datatype() == GEO_JSON_LITERAL {
         Some(Crs::Crs84)
     } else {
@@ -965,6 +1001,15 @@ fn to_crs84(args: &[Term]) -> Option<Vec<Term>> {
         let Term::Literal(literal) = term else {
             continue;
         };
+        // `spargeo` reads WKT and GeoJSON only, so GML and KML are handed to it as CRS84
+        // WKT; a literal neither can read is left for `spargeo` to refuse.
+        if literal.datatype() == xml::GML_LITERAL || literal.datatype() == xml::KML_LITERAL {
+            if let Some(geometry) = extract_geometry(term) {
+                rewritten.get_or_insert_with(|| args.to_vec())[index] =
+                    to_literal(&geometry, Kind::Wkt).into();
+            }
+            continue;
+        }
         if literal.datatype() != WKT_LITERAL {
             continue;
         }

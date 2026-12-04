@@ -579,7 +579,7 @@ fn geometry_path(resource: &TermPattern, target: &Variable, counter: &mut usize)
 /// rewrite reaches every one whose literals the `geof:` functions accept. Following only
 /// `geo:asWKT` left a feature whose geometry was GeoJSON invisible to `?a geo:sfWithin ?b`,
 /// though every function read it.
-const SERIALISATIONS: [&str; 2] = ["asWKT", "asGeoJSON"];
+const SERIALISATIONS: [&str; 4] = ["asWKT", "asGeoJSON", "asGML", "asKML"];
 
 /// `geof:<relation>(left, right)`, over whatever each operand resolved to.
 fn call(relation: &str, left: Expression, right: Expression) -> Expression {

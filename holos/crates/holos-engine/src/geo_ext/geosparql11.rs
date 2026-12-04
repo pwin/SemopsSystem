@@ -21,14 +21,14 @@
 //! literal is latitude first, so its X is latitude. `geometryN`, like every function here
 //! that returns a geometry, answers in CRS84.
 //!
-//! `boundingCircle` and `concaveHull` are in `hulls`, and the six aggregates in
-//! `aggregates`. Still missing, and refused with "not supported" rather than answered:
-//! `asGML`, `asKML` and `asDGGS`.
+//! `boundingCircle` and `concaveHull` are in `hulls`, the six aggregates in `aggregates`,
+//! and `asGML` and `asKML` in `xml`. `asDGGS` is refused with "not supported": it needs a
+//! discrete global grid system, and this engine implements none.
 
 use super::{
-    conformance, crs_aware, declared_crs, extract_geometry, geof_buffer, geof_distance,
-    holos_transform, pick_output_kind, spargeo_function, to_literal, Kind, GEO_JSON_LITERAL,
-    OGC_UOM_PREFIX, WKT_LITERAL,
+    conformance, crs_aware, extract_geometry, geof_buffer, geof_distance, holos_transform, own_wkt,
+    pick_output_kind, spargeo_function, to_literal, Kind, GEO_JSON_LITERAL, OGC_UOM_PREFIX,
+    WKT_LITERAL,
 };
 use geo::Geometry;
 use geojson::GeoJson;
@@ -157,9 +157,8 @@ fn written(term: &Term) -> Option<Written> {
         return None;
     };
     let value = literal.value().trim();
-    if literal.datatype() == WKT_LITERAL {
-        let (_, text) = declared_crs(value)?;
-        Some(Written::Wkt(wkt::Wkt::from_str(text).ok()?))
+    if let Some((_, text)) = own_wkt(term) {
+        Some(Written::Wkt(wkt::Wkt::from_str(&text).ok()?))
     } else if literal.datatype() == GEO_JSON_LITERAL {
         let value = match GeoJson::from_str(value).ok()? {
             GeoJson::Geometry(geometry) => geometry.value,

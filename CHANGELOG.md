@@ -72,6 +72,20 @@ and `tarka/`, for their history before the workspace.
 
   `Engine::parser()` is the SPARQL parser every entry point now uses. It declares the
   aggregate IRIs, which the parser must know as well as the evaluator.
+- GML and KML geometry literals, read and written:
+  - Every `geof:` function, the topology properties (through `geo:asGML` and `geo:asKML`)
+    and the spatial index read `geo:gmlLiteral` and `geo:kmlLiteral`.
+  - GML 3.2, 3.1.1 and 2.1.2 are read with the system their `srsName` names, or CRS84 when
+    there is none. KML is always CRS84.
+  - `geof:asGML(geom, profile)` writes GML in the literal's own system. The profiles are 3.2,
+    3.1.1 and 2.1.2, which GeoSPARQL asks implementations to document. `geof:asKML` writes
+    KML 2.2.
+  - The XML is read by a small purpose-built reader, not the `quick-xml` with two open
+    denial-of-service advisories. It takes linear time, refuses DTDs, and caps nesting and
+    attributes.
+
+  The engine now has 73 of GeoSPARQL 1.1's 74 functions. `geof:asDGGS` stays unsupported:
+  it needs a discrete global grid system, and none is implemented.
 
 ## 0.33.0, 3 December 2026
 
