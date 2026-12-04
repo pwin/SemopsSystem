@@ -47,6 +47,15 @@ and `tarka/`, for their history before the workspace.
   property that links a geometry to a literal. Before, a feature whose geometry was only
   GeoJSON was invisible to the property, though every function read it. The spatial index
   already held GeoJSON literals, so routed queries find them too.
+- In the wasm packages (`semops-wasm`, `holos-wasm`):
+  - `Store` keeps the R-tree over geometries that the server keeps. A topology query
+    against a constant region probes it, where before it tested every geometry. It is
+    refreshed after each `load` and `update`, and if it ever misses a write the query falls
+    back to a full scan, never a missing row.
+  - `load`, `queryRdf`, `dump` and `check` read `jsonld`, as the SHACL `Validator` did
+    already.
+  - HOLOS has `Engine::query_prepared_with_options`, for a caller that parses a query
+    itself and still needs options.
 
 ## 0.33.0, 3 December 2026
 

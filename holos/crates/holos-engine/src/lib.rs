@@ -548,6 +548,21 @@ impl Engine {
         .map(|(results, _)| results)
     }
 
+    /// Evaluates an already-parsed query with options: the general form of the
+    /// `query_prepared*` entry points, for a caller that parses for itself and still wants
+    /// what only options carry, such as a spatial index and a service handler together.
+    ///
+    /// # Errors
+    ///
+    /// As [`Engine::query_with`], less the syntax error, which the caller has already had.
+    pub fn query_prepared_with_options<'a>(
+        view: &'a DatasetView<'a>,
+        query: &spargebra::Query,
+        options: &QueryOptions,
+    ) -> Result<(QueryResults<'a>, Option<spareval::QueryExplanation>), EngineError> {
+        Self::run(view, query.clone(), options)
+    }
+
     /// Inserts one quad, subject to the session's write policy.
     ///
     /// The quad's terms are interned *before* the decision so that a rule naming a
