@@ -967,3 +967,44 @@ fn gml_and_kml_geometries_are_found_by_a_topology_property() {
     );
     assert_eq!(plain, routed, "the index changed the answer");
 }
+
+/// A topology property is one statement: a feature reached by both geometry properties,
+/// whose geometry has two serialisations, in a region linked the same way, is one row --
+/// the turtle viewer saw eight. Routed and unrouted alike.
+#[test]
+fn a_topology_property_gives_each_pair_once() {
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(
+            br#"@prefix ex: <http://example.com/> . @prefix geo: <http://www.opengis.net/ont/geosparql#> .
+                ex:region geo:hasGeometry ex:rg ; geo:hasDefaultGeometry ex:rg .
+                ex:rg geo:asWKT "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))"^^geo:wktLiteral .
+                ex:site a ex:Site ; geo:hasGeometry ex:sg ; geo:hasDefaultGeometry ex:sg .
+                ex:sg geo:asWKT "POINT(1 1)"^^geo:wktLiteral ;
+                      geo:asGeoJSON "{\"type\":\"Point\",\"coordinates\":[1,1]}"^^geo:geoJSONLiteral .
+                ex:far a ex:Site ; geo:hasGeometry [ geo:asWKT "POINT(50 50)"^^geo:wktLiteral ] ."#
+                .as_slice(),
+            RdfFormat::Turtle,
+            None,
+        )
+        .expect("load");
+    let (plain, routed) = both_ways(
+        &engine,
+        &format!("{PREFIXES} SELECT ?s WHERE {{ ?s a ex:Site ; geo:sfWithin ex:region }}"),
+    );
+    assert_eq!(plain, vec!["s=<http://example.com/site>"], "{plain:?}");
+    assert_eq!(plain, routed);
+    // Every resource that is within the region, each once: the region itself, its geometry,
+    // the site and the site's geometry.
+    let (all, _) = both_ways(
+        &engine,
+        &format!("{PREFIXES} SELECT ?s WHERE {{ ?s geo:sfWithin ex:region }}"),
+    );
+    assert_eq!(all.len(), 4, "{all:?}");
+    // A blank node joining the property to the rest of the pattern keeps the join.
+    let (blank, _) = both_ways(
+        &engine,
+        &format!("{PREFIXES} SELECT ?t WHERE {{ [ a ?t ; geo:sfWithin ex:region ] }}"),
+    );
+    assert_eq!(blank, vec!["t=<http://example.com/Site>"], "{blank:?}");
+}

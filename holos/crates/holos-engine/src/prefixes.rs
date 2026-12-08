@@ -25,6 +25,11 @@ pub(crate) struct Scanner {
     /// The prefix name being read after a keyword.
     name: Vec<u8>,
     order: HashMap<String, usize>,
+    /// RDF/XML only: the namespace being read for `name`.
+    value: Vec<u8>,
+    /// RDF/XML only: each `xmlns:p="…"` (and `xmlns="…"`, as `""`), first declaration
+    /// first. The RDF/XML parser reports no prefixes, so these are the prefixes there.
+    declared: Vec<(String, String)>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +66,12 @@ enum State {
     AfterKeyword,
     /// Reading the name up to its `:`.
     Name,
+    /// RDF/XML: after an `xmlns` name, waiting for `=`.
+    XmlEquals,
+    /// RDF/XML: after `=`, waiting for the quote.
+    XmlQuote,
+    /// RDF/XML: reading the namespace up to its closing quote.
+    XmlValue(u8),
 }
 
 impl Scanner {
@@ -188,7 +199,10 @@ impl Scanner {
                     State::Name
                 }
             }
-            State::Normal => self.normal(b),
+            // With RDF/XML's states, which a Turtle scan never enters.
+            State::Normal | State::XmlEquals | State::XmlQuote | State::XmlValue(_) => {
+                self.normal(b)
+            }
         };
     }
 
@@ -215,17 +229,59 @@ impl Scanner {
     /// kept, so one inside a comment can at worst order a declared prefix by an earlier
     /// mention.
     fn xml(&mut self, b: u8) {
-        if self.state == State::Name {
-            if b == b'=' || b.is_ascii_whitespace() {
-                let name = std::mem::take(&mut self.name);
-                self.found(&name);
-                self.state = State::Normal;
-            } else if self.name.len() > 1024 {
-                self.state = State::Normal;
-            } else {
-                self.name.push(b);
+        match self.state {
+            State::Name => {
+                if b == b'=' || b.is_ascii_whitespace() {
+                    let name = self.name.clone();
+                    self.found(&name);
+                    self.state = if b == b'=' {
+                        State::XmlQuote
+                    } else {
+                        State::XmlEquals
+                    };
+                } else if self.name.len() > 1024 {
+                    self.state = State::Normal;
+                } else {
+                    self.name.push(b);
+                }
+                return;
             }
-            return;
+            State::XmlEquals => {
+                self.state = match b {
+                    b'=' => State::XmlQuote,
+                    _ if b.is_ascii_whitespace() => State::XmlEquals,
+                    _ => State::Normal,
+                };
+                return;
+            }
+            State::XmlQuote => {
+                self.state = match b {
+                    b'"' | b'\'' => {
+                        self.value.clear();
+                        State::XmlValue(b)
+                    }
+                    _ if b.is_ascii_whitespace() => State::XmlQuote,
+                    _ => State::Normal,
+                };
+                return;
+            }
+            State::XmlValue(quote) => {
+                if b == quote {
+                    let name = String::from_utf8_lossy(&self.name).into_owned();
+                    if !self.declared.iter().any(|(n, _)| *n == name) {
+                        let value = String::from_utf8_lossy(&self.value).into_owned();
+                        self.declared.push((name, value));
+                    }
+                    self.state = State::Normal;
+                } else if self.value.len() > 4096 {
+                    // Not a namespace anyone writes; and the scan must stay bounded.
+                    self.state = State::Normal;
+                } else {
+                    self.value.push(b);
+                }
+                return;
+            }
+            _ => {}
         }
         if self.word.len() == 5 && self.word == b"xmlns" {
             self.word.clear();
@@ -237,6 +293,8 @@ impl Scanner {
                 }
                 b'=' => {
                     self.found(b"");
+                    self.name.clear();
+                    self.state = State::XmlQuote;
                     return;
                 }
                 _ => {}
@@ -254,7 +312,13 @@ impl Scanner {
 
     /// `pairs` in the order their prefixes were first declared; any the scan did not see,
     /// and every one for a format with no order, after them, by name.
+    ///
+    /// For RDF/XML, whose parser reports no prefixes, the declarations the scan read are
+    /// the prefixes when the parser gave none.
     pub(crate) fn order(&self, mut pairs: Vec<(String, String)>) -> Vec<(String, String)> {
+        if pairs.is_empty() && self.kind == Kind::RdfXml {
+            return self.declared.clone();
+        }
         pairs.sort_by(|(a, _), (b, _)| {
             let key = |p: &String| self.order.get(p).copied().unwrap_or(usize::MAX);
             key(a).cmp(&key(b)).then_with(|| a.cmp(b))
@@ -389,6 +453,37 @@ b:x b:says "@prefix a: <http://not/> ." ; b:long """
         assert_eq!(
             order(oxrdfio::RdfFormat::RdfXml, text, &["a", "", "rdf", "z"]),
             ["rdf", "z", "", "a"]
+        );
+    }
+
+    #[test]
+    fn rdf_xml_prefixes_are_read_from_their_declarations() {
+        // The RDF/XML parser reports none, so they come from the scan: names, namespaces,
+        // the default namespace as "", single or double quotes, and the first declaration of
+        // a name kept when a nested element declares it again.
+        let text = "<?xml version='1.0'?>
+<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"
+  xmlns:ex = 'urn:ex:' xmlns=\"http://d/\">
+  <rdf:Description rdf:about=\"urn:ex:a\" xmlns:ex=\"urn:other:\"><ex:p>1</ex:p></rdf:Description>
+</rdf:RDF>";
+        let parsed =
+            crate::document::parse_tolerantly(text.as_bytes(), oxrdfio::RdfFormat::RdfXml, None)
+                .expect("parses");
+        assert_eq!(
+            parsed.prefixes,
+            vec![
+                (
+                    "rdf".to_owned(),
+                    "http://www.w3.org/1999/02/22-rdf-syntax-ns#".to_owned()
+                ),
+                ("ex".to_owned(), "urn:ex:".to_owned()),
+                (String::new(), "http://d/".to_owned()),
+            ]
+        );
+        assert_eq!(
+            declared(oxrdfio::RdfFormat::RdfXml, text.as_bytes(), None).expect("reads"),
+            parsed.prefixes,
+            "streamed the same as read whole"
         );
     }
 

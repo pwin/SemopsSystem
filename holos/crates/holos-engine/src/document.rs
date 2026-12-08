@@ -20,8 +20,9 @@
 //! Positions are zero-based lines and columns, as editors and the language server protocol
 //! count them; the parser's own messages count from one.
 
-use oxrdf::Quad;
+use oxrdf::{BlankNode, GraphName, NamedOrBlankNode, Quad, Term, Triple};
 use oxrdfio::{RdfFormat, RdfParser};
+use std::collections::{HashMap, HashSet};
 
 /// At most this many syntax errors are kept. A document past it is not a document with
 /// mistakes in it, and reporting the thousand-and-first helps nobody.
@@ -96,7 +97,113 @@ pub fn parse_tolerantly(
         .collect();
     drop(reader);
     parsed.prefixes = crate::prefixes::in_document_order(format, text, pairs);
+    stable_blank_nodes(&mut parsed.quads);
     Ok(parsed)
+}
+
+/// The parser's own blank node ids, renamed `b0`, `b1`, … in order of first appearance, so
+/// that the same text parses to the same ids every time.
+///
+/// A labelled blank node (`_:x`) keeps its label; an anonymous one (`[ … ]`, a collection's
+/// cells, a reifier) gets a random 128-bit id from the parser, different on every parse,
+/// which made an editor renumber them itself to keep a view steady. A new id skips any
+/// label the document uses, so the two never meet.
+///
+/// Which ids are the parser's is read from their form, lowercase hex of 25 characters or
+/// more, because `oxrdf` stores an authored label that happens to be hex the same way. A
+/// document label of that form is renamed too: consistently, so the graph is unchanged and
+/// only the label differs.
+fn stable_blank_nodes(quads: &mut [Quad]) {
+    let mut authored = HashSet::new();
+    for quad in quads.iter() {
+        authored_in(&quad.subject.clone().into(), &mut authored);
+        authored_in(&quad.object, &mut authored);
+        if let GraphName::BlankNode(b) = &quad.graph_name {
+            authored_in(&b.clone().into(), &mut authored);
+        }
+    }
+    let mut renamer = Renamer {
+        names: HashMap::new(),
+        authored,
+        next: 0,
+    };
+    for quad in quads.iter_mut() {
+        quad.subject = renamer.subject(&quad.subject);
+        quad.object = renamer.term(&quad.object);
+        if let GraphName::BlankNode(b) = &quad.graph_name {
+            quad.graph_name = renamer.node(b).into();
+        }
+    }
+}
+
+/// Whether a blank node's id is one the parser made rather than one the document wrote.
+fn generated(node: &BlankNode) -> bool {
+    let id = node.as_str();
+    id.len() >= 25
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+/// The document's own blank node labels in `term`, into `out`.
+fn authored_in(term: &Term, out: &mut HashSet<String>) {
+    match term {
+        Term::BlankNode(b) if !generated(b) => {
+            out.insert(b.as_str().to_owned());
+        }
+        Term::Triple(t) => {
+            authored_in(&t.subject.clone().into(), out);
+            authored_in(&t.object, out);
+        }
+        _ => {}
+    }
+}
+
+/// The renaming in progress: each parser id's new name, the labels to keep clear of, and the
+/// next number to try.
+struct Renamer {
+    names: HashMap<String, BlankNode>,
+    authored: HashSet<String>,
+    next: usize,
+}
+
+impl Renamer {
+    fn node(&mut self, node: &BlankNode) -> BlankNode {
+        if !generated(node) {
+            return node.clone();
+        }
+        if let Some(name) = self.names.get(node.as_str()) {
+            return name.clone();
+        }
+        let name = loop {
+            let candidate = format!("b{}", self.next);
+            self.next += 1;
+            if !self.authored.contains(&candidate) {
+                break BlankNode::new_unchecked(candidate);
+            }
+        };
+        self.names.insert(node.as_str().to_owned(), name.clone());
+        name
+    }
+
+    fn subject(&mut self, subject: &NamedOrBlankNode) -> NamedOrBlankNode {
+        match subject {
+            NamedOrBlankNode::BlankNode(b) => self.node(b).into(),
+            named @ NamedOrBlankNode::NamedNode(_) => named.clone(),
+        }
+    }
+
+    fn term(&mut self, term: &Term) -> Term {
+        match term {
+            Term::BlankNode(b) => self.node(b).into(),
+            Term::Triple(t) => Term::Triple(Box::new(Triple::new(
+                self.subject(&t.subject),
+                t.predicate.clone(),
+                self.term(&t.object),
+            ))),
+            other => other.clone(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +271,36 @@ ex:c <urn:p> <urn:x> .
         );
         assert_eq!(found, ["<urn:a>", "<urn:d>"]);
         assert_eq!(issues.len(), 1);
+    }
+
+    #[test]
+    fn anonymous_blank_nodes_get_the_same_ids_on_every_parse() {
+        // `_:b0` is the document's own, so the first anonymous node is not given it.
+        let text = b"<urn:a> <urn:p> [ <urn:q> _:x ] . _:b0 <urn:r> ( 1 2 ) . <urn:c> <urn:said> <<( _:x <urn:p> [] )>> .";
+        let ids = || -> Vec<String> {
+            parse_tolerantly(text, RdfFormat::Turtle, None)
+                .expect("parses")
+                .quads
+                .iter()
+                .flat_map(|q| [q.subject.to_string(), q.object.to_string()])
+                .filter(|t| t.contains("_:"))
+                .collect()
+        };
+        let first = ids();
+        assert_eq!(first, ids(), "the same text, the same ids");
+        let joined = first.join(" ");
+        assert!(
+            joined.contains("_:x") && joined.contains("_:b0"),
+            "authored labels kept: {joined}"
+        );
+        assert!(
+            joined.contains("_:b1"),
+            "the first anonymous node skips b0: {joined}"
+        );
+        assert!(
+            !first.iter().any(|t| t.trim_start_matches("_:").len() >= 25),
+            "no random ids left: {joined}"
+        );
     }
 
     #[test]

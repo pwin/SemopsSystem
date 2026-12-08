@@ -793,6 +793,58 @@ fn both_geosparql_spellings_compose_with_the_operator() {
     }
 }
 
+#[test]
+fn a_topology_property_is_one_row_in_both_evaluators() {
+    // The topology rewrite wraps each property in a DISTINCT subquery, so a feature reached
+    // by both geometry properties, whose geometry has two serialisations, is one row. The
+    // operator answers that shape itself, by running the group per row, and must agree with
+    // the evaluator: one row for the site, routed or not.
+    use holos_engine::spatial::SpatialIndex;
+    use holos_engine::topology;
+
+    const GEO: &str = "http://www.opengis.net/ont/geosparql#";
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(
+            format!(
+                "@prefix geo: <{GEO}> . @prefix ex: <http://example.com/> .\n\
+                 ex:region geo:hasGeometry ex:rg ; geo:hasDefaultGeometry ex:rg .\n\
+                 ex:rg geo:asWKT \"POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))\"^^geo:wktLiteral .\n\
+                 ex:site a ex:Site ; geo:hasGeometry ex:sg ; geo:hasDefaultGeometry ex:sg .\n\
+                 ex:sg geo:asWKT \"POINT(1 1)\"^^geo:wktLiteral ;\n\
+                   geo:asGeoJSON '{{\"type\":\"Point\",\"coordinates\":[1,1]}}'^^geo:geoJSONLiteral .\n\
+                 ex:other a ex:Site ; geo:hasGeometry [ geo:asWKT \"POINT(50 50)\"^^geo:wktLiteral ] .\n"
+            )
+            .as_bytes(),
+            RdfFormat::Turtle,
+            None,
+        )
+        .expect("load");
+    let query = format!(
+        "{P} PREFIX geo: <{GEO}> SELECT ?s WHERE {{ ?s a ex:Site ; geo:sfWithin ex:region }}"
+    );
+    let parsed = spargebra::SparqlParser::new()
+        .parse_query(&query)
+        .expect("parse");
+    assert!(
+        holos_engine::bindjoin::plan(&topology::rewrite(&parsed, None)).is_some(),
+        "the DISTINCT group is inside the fragment"
+    );
+    let (fast, slow) = both(&engine, &query);
+    assert_eq!(fast, slow);
+    assert_eq!(fast, vec!["s=<http://example.com/site>".to_owned()]);
+
+    // A DISTINCT subquery written by hand is answered the same way, and agrees too.
+    let written = format!(
+        "{P} PREFIX geo: <{GEO}> SELECT ?s ?g WHERE {{ ?s a ex:Site . \
+         {{ SELECT DISTINCT ?s WHERE {{ ?s geo:hasGeometry|geo:hasDefaultGeometry ?g0 }} }} \
+         ?s geo:hasGeometry ?g }}"
+    );
+    let (fast, slow) = both(&engine, &written);
+    assert_eq!(fast, slow, "{written}");
+    let _ = SpatialIndex::build(engine.store()).expect("build");
+}
+
 // --------------------------------------------------------------- join and union
 
 #[test]

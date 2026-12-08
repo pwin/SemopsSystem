@@ -950,6 +950,20 @@ def test_prefixes_come_in_the_order_the_document_declares_them(tmp_path):
     assert holosdb.prefixes(str(path))["zeta"] == "http://z.example/"
 
 
+def test_rdf_xml_prefixes_are_its_xmlns_declarations():
+    """The RDF/XML parser reports no prefixes, so they are read from the declarations."""
+    xml = (
+        '<?xml version="1.0"?>\n'
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ex="urn:ex:">\n'
+        '  <rdf:Description rdf:about="urn:ex:a"><ex:p rdf:resource="urn:ex:b"/></rdf:Description>\n'
+        "</rdf:RDF>\n"
+    )
+    assert holosdb.prefixes_text(xml, format="rdfxml") == {
+        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "ex": "urn:ex:",
+    }
+
+
 def test_query_sees_the_entailment_graph_through_default_graph():
     s = Store()
     s.load_text(

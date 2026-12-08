@@ -296,7 +296,8 @@ pub fn parse(text: &str, format: &str, base: Option<String>) -> Result<JsValue, 
 /// refused there rather than moved into the default graph; use `trig` or `nquads`.
 #[wasm_bindgen]
 pub fn serialize(quads: JsValue, format: &str, prefixes: JsValue) -> Result<String, JsValue> {
-    let mut serializer = RdfSerializer::from_format(crate::format_by_name(format)?);
+    let rdf_format = crate::format_by_name(format)?;
+    let mut serializer = RdfSerializer::from_format(rdf_format);
     for (name, namespace) in prefix_pairs(&prefixes)? {
         serializer = serializer
             .with_prefix(&name, &namespace)
@@ -304,9 +305,13 @@ pub fn serialize(quads: JsValue, format: &str, prefixes: JsValue) -> Result<Stri
     }
     let mut writer = serializer.for_writer(Vec::new());
     for value in js_sys::Array::from(&quads).iter() {
-        writer
-            .serialize_quad(to_quad(&value)?.as_ref())
-            .map_err(|e| failed("writing a quad", &e))?;
+        let quad = to_quad(&value)?;
+        writer.serialize_quad(quad.as_ref()).map_err(|e| {
+            match holos_engine::dump::why_not(rdf_format, quad.as_ref()) {
+                Some(why) => JsValue::from(JsError::new(&format!("cannot write {why} ({e})"))),
+                None => failed("writing a quad", &e),
+            }
+        })?;
     }
     let bytes = writer
         .finish()
