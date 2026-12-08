@@ -155,10 +155,14 @@ A position left `undefined` matches anything; a graph left `undefined` means eve
 `Store.triples`, `subjects`, `objects`, `value`, `items`, `serialize` and `prefixes_text`,
 under JavaScript's names.
 
-How much of a broken document `parse` keeps depends on the mistake. Every quad before it is
-kept in every format. N-Triples and N-Quads recover at the next line, and Turtle and TriG at
-the next statement from many mistakes, though not all: a string left open runs to the end of
-the file. RDF/XML and JSON-LD stop at their first.
+How much of a broken document `parse` keeps depends on the mistake. N-Triples and N-Quads
+recover at the next line, and Turtle and TriG at the next statement from many mistakes,
+though not all: a string left open runs to the end of the file. RDF/XML stops at its first
+mistake, keeping every quad before it, and places it on the tag it was found in; a document
+cut short is placed at the innermost element it leaves open. JSON-LD stops at a mistake in
+the JSON, but hands a node over only once its top-level object closes, so a document that is
+one object wrapping `@graph` keeps nothing; a JSON-LD mistake in well-formed JSON (a
+`@language` that is not a string) has no place, and is at line 0, column 0.
 
 `parse` keeps the blank node labels a document writes, and gives the parser's anonymous ones
 the ids `b0`, `b1`, … in order of first appearance, skipping the document's own, so the same

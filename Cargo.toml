@@ -119,6 +119,12 @@ authors = ["Peter Winstanley"]
 # that it can still be built for RDF 1.1 alone: see shacl/crates/shacl/Cargo.toml.
 oxrdf = { version = "0.3", features = ["rdf-12", "oxsdatatypes", "rdfc-10"] }
 oxrdfio = { version = "0.2", features = ["rdf-12"] }
+# Directly as well as through oxrdfio, for the byte position its parser reaches on an error,
+# which oxrdfio does not pass on: an editor needs it to underline the mistake.
+oxrdfxml = { version = "0.2.5", features = ["rdf-12"] }
+# The XML reader oxrdfxml reads with, at its version: it reaches the end of a document with
+# elements still open without complaint, so a document cut short is caught with it here.
+quick-xml = "0.37.5"
 oxsdatatypes = "0.2"
 sparesults = { version = "0.3", features = ["sparql-12"] }
 # `sep-0002` gives xsd:date, xsd:time and the three duration types values, so that they
