@@ -3,6 +3,29 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+Four fixes the turtle viewer reported against 0.34.0:
+
+- A GeoSPARQL topology property gives each pair of resources once.
+  - `?a geo:sfWithin ?b` returned a row for every way the rewrite reached a geometry: both
+    `geo:hasGeometry` and `geo:hasDefaultGeometry`, or both WKT and GeoJSON. That was
+    eight rows for one feature in a region linked the same way.
+  - Each property is now a `DISTINCT` subquery over its two resources, so it is one
+    statement, which holds or does not; the rest of the pattern keeps its own
+    multiplicity. A blank node joining the property to the rest is kept as a variable.
+  - HOLOS's bind-join operator answers the new shape itself, by running the group per
+    row, so these queries keep the fast path the spatial index relies on.
+- `parse` and the Python `prefixes()` report the prefixes an RDF/XML document declares,
+  read from its `xmlns` declarations, since the RDF/XML parser reports none. JSON-LD's
+  `@context` prefixes were already reported.
+- `parse` gives the parser's anonymous blank nodes the ids `b0`, `b1`, … in order of first
+  appearance, so the same text parses to the same ids every time. Labels the document wrote
+  are kept, and a new id skips them.
+- Writing JSON-LD with an RDF 1.2 triple term is refused with a message that says why
+  (JSON-LD has no syntax for one yet) and which formats can carry one. A named graph in a
+  format without graphs is refused the same way. Both are `holos_engine::dump::why_not`.
+
 ## 0.34.0, 4 December 2026
 
 - The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the

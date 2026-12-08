@@ -160,6 +160,10 @@ kept in every format. N-Triples and N-Quads recover at the next line, and Turtle
 the next statement from many mistakes, though not all: a string left open runs to the end of
 the file. RDF/XML and JSON-LD stop at their first.
 
+`parse` keeps the blank node labels a document writes, and gives the parser's anonymous ones
+the ids `b0`, `b1`, … in order of first appearance, skipping the document's own, so the same
+text parses to the same ids every time. RDF/XML's prefixes are its `xmlns` declarations.
+
 ## What this build cannot do
 
 Each of these is a property of the host, not of the engine. None is a stripped-down

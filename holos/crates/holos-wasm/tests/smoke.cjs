@@ -723,6 +723,53 @@ check('the Store holds rdf-js quads: add, has, match, subjects, objects, value, 
   }
 });
 
+// The turtle viewer's four reports from 0.34.0, one check each.
+check('a topology property gives each resource once, however it reaches a geometry', () => {
+  const s = new holos.Store();
+  try {
+    s.loadTurtle(`@prefix ex: <urn:ex:> . @prefix geo: <http://www.opengis.net/ont/geosparql#> .
+      ex:region geo:hasGeometry ex:rg ; geo:hasDefaultGeometry ex:rg .
+      ex:rg geo:asWKT "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))"^^geo:wktLiteral .
+      ex:site a ex:Site ; geo:hasGeometry ex:sg ; geo:hasDefaultGeometry ex:sg .
+      ex:sg geo:asWKT "POINT(1 1)"^^geo:wktLiteral ;
+            geo:asGeoJSON '{"type":"Point","coordinates":[1,1]}'^^geo:geoJSONLiteral .`, undefined);
+    const rows = s.query('PREFIX geo: <http://www.opengis.net/ont/geosparql#> SELECT ?a WHERE { ?a a <urn:ex:Site> ; geo:sfWithin <urn:ex:region> }', undefined);
+    assert.deepStrictEqual(rows.map((r) => r.a.value), ['urn:ex:site'], 'was eight rows');
+  } finally {
+    s.free?.();
+  }
+});
+
+check('parse reports the prefixes an RDF/XML document declares', () => {
+  const xml = `<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ex="urn:ex:">
+  <rdf:Description rdf:about="urn:ex:a"><ex:p rdf:resource="urn:ex:b"/></rdf:Description>
+</rdf:RDF>`;
+  assert.deepStrictEqual(holos.parse(xml, 'rdfxml', undefined).prefixes,
+    { rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#', ex: 'urn:ex:' });
+});
+
+check('parse gives anonymous blank nodes the same ids every time', () => {
+  const doc = '<urn:ex:a> <urn:ex:p> [ <urn:ex:q> _:x ] . _:x <urn:ex:r> ( 1 2 ) .';
+  const ids = () => holos.parse(doc, 'turtle', undefined).quads
+    .flatMap((q) => [q.subject, q.object]).filter((t) => t.termType === 'BlankNode').map((t) => t.value);
+  const first = ids();
+  assert.deepStrictEqual(ids(), first);
+  assert.ok(first.includes('x') && first.includes('b0'), first.join(' '));
+});
+
+check('JSON-LD refuses a triple term, and says which formats carry one', () => {
+  const quads = holos.parse('<urn:ex:a> <urn:ex:said> <<( <urn:ex:s> <urn:ex:p> <urn:ex:o> )>> .', 'ntriples', undefined).quads;
+  assert.throws(() => holos.serialize(quads, 'jsonld', undefined), /JSON-LD has no syntax.*turtle/);
+  const s = new holos.Store();
+  try {
+    s.addAll(quads);
+    assert.throws(() => s.dump('jsonld'), /JSON-LD has no syntax/);
+  } finally {
+    s.free?.();
+  }
+});
+
 check('loads JSON-LD', () => {
   const s = new holos.Store();
   try {

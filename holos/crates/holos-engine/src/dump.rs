@@ -92,7 +92,6 @@ pub fn write_prefixed<W: Write>(
             Some(Term::BlankNode(b)) => GraphName::BlankNode(b.clone()),
             _ => GraphName::DefaultGraph,
         };
-        let named_graph = !graph_name.is_default_graph();
         let quad = Quad {
             subject,
             predicate: predicate.clone(),
@@ -100,21 +99,43 @@ pub fn write_prefixed<W: Write>(
             graph_name,
         };
         serializer.serialize_quad(quad.as_ref()).map_err(|e| {
-            // oxrdfio's own message says what is wrong but not what to do about it, and this
-            // is the one failure a caller will actually hit.
-            if named_graph && !format.supports_datasets() {
-                EngineError::BadRequest(format!(
-                    "this store has named graphs and {} cannot carry one; use nquads or \
-                     trig, which can ({e})",
-                    format.name()
-                ))
-            } else {
-                EngineError::Io(e)
+            // oxrdfio's own message says what is wrong but not what to do about it, and these
+            // are the failures a caller will actually hit.
+            match why_not(format, quad.as_ref()) {
+                Some(why) => EngineError::BadRequest(format!("this store holds {why} ({e})")),
+                None => EngineError::Io(e),
             }
         })?;
         written += 1;
     }
     Ok((written, serializer.finish()?))
+}
+
+/// What `format` cannot carry in `quad`, said so that the reader knows what to use instead,
+/// or `None` when it can.
+///
+/// Two cases: a quad in a named graph in a format with no graphs (Turtle, N-Triples,
+/// RDF/XML), and an RDF 1.2 triple term in JSON-LD, which has no syntax for one yet. Both are
+/// refused rather than worked round: flattening a graph moves data between graphs, and a
+/// JSON-LD encoding of triple terms invented here would be read by nothing else.
+#[must_use]
+pub fn why_not(format: RdfFormat, quad: oxrdf::QuadRef<'_>) -> Option<String> {
+    if !quad.graph_name.is_default_graph() && !format.supports_datasets() {
+        return Some(format!(
+            "a quad in a named graph, which {} cannot carry; use nquads or trig, which can",
+            format.name()
+        ));
+    }
+    if matches!(format, RdfFormat::JsonLd { .. })
+        && matches!(quad.object, oxrdf::TermRef::Triple(_))
+    {
+        return Some(
+            "an RDF 1.2 triple term, for which JSON-LD has no syntax yet; use turtle, trig, \
+             ntriples, nquads or rdfxml, which can carry one"
+                .to_owned(),
+        );
+    }
+    None
 }
 
 /// Writes every quad `view` can see to the file at `path`.
@@ -213,4 +234,38 @@ fn partial_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".partial");
     path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use holos_security::Session;
+
+    #[test]
+    fn json_ld_refuses_a_triple_term_and_says_what_can_carry_one() {
+        let mut engine = crate::Engine::new();
+        engine
+            .bulk_load(
+                b"<urn:a> <urn:said> <<( <urn:s> <urn:p> <urn:o> )>> .".as_slice(),
+                RdfFormat::NTriples,
+                None,
+            )
+            .expect("load");
+        let session = Session::unrestricted(engine.store()).expect("session");
+        let view = engine.view(&session);
+        let json_ld = RdfFormat::JsonLd {
+            profile: oxrdfio::JsonLdProfileSet::empty(),
+        };
+        let error = write(&view, json_ld, Vec::new())
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            error.contains("JSON-LD has no syntax") && error.contains("turtle"),
+            "{error}"
+        );
+        // Every format that can carry one does.
+        for format in [RdfFormat::Turtle, RdfFormat::NTriples, RdfFormat::TriG] {
+            assert!(write(&view, format, Vec::new()).is_ok(), "{format:?}");
+        }
+    }
 }

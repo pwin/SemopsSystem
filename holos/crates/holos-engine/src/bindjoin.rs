@@ -343,6 +343,17 @@ pub enum Item {
     Optional(Box<OptionalItem>),
     /// A closure property path — `:p*`, `:p+`, `:p?` — walked from whichever end is bound.
     Closure(ClosureItem),
+    /// `{ SELECT DISTINCT ?a ?b WHERE { .. } }` joined into the rest: a plan of its own,
+    /// run for each row reaching it, seeded with what that row has bound of its projected
+    /// variables, and joined back one distinct row at a time. The topology rewrite
+    /// produces this for every `?a geo:sfWithin ?b`, so that a resource reached by two
+    /// geometry properties or two serialisations is one row, not one per way.
+    ///
+    /// Seeded rather than evaluated apart, and the same answer: the group's projected
+    /// variables are the only ones it shares with the outside (SPARQL hides the rest), so
+    /// a group row is compatible with an outer row exactly when it agrees on those, which
+    /// is what seeding them asks for.
+    Distinct(Box<Plan>),
 }
 
 /// A closure property path over one predicate.
@@ -384,6 +395,7 @@ enum Todo<'p> {
     Values(&'p ValuesItem),
     Optional(&'p OptionalItem),
     Closure(&'p ClosureItem),
+    Distinct(&'p Plan),
 }
 
 impl<'p> From<&'p Item> for Todo<'p> {
@@ -394,6 +406,7 @@ impl<'p> From<&'p Item> for Todo<'p> {
             Item::Values(values) => Todo::Values(values),
             Item::Optional(optional) => Todo::Optional(optional),
             Item::Closure(closure) => Todo::Closure(closure),
+            Item::Distinct(plan) => Todo::Distinct(plan),
         }
     }
 }
@@ -592,6 +605,36 @@ fn collect(
             items.append(&mut inner_items);
             filters.append(&mut inner_filters);
             Some(bound)
+        }
+
+        // A `DISTINCT` subquery, joined in: its own plan, with its own filters, projecting
+        // what it shares with the outside. See `Item::Distinct`. Anything else wrapped in
+        // `Distinct` -- a slice, an ordering -- falls through to the refusal below.
+        GraphPattern::Distinct { inner } => {
+            let GraphPattern::Project { inner, variables } = inner.as_ref() else {
+                return None;
+            };
+            let mut group_items = Vec::new();
+            let mut group_filters = Vec::new();
+            let group = collect(inner, scope, &mut group_items, &mut group_filters)?;
+            let plan = finish(
+                group_items,
+                group_filters,
+                &group,
+                variables.clone(),
+                true,
+                0,
+                None,
+            )?;
+            items.push(Item::Distinct(Box::new(plan)));
+            Some(Bound {
+                certain: variables
+                    .iter()
+                    .filter(|v| group.certain.contains(v))
+                    .cloned()
+                    .collect(),
+                possible: variables.clone(),
+            })
         }
 
         // `MINUS`. The traversal is the optional's — does the right side match this left row
@@ -968,6 +1011,14 @@ fn variables_of_items(items: &[Item], out: &mut Vec<Variable>) {
             }
             Item::Values(values) => out.extend(values.variables.iter().cloned()),
             Item::Optional(optional) => variables_of_items(&optional.items, out),
+            // Only what it projects is visible outside it.
+            Item::Distinct(plan) => {
+                for v in &plan.variables {
+                    if !out.contains(v) {
+                        out.push(v.clone());
+                    }
+                }
+            }
         }
     }
 }
@@ -1422,6 +1473,97 @@ impl Plan {
         Ok(run)
     }
 
+    /// Each distinct row of a `DISTINCT` group, bound in turn before the rest runs; a row
+    /// that disagrees with what is already bound is not compatible and is skipped.
+    #[allow(clippy::too_many_arguments)]
+    fn join_group<'p>(
+        &'p self,
+        view: &DatasetView<'_>,
+        stats: Option<&Statistics>,
+        group: &'p Plan,
+        rest: &[Todo<'p>],
+        pending: &[usize],
+        bindings: &mut FxHashMap<&'p Variable, TermId>,
+        run: &mut Run<'_>,
+    ) -> Result<(), ViewError> {
+        let rows = group.rows_given(view, stats, bindings, run)?;
+        for row in rows {
+            if run.abandoned {
+                break;
+            }
+            let mut fresh: Vec<&'p Variable> = Vec::new();
+            let mut compatible = true;
+            for (variable, value) in group.variables.iter().zip(row) {
+                let Some(value) = value else {
+                    continue;
+                };
+                match bindings.get(variable) {
+                    Some(existing) if *existing != value => {
+                        compatible = false;
+                        break;
+                    }
+                    Some(_) => {}
+                    None => {
+                        bindings.insert(variable, value);
+                        fresh.push(variable);
+                    }
+                }
+            }
+            if compatible {
+                self.step(view, stats, rest, pending, bindings, run)?;
+            }
+            for variable in fresh {
+                bindings.remove(variable);
+            }
+        }
+        Ok(())
+    }
+
+    /// A `DISTINCT` group's rows for the outer row in `outer`, in projection order.
+    ///
+    /// The group sees the outer row only through its projected variables, the ones SPARQL
+    /// lets it share, so only those are seeded. It shares the outer run's evaluator and
+    /// cancellation token; a run abandoned in here abandons the outer one.
+    fn rows_given(
+        &self,
+        view: &DatasetView<'_>,
+        stats: Option<&Statistics>,
+        outer: &FxHashMap<&Variable, TermId>,
+        parent: &mut Run<'_>,
+    ) -> Result<Vec<Vec<Option<TermId>>>, ViewError> {
+        let mut seed: FxHashMap<&Variable, TermId> = FxHashMap::default();
+        for variable in &self.variables {
+            if let Some(value) = outer.get(variable) {
+                seed.insert(variable, *value);
+            }
+        }
+        let mut run = Run {
+            evaluator: parent.evaluator.clone(),
+            out: Vec::new(),
+            row_buffer: Vec::new(),
+            sink: None,
+            seen: rustc_hash::FxHashSet::default(),
+            skipped: 0,
+            completions: 0,
+            limits: Limits {
+                rows: None,
+                token: parent.limits.token,
+            },
+            abandoned: false,
+            since_check: 0,
+        };
+        let todo: Vec<Todo<'_>> = self.items.iter().map(Todo::from).collect();
+        let owned = self.owned_by_optionals();
+        let pending: Vec<usize> = (0..self.filters.len())
+            .filter(|i| !owned.contains(i))
+            .collect();
+        self.step(view, stats, &todo, &pending, &mut seed, &mut run)?;
+        if run.abandoned {
+            parent.abandoned = true;
+        }
+        Ok(run.out)
+    }
+
     /// The cheapest remaining pattern, given what is already bound.
     ///
     /// Chosen at each step rather than once up front. After the first pattern binds `?s`,
@@ -1549,6 +1691,10 @@ impl Plan {
             // emit the *unbound* row as well as the bound one.
             Todo::Closure(closure) => {
                 self.probe_closure(view, stats, closure, &rest, pending, bindings, run)?;
+            }
+
+            Todo::Distinct(group) => {
+                self.join_group(view, stats, group, &rest, pending, bindings, run)?;
             }
 
             Todo::Optional(optional) => {
@@ -2435,6 +2581,19 @@ fn estimate_todo(
         // rule; this is the floor under it. A mutation test cannot tell them apart, which is
         // the point of having both.
         Todo::Optional(_) => f64::INFINITY,
+        // With everything it projects already bound, a group is a test: does this row's
+        // pair hold. Otherwise it yields what its most selective item does.
+        Todo::Distinct(group) => {
+            if group.variables.iter().all(|v| bindings.contains_key(v)) {
+                1.0
+            } else {
+                group
+                    .items
+                    .iter()
+                    .map(|item| estimate_todo(&Todo::from(item), view, bindings, stats))
+                    .fold(f64::INFINITY, f64::min)
+            }
+        }
     }
 }
 

@@ -409,6 +409,7 @@ fn rewrite_pattern(pattern: &GraphPattern, context: &mut Context<'_, '_>) -> Gra
 /// The ordinary ones stay in the BGP. Each topology property contributes two geometry paths
 /// and one filter, which are layered around it.
 fn rewrite_bgp(patterns: &[TriplePattern], context: &mut Context<'_, '_>) -> GraphPattern {
+    let patterns = &blank_nodes_as_variables(patterns, context);
     let mut plain = Vec::new();
     let mut relations = Vec::new();
     for triple in patterns {
@@ -444,29 +445,115 @@ fn rewrite_bgp(patterns: &[TriplePattern], context: &mut Context<'_, '_>) -> Gra
             _ => Some(fresh(context.counter)),
         };
 
+        // The property's own pattern, built apart from the rest so that its rows can be made
+        // distinct below. An empty BGP is the one empty solution, the identity of a join.
+        let mut own = GraphPattern::Bgp {
+            patterns: Vec::new(),
+        };
+
         // The restriction, if one side is constant and the index can help.
         if let (TermPattern::Literal(constant), Some(variable)) =
             (&triple.subject, &object_variable)
         {
-            result = restrict(context.routing, relation, constant, variable, result);
+            own = restrict(context.routing, relation, constant, variable, own);
         }
         if let (Some(variable), TermPattern::Literal(constant)) =
             (&subject_variable, &triple.object)
         {
-            result = restrict(context.routing, relation, constant, variable, result);
+            own = restrict(context.routing, relation, constant, variable, own);
         }
 
         // Then the geometry lookups, which now join onto a bound variable where the index
         // applied and onto the whole store where it did not.
-        let (left, joined) = side(&triple.subject, subject_variable, result, context.counter);
+        let (left, joined) = side(&triple.subject, subject_variable, own, context.counter);
         let (right, joined) = side(&triple.object, object_variable, joined, context.counter);
-
-        result = GraphPattern::Filter {
+        let filtered = GraphPattern::Filter {
             expr: call(relation, left, right),
             inner: Box::new(joined),
         };
+
+        // Each pair of resources once. The property is one statement, which holds or does
+        // not, however many ways the lookups reach a geometry: a feature with both
+        // `geo:hasGeometry` and `geo:hasDefaultGeometry`, a geometry serialised as both WKT
+        // and GeoJSON. Joined straight onto the rest, each of those was a row of its own --
+        // eight for one feature in a region linked the same way. Projected onto the
+        // property's resources and made distinct, it is one; the rest of the pattern keeps
+        // its own multiplicity.
+        let resources: Vec<Variable> = [&triple.subject, &triple.object]
+            .into_iter()
+            .filter_map(|term| match term {
+                TermPattern::Variable(v) => Some(v.clone()),
+                _ => None,
+            })
+            .fold(Vec::new(), |mut kept, v| {
+                if !kept.contains(&v) {
+                    kept.push(v);
+                }
+                kept
+            });
+        let once = GraphPattern::Distinct {
+            inner: Box::new(GraphPattern::Project {
+                inner: Box::new(filtered),
+                variables: resources,
+            }),
+        };
+        result = GraphPattern::Join {
+            left: Box::new(result),
+            right: Box::new(once),
+        };
     }
     result
+}
+
+/// The pattern with every blank node on a topology property's side made a variable,
+/// everywhere in the BGP.
+///
+/// A blank node in a query pattern is a variable that is not returned, and one can join a
+/// property to the rest of a pattern: `[ a ex:City ; geo:sfWithin ex:region ]`. The property
+/// is evaluated apart and projected onto its resources (see [`rewrite_bgp`]), which would
+/// drop a blank node's binding and with it the join. As a variable it is kept; it is not in
+/// the query's own projection, so nothing more is returned.
+fn blank_nodes_as_variables(
+    patterns: &[TriplePattern],
+    context: &mut Context<'_, '_>,
+) -> Vec<TriplePattern> {
+    let mut renamed: Vec<(spargebra::term::BlankNode, Variable)> = Vec::new();
+    for triple in patterns {
+        let NamedNodePattern::NamedNode(n) = &triple.predicate else {
+            continue;
+        };
+        if relation_of(n.as_str()).is_none() {
+            continue;
+        }
+        for term in [&triple.subject, &triple.object] {
+            if let TermPattern::BlankNode(b) = term {
+                if !renamed.iter().any(|(seen, _)| seen == b) {
+                    let variable =
+                        Variable::new_unchecked(format!("{TEMP}bnode_{}", context.counter));
+                    *context.counter += 1;
+                    renamed.push((b.clone(), variable));
+                }
+            }
+        }
+    }
+    if renamed.is_empty() {
+        return patterns.to_vec();
+    }
+    let rename = |term: &TermPattern| match term {
+        TermPattern::BlankNode(b) => renamed
+            .iter()
+            .find(|(seen, _)| seen == b)
+            .map_or_else(|| term.clone(), |(_, v)| TermPattern::Variable(v.clone())),
+        other => other.clone(),
+    };
+    patterns
+        .iter()
+        .map(|t| TriplePattern {
+            subject: rename(&t.subject),
+            predicate: t.predicate.clone(),
+            object: rename(&t.object),
+        })
+        .collect()
 }
 
 /// Joins the index's restriction onto `inner`, or returns it unchanged.
@@ -532,8 +619,8 @@ fn side(
 /// Written out as a union of ordinary triple patterns, each branch is a BGP the evaluator can
 /// probe by object, so a bound `?target` becomes a lookup. The branches are the alternatives
 /// the path expression stood for — the zero-length hop, and each of the two properties — for
-/// each serialisation in [`SERIALISATIONS`], so the answer is unchanged, including the
-/// duplicate a resource carrying two spellings produces.
+/// each serialisation in [`SERIALISATIONS`]. A resource reached more than one way matches
+/// more than once here; [`rewrite_bgp`] makes the property's rows distinct afterwards.
 fn geometry_path(resource: &TermPattern, target: &Variable, counter: &mut usize) -> GraphPattern {
     let mut branches = Vec::new();
     for serialisation in SERIALISATIONS {
