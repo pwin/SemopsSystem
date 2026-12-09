@@ -23,6 +23,9 @@ pub struct TriGRecognizer {
     /// Added in SemOps System: whether the statement an error was found in was inside a
     /// TriG graph block, so that recovery resumes inside that block, in its graph.
     recovering_in_graph: bool,
+    /// Added in SemOps System: whether the last thing read was a lexer error, so that a line
+    /// jump straight after it can end the statement the error was in.
+    after_lexer_error: bool,
 }
 
 #[expect(clippy::partial_pub_fields)]
@@ -45,6 +48,7 @@ impl RuleRecognizer for TriGRecognizer {
 
     fn error_recovery_state(mut self) -> Self {
         self.forget_statement();
+        self.after_lexer_error = true;
         self
     }
 
@@ -53,13 +57,25 @@ impl RuleRecognizer for TriGRecognizer {
     // then skipped to the next one, losing the statement after the error; here recovery
     // resumes straight after it. Errors that leave the stack in place, and a rule that
     // hands the token on to recovery itself, are left as they were.
+    //
+    // A lexer error whose bad token ran to the end of its line (a short string left open)
+    // has taken the statement's `.` with it, so a line jump straight after a lexer error
+    // ends the statement there. After any other lexer error a token comes first, and
+    // recovery skips to the next `.` as before.
     fn recognize_next(
-        self,
+        mut self,
         token: TokenOrLineJump<N3Token<'_>>,
         context: &mut TriGRecognizerContext,
         results: &mut Vec<Quad>,
         errors: &mut Vec<RuleRecognizerError>,
     ) -> Self {
+        if std::mem::take(&mut self.after_lexer_error)
+            && matches!(token, TokenOrLineJump::LineJump)
+            && self.stack.is_empty()
+        {
+            self.resume_after(".");
+            return self;
+        }
         let ends = match &token {
             TokenOrLineJump::Token(N3Token::Punctuation(p @ ("." | "}"))) => Some(*p),
             _ => None,
@@ -1289,6 +1305,7 @@ impl TriGRecognizer {
                 cur_reifier: Vec::new(),
                 lenient,
                 recovering_in_graph: false,
+                after_lexer_error: false,
             },
             TriGRecognizerContext {
                 with_graph_name,
@@ -1537,5 +1554,60 @@ mod semops_recovery_tests {
         let (subjects, errors) = turtle("ex:bad ex:p ( 1 . 2 ) .\nex:next ex:p ex:o .\n");
         assert!(subjects.contains(&"next".to_owned()), "{subjects:?}");
         assert_eq!(errors, 2);
+    }
+
+    // pwin/SemopsSystem#101: a short string left open ends at its line, in the lexer, and
+    // recovery resumes at the next line.
+    const OPEN: &str = "ex:a ex:p ex:o .\nex:c ex:p \"oops .\nex:d ex:p ex:o .\nex:e ex:p \"fine\" .\nex:f ex:p 'also' .\n";
+
+    #[test]
+    fn a_short_string_left_open_costs_only_its_own_statement() {
+        let (subjects, errors) = turtle(OPEN);
+        assert_eq!(subjects, ["a", "d", "e", "f"]);
+        assert_eq!(errors, 1, "one error, at the end of the open string's line");
+        // With nothing quoted after it, and with Windows line ends.
+        let (subjects, errors) = turtle("ex:c ex:p 'oops .\r\nex:d ex:p ex:o .\r\n");
+        assert_eq!((subjects, errors), (vec!["d".to_owned()], 1));
+        // A bad escape in a string also left open.
+        let (subjects, errors) = turtle("ex:c ex:p \"bad \\q .\nex:d ex:p \"x\" .\n");
+        assert_eq!((subjects, errors), (vec!["d".to_owned()], 1));
+    }
+
+    #[test]
+    fn a_short_string_left_open_in_a_graph_block_stays_in_its_graph() {
+        let (quads, errors) = trig(&format!("ex:g {{\n{OPEN}}}\nex:after ex:p ex:o .\n"));
+        assert_eq!(quads, ["a@g", "d@g", "e@g", "f@g", "after@DEFAULT"]);
+        assert_eq!(errors, 1);
+    }
+
+    #[test]
+    fn a_short_string_left_open_in_n_triples_costs_only_its_line() {
+        let text = "<urn:a> <urn:p> <urn:o> .\n<urn:c> <urn:p> \"oops .\n<urn:d> <urn:p> <urn:o> .\n<urn:e> <urn:p> \"fine\" .\n";
+        let (mut subjects, mut errors) = (Vec::new(), 0);
+        for result in crate::NTriplesParser::new().for_slice(text) {
+            match result {
+                Ok(triple) => subjects.push(triple.subject.to_string()),
+                Err(_) => errors += 1,
+            }
+        }
+        assert_eq!(subjects, ["<urn:a>", "<urn:d>", "<urn:e>"]);
+        assert_eq!(errors, 1);
+    }
+
+    #[test]
+    fn a_statement_over_several_lines_costs_a_second_error_but_no_statement() {
+        // Recovery resumes at the line after the open string, which here is the middle of
+        // the statement: `ex:q ex:r .` is read as one of its own, and refused.
+        let (subjects, errors) = turtle("ex:c ex:p \"oops ;\n   ex:q ex:r .\nex:d ex:p ex:o .\n");
+        assert_eq!((subjects, errors), (vec!["d".to_owned()], 2));
+    }
+
+    #[test]
+    fn a_long_string_left_open_still_runs_to_the_end() {
+        // `"""` may hold line breaks, so nothing short of the end tells where it should
+        // have closed.
+        let (subjects, errors) =
+            turtle("ex:a ex:p ex:o .\nex:c ex:p \"\"\"oops .\nex:d ex:p ex:o .\n");
+        assert_eq!((subjects, errors), (vec!["a".to_owned()], 1));
     }
 }

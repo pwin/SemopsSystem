@@ -236,7 +236,8 @@ ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 # Upstream skips to the next `.` after the error, so an error found at a statement's own `.`
 # (an object left out, the commonest mistake while typing) cost the statement after it too,
 # without a word; and inside a TriG graph block, the statements after an error were read
-# into the default graph. See vendor/oxttl/PROVENANCE.md.
+# into the default graph. And a short string left open now ends at its line: upstream let it
+# swallow the rest of the document. See vendor/oxttl/PROVENANCE.md.
 [patch.crates-io]
 oxsdatatypes = { path = "vendor/oxsdatatypes" }
 oxttl = { path = "vendor/oxttl" }

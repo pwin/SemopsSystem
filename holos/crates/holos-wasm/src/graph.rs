@@ -238,7 +238,8 @@ fn prefixes_to_js(prefixes: &[(String, String)]) -> JsValue {
 /// per syntax error, with zero-based lines and columns, as editors count them.
 ///
 /// N-Triples and N-Quads recover at the next line; Turtle and TriG at the next statement,
-/// inside a graph block in the same graph (a string left open runs to the end of the file).
+/// inside a graph block in the same graph; a short string left open ends at its line, and only
+/// a long one (`"""`) runs to the end of the file.
 /// RDF/XML stops at its first mistake, keeping the quads before it, and places it on the tag
 /// it was found in. JSON-LD stops at a mistake in the JSON, keeping only the top-level
 /// objects closed before it. A document's blank node labels are its own, and the parser

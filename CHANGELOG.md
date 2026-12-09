@@ -3,6 +3,22 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- `parse` ends a short string left open at its line (#101). A `"` or `'` with no closing
+  quote, the commonest state of a document mid-edit, lost every statement after it without a
+  word. The lexer asked for input to the end of the document, or read on to the next quote,
+  after which every quote paired with the wrong partner. Turtle allows no line break in a
+  short string, so the mistake now ends at the line break. Recovery resumes on the next line,
+  where the statement's own `.`, swallowed by the string, would have ended it. Every other
+  statement is kept, with one error, in Turtle, TriG (in its graph) and N-Triples alike.
+  - Only a long string (`"""` or `'''`) left open still runs to the end of the file, since it
+    may hold line breaks.
+  - A statement written over several lines gives a second error, when its next line is read
+    as a statement of its own, but loses nothing.
+  - This is a second change to `vendor/oxttl`, in its lexer and recovery; see its
+    `PROVENANCE.md`.
+
 ## 0.34.1, 9 December 2026
 
 Four fixes the turtle viewer reported against 0.34.0 (#94):
