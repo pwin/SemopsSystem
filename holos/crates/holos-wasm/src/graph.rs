@@ -246,7 +246,7 @@ fn prefixes_to_js(prefixes: &[(String, String)]) -> JsValue {
 /// keeps them.
 ///
 /// Throws only for an unknown format or a `base` that is not an IRI.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "ParseResult")]
 pub fn parse(text: &str, format: &str, base: Option<String>) -> Result<JsValue, JsValue> {
     let format = crate::format_by_name(format)?;
     let parsed = parse_tolerantly(text.as_bytes(), format, base.as_deref())
@@ -269,7 +269,11 @@ pub fn parse(text: &str, format: &str, base: Option<String>) -> Result<JsValue, 
 /// Turtle and N-Triples have nowhere to put a graph name, so a quad in a named graph is
 /// refused there rather than moved into the default graph; use `trig` or `nquads`.
 #[wasm_bindgen]
-pub fn serialize(quads: JsValue, format: &str, prefixes: JsValue) -> Result<String, JsValue> {
+pub fn serialize(
+    #[wasm_bindgen(unchecked_param_type = "Iterable<QuadLike>")] quads: JsValue,
+    format: &str,
+    #[wasm_bindgen(unchecked_param_type = "Prefixes | null | undefined")] prefixes: JsValue,
+) -> Result<String, JsValue> {
     let rdf_format = crate::format_by_name(format)?;
     let mut serializer = RdfSerializer::from_format(rdf_format);
     for (name, namespace) in prefix_pairs(&prefixes)? {
@@ -401,7 +405,10 @@ impl Store {
 
     /// Add an rdf-js quad, returning whether it was new. A quad with no graph goes into the
     /// default graph.
-    pub fn add(&mut self, quad: JsValue) -> Result<bool, JsValue> {
+    pub fn add(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "QuadLike")] quad: JsValue,
+    ) -> Result<bool, JsValue> {
         let quad = to_quad(&quad)?;
         let mut session = self.session()?;
         let added = self
@@ -415,7 +422,10 @@ impl Store {
     /// Add an array of rdf-js quads, returning how many were new. One crossing for the lot,
     /// where `add` in a loop crosses once per quad.
     #[wasm_bindgen(js_name = addAll)]
-    pub fn add_all(&mut self, quads: JsValue) -> Result<usize, JsValue> {
+    pub fn add_all(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Iterable<QuadLike>")] quads: JsValue,
+    ) -> Result<usize, JsValue> {
         let quads = quads_from_js(&quads)?;
         let mut session = self.session()?;
         let mut added = 0;
@@ -433,7 +443,10 @@ impl Store {
     }
 
     /// Remove an rdf-js quad, returning whether it was there.
-    pub fn delete(&mut self, quad: JsValue) -> Result<bool, JsValue> {
+    pub fn delete(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "QuadLike")] quad: JsValue,
+    ) -> Result<bool, JsValue> {
         let quad = to_quad(&quad)?;
         let mut session = self.session()?;
         self.engine
@@ -442,7 +455,10 @@ impl Store {
     }
 
     /// Whether the store holds an rdf-js quad, in its graph (the default graph if it has none).
-    pub fn has(&self, quad: JsValue) -> Result<bool, JsValue> {
+    pub fn has(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "QuadLike")] quad: JsValue,
+    ) -> Result<bool, JsValue> {
         let quad = to_quad(&quad)?;
         self.engine
             .store()
@@ -452,46 +468,49 @@ impl Store {
 
     /// The quads matching a pattern, as rdf-js `Quad`s with their graphs. Leave a position
     /// `undefined` (or `null`) to match anything; leave `graph` out for every graph.
-    #[wasm_bindgen(js_name = "match")]
+    #[wasm_bindgen(js_name = "match", unchecked_return_type = "Quad[]")]
     pub fn match_pattern(
         &self,
-        subject: JsValue,
-        predicate: JsValue,
-        object: JsValue,
-        graph: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] subject: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] predicate: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] object: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &predicate, &object], &graph)?;
         quads_to_js(&quads)
     }
 
     /// The distinct subjects of the quads matching `(?, predicate, object)`.
+    #[wasm_bindgen(unchecked_return_type = "(NamedNode | BlankNode)[]")]
     pub fn subjects(
         &self,
-        predicate: JsValue,
-        object: JsValue,
-        graph: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] predicate: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] object: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&JsValue::UNDEFINED, &predicate, &object], &graph)?;
         distinct(&quads, 0)
     }
 
     /// The distinct predicates of the quads matching `(subject, ?, object)`.
+    #[wasm_bindgen(unchecked_return_type = "NamedNode[]")]
     pub fn predicates(
         &self,
-        subject: JsValue,
-        object: JsValue,
-        graph: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] subject: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] object: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &JsValue::UNDEFINED, &object], &graph)?;
         distinct(&quads, 1)
     }
 
     /// The distinct objects of the quads matching `(subject, predicate, ?)`.
+    #[wasm_bindgen(unchecked_return_type = "Term[]")]
     pub fn objects(
         &self,
-        subject: JsValue,
-        predicate: JsValue,
-        graph: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] subject: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] predicate: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &predicate, &JsValue::UNDEFINED], &graph)?;
         distinct(&quads, 2)
@@ -500,12 +519,13 @@ impl Store {
     /// The one term a pattern with exactly one position left out has there, or `undefined`
     /// when nothing matches: `store.value(cat, rdfs.label, undefined)`. Which of several is
     /// unspecified, as in the Python binding.
+    #[wasm_bindgen(unchecked_return_type = "Term | undefined")]
     pub fn value(
         &self,
-        subject: JsValue,
-        predicate: JsValue,
-        object: JsValue,
-        graph: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] subject: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] predicate: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] object: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
     ) -> Result<JsValue, JsValue> {
         let given = [&subject, &predicate, &object];
         let missing: Vec<usize> = (0..3).filter(|&i| absent(given[i])).collect();
@@ -526,7 +546,12 @@ impl Store {
 
     /// The members of the RDF list starting at `head`, in order (`rdf:first`/`rdf:rest` to
     /// `rdf:nil`). A list that loops back on itself is followed once round.
-    pub fn items(&self, head: JsValue, graph: JsValue) -> Result<js_sys::Array, JsValue> {
+    #[wasm_bindgen(unchecked_return_type = "Term[]")]
+    pub fn items(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "TermLike")] head: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "TermLike | null | undefined")] graph: JsValue,
+    ) -> Result<js_sys::Array, JsValue> {
         let graph = to_graph(&graph)?;
         let first: Term = NamedNode::new_unchecked(RDF_FIRST).into();
         let rest: Term = NamedNode::new_unchecked(RDF_REST).into();
@@ -559,7 +584,11 @@ impl Store {
     /// (`{prefix: namespace}`) where the format has them. As `dump`, which it is with
     /// prefixes.
     #[wasm_bindgen(js_name = serialize)]
-    pub fn serialize_store(&self, format: &str, prefixes: JsValue) -> Result<String, JsValue> {
+    pub fn serialize_store(
+        &self,
+        format: &str,
+        #[wasm_bindgen(unchecked_param_type = "Prefixes | null | undefined")] prefixes: JsValue,
+    ) -> Result<String, JsValue> {
         let rdf_format = crate::format_by_name(format)?;
         let prefixes = prefix_pairs(&prefixes)?;
         let session = self.session()?;
@@ -571,7 +600,7 @@ impl Store {
     }
 
     /// The store's named graphs, as rdf-js terms.
-    #[wasm_bindgen(js_name = namedGraphs)]
+    #[wasm_bindgen(js_name = namedGraphs, unchecked_return_type = "(NamedNode | BlankNode)[]")]
     pub fn named_graphs(&self) -> Result<js_sys::Array, JsValue> {
         let store = self.engine.store();
         let mut graphs = Vec::new();

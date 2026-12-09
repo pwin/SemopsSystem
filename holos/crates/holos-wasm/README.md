@@ -168,6 +168,15 @@ a time instead: the same quads, more slowly. On a 4,900-quad ontology, the optim
 | `match`, every quad back out | 11 ms |
 | `query`, `SELECT *` over them | 15 ms |
 
+For TypeScript, the `.d.ts` names every shape rather than calling it `any`. Results are
+exact: `Term` (`NamedNode`, `BlankNode`, `Literal`, `TripleTerm`), `Quad`, `ParseResult`
+with its `ParseError`s, `QueryResult` (a boolean, N-Triples strings, or a `SelectResult` of
+`SelectRow`s with its `variables`), `FederatedPass`, `UpdateReport`, and `EntailReport` with
+its `Inconsistency`s. They are plain data, without rdf-js's `equals`. Inputs are wider:
+`TermLike` and `QuadLike` take any object of rdf-js shape, N3.js's terms included, and
+`addAll` and `serialize` any iterable of them. `tests/types.ts` is a TypeScript host's use of
+them, compiled in CI.
+
 How much of a broken document `parse` keeps depends on the mistake. N-Triples and N-Quads
 recover at the next line, and Turtle and TriG at the next statement, inside a graph block in
 the same graph. A short string left open ends at its line; only a long one (`"""`) runs to

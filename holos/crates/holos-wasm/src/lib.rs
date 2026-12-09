@@ -170,6 +170,7 @@ impl Store {
     /// library in JS can parse without first agreeing on a term model, and a graph is
     /// usually wanted as a graph. A returned triple carries no trailing separator, matching
     /// the Python bindings; a caller reassembling a document adds one.
+    #[wasm_bindgen(unchecked_return_type = "QueryResult")]
     pub fn query(&self, query: &str, base: Option<String>) -> Result<JsValue, JsValue> {
         // Anonymous and permit-all: policy enforcement is a server concern, and a module
         // running inside the caller's own process has nobody to keep secrets from. The
@@ -248,6 +249,7 @@ impl Store {
     ///
     /// **All-or-nothing.** If any operation fails the store is left exactly as it was, so a
     /// refused write cannot leave half an update behind.
+    #[wasm_bindgen(unchecked_return_type = "UpdateReport")]
     pub fn update(&mut self, update: &str, base: Option<String>) -> Result<JsValue, JsValue> {
         let mut session = Session::open(
             self.engine.store(),
@@ -295,6 +297,7 @@ impl Store {
     ///
     /// Running it twice adds nothing the second time. A closure larger than `budget` new
     /// triples (ten million by default) is refused and writes nothing.
+    #[wasm_bindgen(unchecked_return_type = "EntailReport")]
     pub fn entail(
         &mut self,
         profile: Option<String>,
@@ -528,7 +531,7 @@ impl Store {
     ///
     /// A query with no `SERVICE` never consults the handler, so `pending` is empty and this is
     /// `query` with one more allocation.
-    #[wasm_bindgen(js_name = queryFederated)]
+    #[wasm_bindgen(js_name = queryFederated, unchecked_return_type = "FederatedPass")]
     pub fn query_federated(&self, query: &str, base: Option<String>) -> Result<JsValue, JsValue> {
         self.services.begin_pass();
 

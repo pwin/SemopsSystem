@@ -30,6 +30,117 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 // ---------------------------------------------------------------------------------
+// the TypeScript types
+// ---------------------------------------------------------------------------------
+
+/// What the values this module writes and reads are, for TypeScript (pwin/SemopsSystem#100).
+///
+/// wasm-bindgen can only call a `JsValue` `any`, so without these every structured value in
+/// the `.d.ts` was `any`, and each TypeScript host declared the shapes again by hand, with
+/// nothing to check its copy against this one. The functions name these types with
+/// `unchecked_return_type` and `unchecked_param_type`; the JavaScript is unchanged.
+///
+/// What goes out is exact: plain data, with no rdf-js `equals` method, so `@rdfjs/types`'
+/// `Term` would promise more than is there. What comes in is wider, because any object of
+/// rdf-js shape is taken: N3.js's terms, `@rdfjs/data-model`'s, plain objects.
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** An IRI. Terms from this package are plain data in rdf-js shape, without `equals`. */
+export interface NamedNode { termType: "NamedNode"; value: string }
+/** A blank node; `value` is its label, without `_:`. */
+export interface BlankNode { termType: "BlankNode"; value: string }
+/** A literal. `language` and `direction` are `""` where there is none. */
+export interface Literal {
+  termType: "Literal";
+  value: string;
+  language: string;
+  direction: "" | "ltr" | "rtl";
+  datatype: NamedNode;
+}
+/** The default graph, as a quad's `graph`. */
+export interface DefaultGraph { termType: "DefaultGraph"; value: "" }
+/** An RDF 1.2 triple term, which rdf-js models as a quad in the default graph. */
+export interface TripleTerm {
+  termType: "Quad";
+  value: "";
+  subject: NamedNode | BlankNode;
+  predicate: NamedNode;
+  object: Term;
+  graph: DefaultGraph;
+}
+/** Any term this package gives out. */
+export type Term = NamedNode | BlankNode | Literal | TripleTerm;
+/** A quad, with its graph. */
+export interface Quad {
+  termType: "Quad";
+  value: "";
+  subject: NamedNode | BlankNode;
+  predicate: NamedNode;
+  object: Term;
+  graph: NamedNode | BlankNode | DefaultGraph;
+}
+/**
+ * A term as this package takes one in: any object of rdf-js shape, N3.js's terms and
+ * `@rdfjs/data-model`'s included. What kind of term it is is checked when it is read.
+ */
+export interface TermLike {
+  termType: string;
+  value: string;
+  language?: string | null;
+  direction?: string | null;
+  datatype?: { value: string } | null;
+  subject?: TermLike;
+  predicate?: TermLike;
+  object?: TermLike;
+}
+/** A quad as this package takes one in. A quad with no graph is in the default graph. */
+export interface QuadLike {
+  subject: TermLike;
+  predicate: TermLike;
+  object: TermLike;
+  graph?: TermLike | null;
+}
+/** `{prefix: namespace}`. */
+export type Prefixes = Record<string, string>;
+/** One syntax error `parse` found. Lines and columns count from zero, as editors count them. */
+export interface ParseError {
+  message: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+}
+/** What `parse` returns. */
+export interface ParseResult { quads: Quad[]; prefixes: Prefixes; errors: ParseError[] }
+/** One SELECT row: each bound variable's term, by name. An unbound variable is absent. */
+export type SelectRow = Record<string, Term>;
+/** A SELECT's rows, with its projected variables, in order, on the array. */
+export type SelectResult = SelectRow[] & { variables: string[] };
+/** What `query` returns: a boolean for ASK, N-Triples strings for CONSTRUCT, rows for SELECT. */
+export type QueryResult = boolean | string[] | SelectResult;
+/** One pass of `queryFederated`: the endpoints it still needs, and the result so far. */
+export interface FederatedPass { pending: { endpoint: string; query: string }[]; result: QueryResult }
+/** What `update` returns. */
+export interface UpdateReport {
+  inserted: number;
+  deleted: number;
+  graphsCreated: number;
+  graphsDropped: number;
+}
+/** One contradiction the OWL 2 RL rules found, with the terms the rule matched. */
+export interface Inconsistency { rule: string; message: string; terms: Term[] }
+/** What `entail` returns. */
+export interface EntailReport {
+  added: number;
+  rounds: number;
+  graph: string;
+  profile: string;
+  inconsistencyCount: number;
+  inconsistencies: Inconsistency[];
+}
+"#;
+
+// ---------------------------------------------------------------------------------
 // out
 // ---------------------------------------------------------------------------------
 
