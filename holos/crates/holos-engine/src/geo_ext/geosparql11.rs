@@ -25,6 +25,7 @@
 //! and `asGML` and `asKML` in `xml`. `asDGGS` is refused with "not supported": it needs a
 //! discrete global grid system, and this engine implements none.
 
+use super::units::{self, Dimension};
 use super::{
     conformance, crs_aware, extract_geometry, geof_buffer, geof_distance, holos_transform, own_wkt,
     pick_output_kind, spargeo_function, to_literal, Kind, GEO_JSON_LITERAL, OGC_UOM_PREFIX,
@@ -47,6 +48,9 @@ macro_rules! geof {
 }
 
 geof!(TRANSFORM, "transform");
+geof!(LENGTH, "length");
+geof!(AREA, "area");
+geof!(PERIMETER, "perimeter");
 geof!(METRIC_AREA, "metricArea");
 geof!(METRIC_LENGTH, "metricLength");
 geof!(METRIC_PERIMETER, "metricPerimeter");
@@ -93,6 +97,36 @@ fn with_unit(args: &[Term], local: &str) -> Option<Vec<Term>> {
 /// systems as its registration is.
 fn spargeo_in(local: &str, args: &[Term]) -> Option<Term> {
     crs_aware(spargeo_function(local)?)(args)
+}
+
+/// `spargeo`'s measurement in its own unit, the metre or the square metre, given in any unit of
+/// the same kind that [`units::UNITS`] lists. `spargeo` reads OGC's spellings alone, so a unit
+/// from QUDT, which GeoSPARQL 1.1 recommends, or EPSG left the result unbound.
+fn measured(local: &str, base: &str, dimension: Dimension, args: &[Term]) -> Option<Term> {
+    let [geometry, unit_term] = args else {
+        return None;
+    };
+    let factor = units::factor(unit_term, dimension)?;
+    let Term::Literal(in_base) = spargeo_in(local, &[geometry.clone(), unit(base)])? else {
+        return None;
+    };
+    let value: f64 = in_base.value().parse().ok()?;
+    Some(Literal::from(value / factor).into())
+}
+
+/// `geof:length(geom, unit)`, in any length unit of [`units::UNITS`].
+pub(super) fn geof_length(args: &[Term]) -> Option<Term> {
+    measured("length", "metre", Dimension::Length, args)
+}
+
+/// `geof:area(geom, unit)`, in any area unit of [`units::UNITS`].
+pub(super) fn geof_area(args: &[Term]) -> Option<Term> {
+    measured("area", "square_metre", Dimension::Area, args)
+}
+
+/// `geof:perimeter(geom, unit)`, in any length unit of [`units::UNITS`].
+pub(super) fn geof_perimeter(args: &[Term]) -> Option<Term> {
+    measured("perimeter", "metre", Dimension::Length, args)
 }
 
 /// `geof:metricArea(geom)`: the area in square metres.
