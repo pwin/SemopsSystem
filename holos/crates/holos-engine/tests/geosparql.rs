@@ -606,3 +606,62 @@ fn as_gml_and_as_kml_are_registered() {
     assert!(kml.contains("<coordinates>-0.12"), "in CRS84: {kml}");
     assert!(kml.ends_with(KML), "{kml}");
 }
+
+/// The number in a typed literal's lexical form, or `None` for an unbound result.
+fn number(expression: &str) -> Option<f64> {
+    let value = value(expression);
+    let lexical = value.strip_prefix('"')?.split('"').next()?;
+    lexical.parse().ok()
+}
+
+#[test]
+fn a_measurement_takes_qudt_and_epsg_units_as_well_as_ogc() {
+    // pwin/SemopsSystem#99: QUDT, the units GeoSPARQL 1.1 recommends, and EPSG's left the
+    // column unbound, because spargeo reads OGC's spellings alone.
+    let line = format!(r#""LINESTRING(-3.1 52.0, -3.0 52.1)"{WKT}"#);
+    let square = format!(r#""POLYGON((0 0, 0 0.01, 0.01 0.01, 0.01 0, 0 0))"{WKT}"#);
+    let ogc = "<http://www.opengis.net/def/uom/OGC/1.0/";
+    let qudt = "<http://qudt.org/vocab/unit/";
+    let epsg = "<http://www.opengis.net/def/uom/EPSG/0/";
+
+    let metres = number(&format!("geof:length({line}, {ogc}metre>)")).expect("in metres");
+    assert!((metres - 13_053.9).abs() < 1.0, "{metres}");
+    for unit in [format!("{qudt}M>"), format!("{epsg}9001>")] {
+        assert_eq!(
+            number(&format!("geof:length({line}, {unit})")),
+            Some(metres),
+            "{unit}"
+        );
+    }
+    let km = number(&format!("geof:length({line}, {qudt}KiloM>)")).expect("in km");
+    assert!((km - metres / 1000.0).abs() < 1e-9, "{km}");
+    let feet = number(&format!("geof:length({line}, {qudt}FT>)")).expect("in feet");
+    assert!((feet - metres / 0.3048).abs() < 1e-6, "{feet}");
+
+    let m2 = number(&format!("geof:area({square}, {ogc}square_metre>)")).expect("in m²");
+    let hectares = number(&format!("geof:area({square}, {qudt}HA>)")).expect("in ha");
+    assert!((hectares - m2 / 10_000.0).abs() < 1e-9, "{hectares}");
+    let perimeter = number(&format!("geof:perimeter({square}, {qudt}KiloM>)")).expect("km");
+    assert!(perimeter > 4.0 && perimeter < 4.5, "{perimeter}");
+
+    let london = r#""POINT(-0.1276 51.5072)"^^<http://www.opengis.net/ont/geosparql#wktLiteral>"#;
+    let paris = r#""POINT(2.3522 48.8566)"^^<http://www.opengis.net/ont/geosparql#wktLiteral>"#;
+    let miles = number(&format!("geof:distance({london}, {paris}, {qudt}MI>)")).expect("mi");
+    assert!(
+        miles > 200.0 && miles < 220.0,
+        "London to Paris is about 213 miles: {miles}"
+    );
+    // A buffer in a QUDT unit is the buffer in the OGC one.
+    assert_eq!(
+        value(&format!("geof:buffer({london}, 2, {qudt}KiloM>)")),
+        value(&format!("geof:buffer({london}, 2000, {ogc}metre>)"))
+    );
+    assert_eq!(
+        value(&format!("geof:buffer({london}, 1, {qudt}DEG>)")),
+        value(&format!("geof:buffer({london}, 1, {ogc}degree>)"))
+    );
+
+    // A unit of the wrong kind, or an unknown one, is still an invalid argument.
+    assert_eq!(number(&format!("geof:length({line}, {qudt}M2>)")), None);
+    assert_eq!(number(&format!("geof:area({square}, {qudt}FUR>)")), None);
+}

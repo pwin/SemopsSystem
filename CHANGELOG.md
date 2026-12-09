@@ -18,6 +18,20 @@ and `tarka/`, for their history before the workspace.
     as a statement of its own, but loses nothing.
   - This is a second change to `vendor/oxttl`, in its lexer and recovery; see its
     `PROVENANCE.md`.
+- `geof:length`, `area`, `perimeter`, `distance` and `buffer` take QUDT and EPSG unit IRIs as
+  well as OGC's (#99).
+  - spargeo read OGC's spellings alone. A unit from QUDT, the vocabulary GeoSPARQL 1.1
+    recommends (§10.3), was an invalid argument: in a `BIND` it left the column empty, and
+    in a `FILTER` it removed the row, with nothing to say why.
+  - One table, `holos_engine::geo_ext::units`, now serves all five functions. It holds OGC's
+    units in both spellings; QUDT's metre, kilometre, centimetre, millimetre, foot, inch,
+    yard, mile and nautical mile (`MI_N`), square metre, square centimetre, square
+    kilometre, hectare, square foot, acre, square mile, degree and radian; and EPSG's metre,
+    kilometre, foot, statute and nautical miles, radian and degrees.
+  - `length`, `area` and `perimeter` are now HOLOS's, measuring through spargeo in metres
+    and converting.
+  - A unit not in the table, or of the wrong kind, is still an invalid argument (§10.9.1).
+  - `holos/SPARQL-SURFACE.md` lists every unit, each probed against a live store.
 - The wasm packages' TypeScript declarations name their shapes, where every structured value
   was `any` (#100).
   - **Results are exact:** `Term` (`NamedNode`, `BlankNode`, `Literal`, `TripleTerm`),

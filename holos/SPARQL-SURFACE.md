@@ -342,14 +342,15 @@ alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and
 code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's
 `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is
 `asDGGS`, which needs a discrete global grid system, and this engine has none.
-Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
+Seventeen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
 the four set operations, where `spargeo`'s answer was narrower than the
-specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
+specification's; `length`, `area` and `perimeter`, where it took OGC's units alone
+(see *Units of measure* below); and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
 `ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it
 answered a different question under the right name. The table above samples
 them; the full list is:
 
-**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - area - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - length - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - perimeter - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
+**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - **area** - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - **length** - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - **perimeter** - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
 
 Names in **bold** are implemented or replaced by HOLOS. `transform` is both
 `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform
@@ -361,3 +362,52 @@ EPSG:27700 and EPSG:3857**, converting to CRS84 on the way in, so data published
 National Grid can be queried against data in degrees. An unrecognised reference
 system is refused rather than assumed to be CRS84. See `crates/holos-engine/src/crs.rs`
 for the transformations and the accuracy they are good for.
+
+## Units of measure
+
+`geof:distance`, `geof:buffer`, `geof:length`, `geof:area` and `geof:perimeter` take
+their unit as an IRI, or an `xsd:anyURI` literal, from OGC, from QUDT (the vocabulary
+GeoSPARQL 1.1 recommends, §10.3) or from EPSG. Any other unit, or a unit of the wrong
+kind, is an invalid argument (§10.9.1): in a `BIND` it leaves the variable unbound,
+and in a `FILTER` it removes the row. Each row was probed with `geof:length`,
+`geof:area` or, for an angle, `geof:buffer`, in that unit. The table is
+`holos_engine::geo_ext::units::UNITS`.
+
+| Unit | Measures | One of it | Status |
+|---|---|---|---|
+| `http://www.opengis.net/def/uom/OGC/1.0/metre` | length | 1 m | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/meter` | length | 1 m | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/kilometre` | length | 1000 m | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/kilometer` | length | 1000 m | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/square_metre` | area | 1 m² | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/square_meter` | area | 1 m² | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/square_kilometre` | area | 1000000 m² | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/square_kilometer` | area | 1000000 m² | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/degree` | angle | 0.017453292519943295 rad | ✅ yes |
+| `http://www.opengis.net/def/uom/OGC/1.0/radian` | angle | 1 rad | ✅ yes |
+| `http://qudt.org/vocab/unit/M` | length | 1 m | ✅ yes |
+| `http://qudt.org/vocab/unit/KiloM` | length | 1000 m | ✅ yes |
+| `http://qudt.org/vocab/unit/CentiM` | length | 0.01 m | ✅ yes |
+| `http://qudt.org/vocab/unit/MilliM` | length | 0.001 m | ✅ yes |
+| `http://qudt.org/vocab/unit/FT` | length | 0.3048 m | ✅ yes |
+| `http://qudt.org/vocab/unit/IN` | length | 0.0254 m | ✅ yes |
+| `http://qudt.org/vocab/unit/YD` | length | 0.9144 m | ✅ yes |
+| `http://qudt.org/vocab/unit/MI` | length | 1609.344 m | ✅ yes |
+| `http://qudt.org/vocab/unit/MI_N` | length | 1852 m | ✅ yes |
+| `http://qudt.org/vocab/unit/M2` | area | 1 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/CentiM2` | area | 0.0001 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/KiloM2` | area | 1000000 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/HA` | area | 10000 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/FT2` | area | 0.09290304 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/AC` | area | 4046.8564224 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/MI2` | area | 2589988.110336 m² | ✅ yes |
+| `http://qudt.org/vocab/unit/DEG` | angle | 0.017453292519943295 rad | ✅ yes |
+| `http://qudt.org/vocab/unit/RAD` | angle | 1 rad | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9001` | length | 1 m | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9036` | length | 1000 m | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9002` | length | 0.3048 m | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9093` | length | 1609.344 m | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9030` | length | 1852 m | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9101` | angle | 1 rad | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9102` | angle | 0.017453292519943295 rad | ✅ yes |
+| `http://www.opengis.net/def/uom/EPSG/0/9122` | angle | 0.017453292519943295 rad | ✅ yes |
