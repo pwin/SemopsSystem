@@ -26,6 +26,22 @@ Four fixes the turtle viewer reported against 0.34.0:
   (JSON-LD has no syntax for one yet) and which formats can carry one. A named graph in a
   format without graphs is refused the same way. Both are `holos_engine::dump::why_not`.
 
+`parse` stops RDF/XML at its first mistake (#91):
+
+- Past a well-formedness error, the RDF/XML parser kept going and could hang a property on
+  the wrong subject: in the report, a misspelt end tag gave the next resource's two
+  properties to the one before it. On a 614 KB document one changed character gave 425
+  errors and as many quads as the valid document, so a caller comparing counts would not
+  notice. Now the quads before the mistake are kept and the rest is not read, as the
+  documentation already said.
+- The mistake is placed on the tag it was found in. Every RDF/XML error was at line 0,
+  column 0, so an editor could not underline it.
+- A document cut short, with elements still open at its end, was read as whole. It is now a
+  mistake placed at the innermost element left open.
+- The documentation says what JSON-LD keeps, measured: it stops at a mistake in the JSON,
+  keeping only the top-level objects that closed before it, so one object wrapping `@graph`
+  keeps nothing.
+
 ## 0.34.0, 4 December 2026
 
 - The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the

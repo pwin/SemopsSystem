@@ -749,6 +749,27 @@ check('parse reports the prefixes an RDF/XML document declares', () => {
     { rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#', ex: 'urn:ex:' });
 });
 
+check('parse stops RDF/XML at its first mistake, and says where', () => {
+  // pwin/SemopsSystem#91: past the misspelt end tag, ex:b's properties were hung on ex:a.
+  const xml = `<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ex="http://example.org/t#">
+  <rdf:Description rdf:about="http://example.org/t#a">
+    <ex:p>one</ex:p>
+  </rdf:Descriptio>
+  <rdf:Description rdf:about="http://example.org/t#b">
+    <ex:p>two</ex:p>
+  </rdf:Description>
+</rdf:RDF>`;
+  const { quads, errors } = holos.parse(xml, 'rdfxml', undefined);
+  assert.deepStrictEqual(quads.map((q) => q.object.value), ['one']);
+  assert.strictEqual(errors.length, 1, JSON.stringify(errors));
+  const [e] = errors;
+  assert.deepStrictEqual([e.line, e.column, e.endLine, e.endColumn], [4, 2, 4, 19], JSON.stringify(e));
+  const cut = holos.parse(xml.slice(0, xml.indexOf('  </rdf:Descriptio>')), 'rdfxml', undefined);
+  assert.strictEqual(cut.quads.length, 1);
+  assert.match(cut.errors[0].message, /<rdf:Description> is never closed/);
+});
+
 check('parse gives anonymous blank nodes the same ids every time', () => {
   const doc = '<urn:ex:a> <urn:ex:p> [ <urn:ex:q> _:x ] . _:x <urn:ex:r> ( 1 2 ) .';
   const ids = () => holos.parse(doc, 'turtle', undefined).quads
