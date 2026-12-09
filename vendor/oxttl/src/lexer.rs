@@ -670,7 +670,17 @@ impl N3Lexer {
         let mut string = String::new();
         let mut i = 1;
         loop {
-            let mut end = memchr2(delimiter, b'\\', &data[i..])?;
+            // Changed in SemOps System: a short string cannot hold a line break, so one still
+            // open at the end of its line is a mistake there. Upstream asked for more input
+            // when no quote or backslash followed, and so read to the end of the document.
+            let Some(mut end) = memchr2(delimiter, b'\\', &data[i..]) else {
+                if !self.lenient {
+                    if let Some(line_jump) = memchr2(b'\n', b'\r', &data[i..]) {
+                        return Some((i + line_jump, Err(line_jump_in_string(i + line_jump))));
+                    }
+                }
+                return None;
+            };
             if !self.lenient {
                 // We check also line jumps
                 if let Some(line_jump_end) = memchr2(b'\n', b'\r', &data[i..i + end]) {
@@ -694,23 +704,30 @@ impl N3Lexer {
                             string.push(c);
                         }
                         Err(e) => {
-                            // We read until the end of string char
-                            let end = memchr(delimiter, &data[i..])?;
-                            return Some((i + end + 1, Err(e)));
+                            // We read until the end of string char, or (changed in SemOps
+                            // System) the end of the line, if that comes first: the string is
+                            // then left open as well.
+                            let end = memchr(delimiter, &data[i..]);
+                            let line_jump = if self.lenient {
+                                None
+                            } else {
+                                memchr2(b'\n', b'\r', &data[i..])
+                            };
+                            return match (end, line_jump) {
+                                (end, Some(line_jump)) if end.is_none_or(|end| line_jump < end) => {
+                                    Some((i + line_jump, Err(e)))
+                                }
+                                (Some(end), _) => Some((i + end + 1, Err(e))),
+                                (None, _) => None,
+                            };
                         }
                     }
                 }
                 b'\n' | b'\r' => {
-                    // We read until the end of string char
-                    let end = memchr(delimiter, &data[i..])?;
-                    return Some((
-                        i + end + 1,
-                        Err((
-                            i..i + 1,
-                            "Line jumps are not allowed in string literals, use \\n",
-                        )
-                            .into()),
-                    ));
+                    // Changed in SemOps System: the bad token ends at the line break. Upstream
+                    // read on to the next quote, which opens the next literal, so from there
+                    // every quote paired with the wrong partner to the end of the document.
+                    return Some((i, Err(line_jump_in_string(i))));
                 }
                 _ => unreachable!(),
             }
@@ -1150,6 +1167,16 @@ pub fn resolve_local_name(
     } else {
         Err(format!("The prefix {prefix}: has not been declared"))
     }
+}
+
+/// Added in SemOps System: the one message for a short string left open at the end of its
+/// line, placed on the line break.
+fn line_jump_in_string(at: usize) -> TokenRecognizerError {
+    (
+        at..at + 1,
+        "Line jumps are not allowed in string literals, use \\n",
+    )
+        .into()
 }
 
 fn str_from_utf8(data: &[u8], range: Range<usize>) -> Result<&str, TokenRecognizerError> {

@@ -11,10 +11,12 @@
 //! - **Every quad before the first mistake** is kept, in every format but JSON-LD (below).
 //! - **N-Triples and N-Quads** recover at the next line.
 //! - **Turtle and TriG** recover at the next statement, inside a graph block in the same
-//!   graph. A string left open still runs to the end of the file. The recovery is the
-//!   workspace's own copy of oxttl (`vendor/oxttl`): upstream lost the statement after a
-//!   mistake found at a statement's `.` (an object left out), and read the statements after a
-//!   mistake inside a graph block into the default graph.
+//!   graph. A short string left open (`"` or `'`) ends at its line, and recovery resumes on
+//!   the next; only a long one (`"""` or `'''`), which may hold line breaks, runs to the end
+//!   of the file. The recovery is the workspace's own copy of oxttl (`vendor/oxttl`):
+//!   upstream lost the statement after a mistake found at a statement's `.` (an object left
+//!   out), read the statements after a mistake inside a graph block into the default graph,
+//!   and let a short string left open swallow the rest of the document.
 //! - **RDF/XML** stops at its first mistake, because after one the XML structure is no longer
 //!   known and what its parser reads past it can hang a property on the wrong subject. The
 //!   mistake is placed at the tag it was found in; a document cut short, which the XML reader
@@ -427,6 +429,24 @@ ex:c <urn:p> <urn:x> .
             .collect();
         assert_eq!(found, ["<urn:next> <urn:g>"]);
         assert_eq!(parsed.issues.len(), 1, "{:?}", parsed.issues);
+        // pwin/SemopsSystem#101: a short string left open swallowed the rest of the
+        // document, every later quote pairing with the wrong partner.
+        let (found, issues) = subjects(
+            RdfFormat::Turtle,
+            b"<urn:a> <urn:p> <urn:o> .
+<urn:c> <urn:p> \"oops .
+<urn:d> <urn:p> <urn:o> .
+<urn:e> <urn:p> \"fine\" .
+<urn:f> <urn:p> <urn:o> .
+",
+        );
+        assert_eq!(found, ["<urn:a>", "<urn:d>", "<urn:e>", "<urn:f>"]);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(
+            issues[0].start,
+            (1, 23),
+            "at the end of the open string's line"
+        );
     }
 
     #[test]

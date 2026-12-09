@@ -849,6 +849,23 @@ ex:last ex:p ex:o .
   assert.strictEqual(g.errors.length, 1, JSON.stringify(g.errors));
 });
 
+check('parse ends a short string left open at its line, and reads on from the next', () => {
+  // pwin/SemopsSystem#101: the commonest state of a document mid-edit, a literal just opened.
+  const doc = `@prefix ex: <http://example.org/t#> .
+ex:a ex:p ex:o .
+ex:c ex:p "oops .
+ex:d ex:p ex:o .
+ex:e ex:p "fine" .
+ex:f ex:p ex:o .
+`;
+  for (const [format, text] of [['turtle', doc], ['trig', `@prefix ex: <http://example.org/t#> .\nex:g {\n${doc.split('\n').slice(1).join('\n')}}\n`]]) {
+    const r = holos.parse(text, format, undefined);
+    assert.deepStrictEqual(r.quads.map((q) => q.subject.value.split('#')[1]), ['a', 'd', 'e', 'f'], format);
+    assert.strictEqual(r.errors.length, 1, `${format}: ${JSON.stringify(r.errors)}`);
+    assert.strictEqual(r.errors[0].line, format === 'turtle' ? 2 : 3, 'the open string\'s line');
+  }
+});
+
 check('parse gives anonymous blank nodes the same ids every time', () => {
   const doc = '<urn:ex:a> <urn:ex:p> [ <urn:ex:q> _:x ] . _:x <urn:ex:r> ( 1 2 ) .';
   const ids = () => holos.parse(doc, 'turtle', undefined).quads

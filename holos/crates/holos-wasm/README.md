@@ -170,7 +170,8 @@ a time instead: the same quads, more slowly. On a 4,900-quad ontology, the optim
 
 How much of a broken document `parse` keeps depends on the mistake. N-Triples and N-Quads
 recover at the next line, and Turtle and TriG at the next statement, inside a graph block in
-the same graph; a string left open runs to the end of the file. RDF/XML stops at its first
+the same graph. A short string left open ends at its line; only a long one (`"""`) runs to
+the end of the file. RDF/XML stops at its first
 mistake, keeping every quad before it, and places it on the tag it was found in; a document
 cut short is placed at the innermost element it leaves open. JSON-LD stops at a mistake in
 the JSON, but hands a node over only once its top-level object closes, so a document that is
