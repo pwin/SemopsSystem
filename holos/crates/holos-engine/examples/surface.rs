@@ -1135,9 +1135,10 @@ fn main() {
          code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
          `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is\n\
          `asDGGS`, which needs a discrete global grid system, and this engine has none.\n\
-         Fourteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
+         Seventeen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
-         specification's, and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
+         specification's; `length`, `area` and `perimeter`, where it took OGC's units alone\n\
+         (see *Units of measure* below); and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
          `ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it\n\
          answered a different question under the right name. The table above samples\n\
          them; the full list is:\n"
@@ -1178,4 +1179,52 @@ fn main() {
          system is refused rather than assumed to be CRS84. See `crates/holos-engine/src/crs.rs`\n\
          for the transformations and the accuracy they are good for."
     );
+    units_section(&engine, &session);
+}
+
+/// The unit IRIs the measuring functions accept, each probed with the function it suits.
+fn units_section(engine: &Engine, session: &Session) {
+    use holos_engine::geo_ext::units::{Dimension, UNITS};
+    println!(
+        "\n## Units of measure\n\n\
+         `geof:distance`, `geof:buffer`, `geof:length`, `geof:area` and `geof:perimeter` take\n\
+         their unit as an IRI, or an `xsd:anyURI` literal, from OGC, from QUDT (the vocabulary\n\
+         GeoSPARQL 1.1 recommends, §10.3) or from EPSG. Any other unit, or a unit of the wrong\n\
+         kind, is an invalid argument (§10.9.1): in a `BIND` it leaves the variable unbound,\n\
+         and in a `FILTER` it removes the row. Each row was probed with `geof:length`,\n\
+         `geof:area` or, for an angle, `geof:buffer`, in that unit. The table is\n\
+         `holos_engine::geo_ext::units::UNITS`.\n"
+    );
+    println!("| Unit | Measures | One of it | Status |");
+    println!("|---|---|---|---|");
+    for &(namespace, local, dimension, factor) in UNITS {
+        let iri = format!("{namespace}{local}");
+        let (measures, size, condition) = match dimension {
+            Dimension::Length => (
+                "length",
+                format!("{factor} m"),
+                format!(r#"geof:length("LINESTRING(0 0, 0 1)"^^geo:wktLiteral, <{iri}>) > 0"#),
+            ),
+            Dimension::Area => (
+                "area",
+                format!("{factor} m²"),
+                format!(
+                    r#"geof:area("POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))"^^geo:wktLiteral, <{iri}>) > 0"#
+                ),
+            ),
+            Dimension::Angle => (
+                "angle",
+                format!("{factor} rad"),
+                format!(
+                    r#"geof:area(geof:buffer("POINT(0 0)"^^geo:wktLiteral, 0.01, <{iri}>), uom:square_metre) > 0"#
+                ),
+            ),
+        };
+        let status = match probe(engine, session, &p("", "", holds(&condition), "")) {
+            Ok(0) => "❌ no — evaluated, but returned no rows".to_owned(),
+            Ok(_) => "✅ yes".to_owned(),
+            Err(reason) => format!("❌ no — {reason}"),
+        };
+        println!("| `{iri}` | {measures} | {size} | {status} |");
+    }
 }

@@ -105,6 +105,7 @@ mod aggregates;
 mod conformance;
 mod geosparql11;
 mod hulls;
+pub mod units;
 mod xml;
 
 /// The IRIs of the six GeoSPARQL spatial aggregates, which the SPARQL parser has to be told
@@ -128,7 +129,7 @@ const CONCAVE_HULL: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/concaveHull");
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 42] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 45] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
@@ -150,6 +151,11 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 42] 
     // Also a replacement, and for a plainer reason: `spargeo`'s takes both operands as
     // points and returns unbound for anything else. See `geof_distance`.
     (DISTANCE, geof_distance),
+    // And the three measurements `spargeo` makes in OGC's units alone, given QUDT's and
+    // EPSG's as well. See `units`.
+    (geosparql11::LENGTH, geosparql11::geof_length),
+    (geosparql11::AREA, geosparql11::geof_area),
+    (geosparql11::PERIMETER, geosparql11::geof_perimeter),
     // Replacements where `spargeo` answers a different question under the right name:
     // five Egenhofer relations, simplicity, and the two dimensions. See `conformance`.
     (conformance::EH_OVERLAP, conformance::geof_eh_overlap),
@@ -510,14 +516,12 @@ enum Radius {
     Degrees(f64),
 }
 
-fn radius_for(value: f64, units_iri: &str) -> Option<Radius> {
-    let local = units_iri.strip_prefix(OGC_UOM_PREFIX)?;
-    match local {
-        "metre" | "meter" => Some(Radius::Metres(value)),
-        "kilometre" | "kilometer" => Some(Radius::Metres(value * 1000.0)),
-        "degree" => Some(Radius::Degrees(value)),
-        "radian" => Some(Radius::Degrees(value.to_degrees())),
-        _ => None,
+/// A radius in any length or angle unit of [`units::UNITS`].
+fn radius_for(value: f64, unit_term: &Term) -> Option<Radius> {
+    match units::unit(extract_units_iri(unit_term)?)? {
+        (units::Dimension::Length, metres) => Some(Radius::Metres(value * metres)),
+        (units::Dimension::Angle, radians) => Some(Radius::Degrees((value * radians).to_degrees())),
+        (units::Dimension::Area, _) => None,
     }
 }
 
@@ -544,7 +548,7 @@ fn geof_buffer(args: &[Term]) -> Option<Term> {
     let args: &[Term; 3] = args.try_into().ok()?;
     let geom = extract_geometry(&args[0])?;
     let value = extract_f64(&args[1])?;
-    let radius = radius_for(value, extract_units_iri(&args[2])?)?;
+    let radius = radius_for(value, &args[2])?;
 
     if !value.is_finite() {
         return None;
@@ -750,28 +754,11 @@ fn geof_distance(args: &[Term]) -> Option<Term> {
     let [left, right, units] = args else {
         return None;
     };
-    let factor = meter_factor(units)?;
+    let factor = units::factor(units, units::Dimension::Length)?;
     let left = extract_geometry(left)?;
     let right = extract_geometry(right)?;
     let meters = shortest_distance(&left, &right)?;
     Some(Literal::from(meters / factor).into())
-}
-
-/// The metres one unit of `units` represents, or `None` for an IRI that is not a length.
-///
-/// Restated rather than borrowed: `spargeo` keeps its unit tables private. The two it
-/// supports are the two here, so a query that worked before still works, and one naming a
-/// unit neither of us handles still comes back unbound rather than wrong.
-fn meter_factor(units: &Term) -> Option<f64> {
-    const OGC_UOM: &str = "http://www.opengis.net/def/uom/OGC/1.0/";
-    let Term::NamedNode(iri) = units else {
-        return None;
-    };
-    match iri.as_str().strip_prefix(OGC_UOM)? {
-        "metre" | "meter" => Some(1.0),
-        "kilometre" | "kilometer" => Some(1000.0),
-        _ => None,
-    }
 }
 
 /// The shortest distance in metres between two geometries.
