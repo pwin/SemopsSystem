@@ -205,6 +205,11 @@ jobs:
         run: node holos/crates/holos-wasm/build.mjs
       - name: Smoke-test the node package
         run: node holos/crates/holos-wasm/tests/smoke.cjs
+      # The .d.ts names the shapes the package's values have (pwin/SemopsSystem#100); this
+      # compiles a TypeScript host's use of them against it, so the two cannot drift apart.
+      # `esnext.disposable` is for the `[Symbol.dispose]` wasm-bindgen gives each class.
+      - name: Type-check the node package's TypeScript declarations
+        run: npx --yes -p typescript@5.6.3 tsc --noEmit --strict --target es2022 --module commonjs --moduleResolution node --lib es2022,esnext.disposable holos/crates/holos-wasm/tests/types.ts
       - name: Build shacl-wasm
         run: node shacl/crates/shacl-wasm/build.mjs
       - name: Smoke-test the shacl-wasm node package
@@ -214,6 +219,8 @@ jobs:
         run: node crates/semops-wasm/build.mjs
       - name: Smoke-test the semops-wasm node package
         run: node crates/semops-wasm/tests/smoke.cjs
+      - name: Type-check the semops-wasm node package's TypeScript declarations
+        run: npx --yes -p typescript@5.6.3 tsc --noEmit --strict --target es2022 --module commonjs --moduleResolution node --lib es2022,esnext.disposable crates/semops-wasm/tests/types.ts
       - name: Keep the semops-wasm packages
         uses: actions/upload-artifact@v7
         with:

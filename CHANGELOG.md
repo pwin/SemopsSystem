@@ -32,6 +32,21 @@ and `tarka/`, for their history before the workspace.
     and converting.
   - A unit not in the table, or of the wrong kind, is still an invalid argument (§10.9.1).
   - `holos/SPARQL-SURFACE.md` lists every unit, each probed against a live store.
+- The wasm packages' TypeScript declarations name their shapes, where every structured value
+  was `any` (#100).
+  - **Results are exact:** `Term` (`NamedNode`, `BlankNode`, `Literal`, `TripleTerm`),
+    `Quad`, `ParseResult` and `ParseError`, `QueryResult` (with `SelectResult`, `SelectRow`
+    and its `variables`), `FederatedPass`, `UpdateReport`, and `EntailReport` with its
+    `Inconsistency`s. They are plain data, so they are not `@rdfjs/types`' `Term`, which
+    promises an `equals` that isn't there.
+  - **Inputs are wider:** `TermLike` and `QuadLike` take any object of rdf-js shape, N3.js's
+    terms included, and `addAll` and `serialize` take any iterable of them.
+  - Each TypeScript host declared these shapes again by hand, and nothing checked its copy:
+    a field renamed in a release would have compiled and failed at run time. CI now
+    compiles a TypeScript host's use of the API against each package's `.d.ts`.
+  - The JavaScript is unchanged; the types are wasm-bindgen's `unchecked_return_type` and
+    `unchecked_param_type`, over one `typescript_custom_section` in `holos-wasm/src/rdfjs.rs`.
+    `semops-wasm` carries them through its re-exports.
 
 ## 0.34.1, 9 December 2026
 
