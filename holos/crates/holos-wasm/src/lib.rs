@@ -35,6 +35,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 mod graph;
+mod rdfjs;
 mod service;
 
 pub use graph::{parse, serialize};
@@ -42,8 +43,8 @@ pub use graph::{parse, serialize};
 use holos_engine::spatial::SpatialIndex;
 use holos_engine::{Engine, QueryOptions};
 use holos_security::{Policy, Principal, Session};
-use oxrdf::Term;
 use oxrdfio::{RdfFormat, RdfSerializer};
+use rdfjs::term_to_js;
 use spareval::QueryResults;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -81,107 +82,6 @@ fn format_by_name(name: &str) -> Result<RdfFormat, JsValue> {
 
 fn failed(context: &str, error: &impl std::fmt::Display) -> JsValue {
     JsError::new(&format!("{context}: {error}")).into()
-}
-
-/// One RDF term as a JavaScript object in rdf-js shape.
-///
-/// `{termType, value}`, plus `language` and `datatype` on a literal — the same fields
-/// rdf-js specifies and oxigraph returns, so a caller can hand one to n3 or compare it
-/// field by field rather than parsing term syntax out of a string.
-///
-/// A blank node's `value` is the bare label, without `_:`. That is what rdf-js says and
-/// what every JS library expects; it is also worth knowing that the label is this engine's
-/// own and not the one in whatever document was loaded, because a parser may rename blank
-/// nodes and this one does.
-///
-/// An RDF 1.2 triple term reports `termType: "Quad"` with `subject`, `predicate`, `object`
-/// and `graph` as terms in their own right, and `value` as the empty string -- the rdf-js
-/// shape, so it can be handed to a library that expects a quad. Until 0.20.0 it carried its
-/// N-Triples rendering in `value` and nothing else, on the grounds that no consumer asked;
-/// two did, and both threw reading `.subject` of `undefined`.
-fn term_to_js(term: &Term) -> JsValue {
-    let object = js_sys::Object::new();
-    let set = |key: &str, value: &JsValue| {
-        // Setting a property on a fresh object cannot fail, and returning Result from here
-        // would push a `?` into every call site for a case that does not arise.
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(key), value);
-    };
-    match term {
-        Term::NamedNode(node) => {
-            set("termType", &JsValue::from_str("NamedNode"));
-            set("value", &JsValue::from_str(node.as_str()));
-        }
-        Term::BlankNode(node) => {
-            set("termType", &JsValue::from_str("BlankNode"));
-            set("value", &JsValue::from_str(node.as_str()));
-        }
-        Term::Literal(literal) => {
-            set("termType", &JsValue::from_str("Literal"));
-            set("value", &JsValue::from_str(literal.value()));
-            // rdf-js carries both, always: language is "" for a typed literal, and the
-            // datatype of a language-tagged string is rdf:langString.
-            set(
-                "language",
-                &JsValue::from_str(literal.language().unwrap_or("")),
-            );
-            // RDF 1.2's base direction, which rdf-js spells `direction` and leaves as "" when
-            // there is none -- the same convention as `language`, and the same reason: a field
-            // that is sometimes absent makes every reader check before it can compare.
-            //
-            // Omitted until 0.19.0, which meant an `rdf:dirLangString` arrived in a result row
-            // as a plain language-tagged string. Nothing caught it: the only test touching
-            // direction checked a *parsed* quad, where it is the parser's business and survives.
-            set(
-                "direction",
-                &JsValue::from_str(match literal.direction() {
-                    Some(oxrdf::BaseDirection::Ltr) => "ltr",
-                    Some(oxrdf::BaseDirection::Rtl) => "rtl",
-                    None => "",
-                }),
-            );
-            let datatype = js_sys::Object::new();
-            let _ = js_sys::Reflect::set(
-                &datatype,
-                &JsValue::from_str("termType"),
-                &JsValue::from_str("NamedNode"),
-            );
-            let _ = js_sys::Reflect::set(
-                &datatype,
-                &JsValue::from_str("value"),
-                &JsValue::from_str(literal.datatype().as_str()),
-            );
-            set("datatype", &datatype);
-        }
-        Term::Triple(triple) => {
-            // rdf-js models a triple term as a Quad whose `value` is the empty string and
-            // whose parts are terms in their own right, which is what a consumer needs: the
-            // alternative was the whole `<<( ... )>>` rendering in `value`, and anything
-            // wanting the subject had to parse term syntax to reach it.
-            //
-            // Decomposed in 0.20.0 because something finally asked. The course's q64 selects
-            // a triple term, and both the browser editor's results pane and the course's own
-            // checking harness read `.subject` -- on an undefined, so each threw a TypeError
-            // on a query the course documents as running there.
-            set("termType", &JsValue::from_str("Quad"));
-            set("value", &JsValue::from_str(""));
-            set("subject", &term_to_js(&triple.subject.clone().into()));
-            set("predicate", &term_to_js(&triple.predicate.clone().into()));
-            set("object", &term_to_js(&triple.object));
-            // A triple term is not in a graph. rdf-js still wants the field, and a consumer
-            // that passes this to a library expecting a quad needs it to be the default graph
-            // rather than absent.
-            let graph = js_sys::Object::new();
-            let _ = js_sys::Reflect::set(
-                &graph,
-                &JsValue::from_str("termType"),
-                &JsValue::from_str("DefaultGraph"),
-            );
-            let _ =
-                js_sys::Reflect::set(&graph, &JsValue::from_str("value"), &JsValue::from_str(""));
-            set("graph", &graph);
-        }
-    }
-    object.into()
 }
 
 /// An in-memory RDF 1.2 store with a SPARQL 1.2 engine over it.
@@ -562,24 +462,21 @@ impl Store {
                     .iter()
                     .map(|v| v.as_str().to_owned())
                     .collect();
-                let out = js_sys::Array::new();
+                // The rows go to JavaScript as one JSON text, not a property at a time
+                // (pwin/SemopsSystem#93): see rdfjs.rs.
+                let mut rows = rdfjs::Rows::new();
                 for solution in solutions {
                     let solution = solution.map_err(|e| failed("reading a solution", &e))?;
-                    let row = js_sys::Object::new();
-                    for name in &names {
-                        // An unbound variable is left off the object rather than set to
-                        // null. "This row has no value here" and "this row has the value
-                        // null" are different facts, and RDF has no null to mean the first.
-                        if let Some(term) = solution.get(name.as_str()) {
-                            js_sys::Reflect::set(
-                                &row,
-                                &JsValue::from_str(name),
-                                &term_to_js(term),
-                            )?;
-                        }
-                    }
-                    out.push(&row);
+                    // An unbound variable is left off the object rather than set to null.
+                    // "This row has no value here" and "this row has the value null" are
+                    // different facts, and RDF has no null to mean the first.
+                    rows.push(names.iter().filter_map(|name| {
+                        solution
+                            .get(name.as_str())
+                            .map(|term| (name.as_str(), term))
+                    }));
                 }
+                let out = rows.finish()?;
                 // The projected variables, in order, on the array itself.
                 //
                 // Added in 0.19.0 because the rows cannot carry this. An unbound variable is

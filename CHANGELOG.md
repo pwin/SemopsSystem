@@ -59,6 +59,30 @@ Four fixes the turtle viewer reported against 0.34.0:
   `( 1 . 2 )`, gives a second mistake at the `2` before recovering, where upstream gave one;
   no statement is lost to it. See `vendor/oxttl/PROVENANCE.md`.
 
+The wasm graph API and `query` cross the JavaScript boundary once per call, not once per
+field (#93):
+
+- Each rdf-js object was built a property at a time, with a new JavaScript string for every
+  key, and read back the same way: about fifteen boundary calls a quad each way, which made
+  the graph API three to four times slower than passing the same graph as N-Quads text.
+- Quads, terms and `query` rows now go out as one JSON text that JavaScript parses, with the
+  same fields in the same order. `addAll` and `serialize` read an array as the JSON
+  `JSON.stringify` writes for it, which describes plain objects and N3.js's terms. An array
+  JSON does not describe completely, such as terms whose fields are prototype getters, is
+  read a field at a time as before, so the quads are the same either way.
+- On a 4,900-quad ontology, optimised build, before and after:
+  - `parse`: 92 to 18 ms.
+  - `addAll`: 62 to 22 ms.
+  - `match`: 75 to 11 ms.
+  - `serialize`: 45 to 21 ms.
+  - `query` `SELECT *`: 42 to 15 ms.
+- `addAll` now costs about twice `load` of the same graph as N-Quads text, about what a host
+  paid to write that text in the first place. Of the rest, 5 ms is `JSON.stringify`, and
+  most of the remainder is the IRI and language-tag checks every quad already had.
+- One rdf-js shape now serves the graph API, `query` and `entail`, written in one place
+  (`holos-wasm/src/rdfjs.rs`). A row's variables are its own fields whatever they are
+  called: a variable named `__proto__` used to set the row's prototype instead.
+
 ## 0.34.0, 4 December 2026
 
 - The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the

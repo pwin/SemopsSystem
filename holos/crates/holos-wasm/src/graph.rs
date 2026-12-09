@@ -15,12 +15,14 @@
 //! **A position left `undefined` or `null` matches anything**, and a graph left so means every
 //! graph; `{termType: "DefaultGraph"}` means the default graph alone.
 
-use crate::{failed, term_to_js, Store};
+use crate::rdfjs::{quads_from_js, quads_to_js, term_to_js, terms_to_js};
+use crate::{failed, Store};
 use holos_engine::document::{parse_tolerantly, Issue};
 use holos_security::{Policy, Principal, Session};
 use holos_store::GraphFilter;
 use oxrdf::{
-    BaseDirection, BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term, Triple,
+    BaseDirection, BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term, TermRef,
+    Triple,
 };
 use oxrdfio::RdfSerializer;
 use wasm_bindgen::prelude::*;
@@ -195,34 +197,6 @@ fn prefix_pairs(prefixes: &JsValue) -> Result<Vec<(String, String)>, JsValue> {
 // rdf-js out
 // ---------------------------------------------------------------------------------
 
-fn graph_to_js(graph: &GraphName) -> JsValue {
-    match graph {
-        GraphName::NamedNode(n) => term_to_js(&n.clone().into()),
-        GraphName::BlankNode(b) => term_to_js(&b.clone().into()),
-        GraphName::DefaultGraph => {
-            let object = js_sys::Object::new();
-            let _ = js_sys::Reflect::set(&object, &"termType".into(), &"DefaultGraph".into());
-            let _ = js_sys::Reflect::set(&object, &"value".into(), &"".into());
-            object.into()
-        }
-    }
-}
-
-/// A quad as an rdf-js `Quad`.
-fn quad_to_js(quad: &Quad) -> JsValue {
-    let object = js_sys::Object::new();
-    let set = |key: &str, value: &JsValue| {
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(key), value);
-    };
-    set("termType", &"Quad".into());
-    set("value", &"".into());
-    set("subject", &term_to_js(&quad.subject.clone().into()));
-    set("predicate", &term_to_js(&quad.predicate.clone().into()));
-    set("object", &term_to_js(&quad.object));
-    set("graph", &graph_to_js(&quad.graph_name));
-    object.into()
-}
-
 fn issue_to_js(issue: &Issue) -> JsValue {
     let object = js_sys::Object::new();
     let set = |key: &str, value: &JsValue| {
@@ -276,10 +250,7 @@ pub fn parse(text: &str, format: &str, base: Option<String>) -> Result<JsValue, 
     let format = crate::format_by_name(format)?;
     let parsed = parse_tolerantly(text.as_bytes(), format, base.as_deref())
         .map_err(|e| JsValue::from(JsError::new(&e)))?;
-    let quads = js_sys::Array::new();
-    for quad in &parsed.quads {
-        quads.push(&quad_to_js(quad));
-    }
+    let quads = quads_to_js(&parsed.quads)?;
     let errors = js_sys::Array::new();
     for issue in &parsed.issues {
         errors.push(&issue_to_js(issue));
@@ -306,8 +277,7 @@ pub fn serialize(quads: JsValue, format: &str, prefixes: JsValue) -> Result<Stri
             .map_err(|e| refused(&format!("prefix {name}: <{namespace}>"), e))?;
     }
     let mut writer = serializer.for_writer(Vec::new());
-    for value in js_sys::Array::from(&quads).iter() {
-        let quad = to_quad(&value)?;
+    for quad in quads_from_js(&quads)? {
         writer.serialize_quad(quad.as_ref()).map_err(|e| {
             match holos_engine::dump::why_not(rdf_format, quad.as_ref()) {
                 Some(why) => JsValue::from(JsError::new(&format!("cannot write {why} ({e})"))),
@@ -390,20 +360,16 @@ fn scan(
 }
 
 /// The distinct terms in one position of the matching quads, in the order first met.
-fn distinct(quads: &[Quad], position: usize) -> js_sys::Array {
+fn distinct(quads: &[Quad], position: usize) -> Result<js_sys::Array, JsValue> {
     let mut seen = std::collections::HashSet::new();
-    let out = js_sys::Array::new();
-    for quad in quads {
-        let term: Term = match position {
-            0 => quad.subject.clone().into(),
-            1 => quad.predicate.clone().into(),
-            _ => quad.object.clone(),
+    terms_to_js(quads.iter().filter_map(|quad| {
+        let term: TermRef<'_> = match position {
+            0 => quad.subject.as_ref().into(),
+            1 => quad.predicate.as_ref().into(),
+            _ => quad.object.as_ref(),
         };
-        if seen.insert(term.clone()) {
-            out.push(&term_to_js(&term));
-        }
-    }
-    out
+        seen.insert(term).then_some(term)
+    }))
 }
 
 const RDF_FIRST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first";
@@ -449,10 +415,7 @@ impl Store {
     /// where `add` in a loop crosses once per quad.
     #[wasm_bindgen(js_name = addAll)]
     pub fn add_all(&mut self, quads: JsValue) -> Result<usize, JsValue> {
-        let quads: Vec<Quad> = js_sys::Array::from(&quads)
-            .iter()
-            .map(|value| to_quad(&value))
-            .collect::<Result<_, _>>()?;
+        let quads = quads_from_js(&quads)?;
         let mut session = self.session()?;
         let mut added = 0;
         for quad in &quads {
@@ -497,11 +460,7 @@ impl Store {
         graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &predicate, &object], &graph)?;
-        let out = js_sys::Array::new();
-        for quad in &quads {
-            out.push(&quad_to_js(quad));
-        }
-        Ok(out)
+        quads_to_js(&quads)
     }
 
     /// The distinct subjects of the quads matching `(?, predicate, object)`.
@@ -512,7 +471,7 @@ impl Store {
         graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&JsValue::UNDEFINED, &predicate, &object], &graph)?;
-        Ok(distinct(&quads, 0))
+        distinct(&quads, 0)
     }
 
     /// The distinct predicates of the quads matching `(subject, ?, object)`.
@@ -523,7 +482,7 @@ impl Store {
         graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &JsValue::UNDEFINED, &object], &graph)?;
-        Ok(distinct(&quads, 1))
+        distinct(&quads, 1)
     }
 
     /// The distinct objects of the quads matching `(subject, predicate, ?)`.
@@ -534,7 +493,7 @@ impl Store {
         graph: JsValue,
     ) -> Result<js_sys::Array, JsValue> {
         let quads = self.matching([&subject, &predicate, &JsValue::UNDEFINED], &graph)?;
-        Ok(distinct(&quads, 2))
+        distinct(&quads, 2)
     }
 
     /// The one term a pattern with exactly one position left out has there, or `undefined`
@@ -573,7 +532,7 @@ impl Store {
         let nil: Term = NamedNode::new_unchecked(RDF_NIL).into();
         let mut node = to_term(&head)?;
         let mut seen = std::collections::HashSet::new();
-        let out = js_sys::Array::new();
+        let mut members = Vec::new();
         let store = self.engine.store();
         while node != nil && seen.insert(node.clone()) {
             let one = |p: &Term| {
@@ -585,14 +544,14 @@ impl Store {
                 .map_err(|e| JsValue::from(JsError::new(&e)))
             };
             if let Some(quad) = one(&first)?.first() {
-                out.push(&term_to_js(&quad.object));
+                members.push(quad.object.clone());
             }
             let Some(next) = one(&rest)?.first().map(|q| q.object.clone()) else {
                 break;
             };
             node = next;
         }
-        Ok(out)
+        terms_to_js(members.iter().map(Term::as_ref))
     }
 
     /// Everything the store holds, as a document in `format`, with `prefixes`
@@ -614,16 +573,16 @@ impl Store {
     #[wasm_bindgen(js_name = namedGraphs)]
     pub fn named_graphs(&self) -> Result<js_sys::Array, JsValue> {
         let store = self.engine.store();
-        let out = js_sys::Array::new();
+        let mut graphs = Vec::new();
         for id in store
             .named_graphs()
             .map_err(|e| failed("listing the named graphs", &e))?
         {
             if let Ok(Some(term)) = store.decode_term(id) {
-                out.push(&term_to_js(&term));
+                graphs.push(term);
             }
         }
-        Ok(out)
+        terms_to_js(graphs.iter().map(Term::as_ref))
     }
 }
 

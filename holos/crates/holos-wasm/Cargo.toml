@@ -41,6 +41,10 @@ js-sys = "0.3"
 wasm-bindgen = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
+# Reads the JSON that `JSON.stringify` writes for an array of rdf-js quads, so `addAll` and
+# `serialize` cross the boundary once rather than once per field (src/rdfjs.rs). Already
+# built here for geojson.
+serde_json = "1"
 # Routes a Rust panic to console.error with its message and stack. Without it a panic
 # surfaces in JS only as `RuntimeError: unreachable`, which says nothing about what failed.
 console_error_panic_hook = "0.1"
