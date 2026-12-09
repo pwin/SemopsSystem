@@ -10,9 +10,11 @@
 //!
 //! - **Every quad before the first mistake** is kept, in every format but JSON-LD (below).
 //! - **N-Triples and N-Quads** recover at the next line.
-//! - **Turtle and TriG** recover at the next statement from many mistakes (an undeclared
-//!   prefix, a bad statement inside a graph), but not all: a statement missing its object
-//!   takes the next statement with it, and a string left open runs to the end of the file.
+//! - **Turtle and TriG** recover at the next statement, inside a graph block in the same
+//!   graph. A string left open still runs to the end of the file. The recovery is the
+//!   workspace's own copy of oxttl (`vendor/oxttl`): upstream lost the statement after a
+//!   mistake found at a statement's `.` (an object left out), and read the statements after a
+//!   mistake inside a graph block into the default graph.
 //! - **RDF/XML** stops at its first mistake, because after one the XML structure is no longer
 //!   known and what its parser reads past it can hang a property on the wrong subject. The
 //!   mistake is placed at the tag it was found in; a document cut short, which the XML reader
@@ -397,6 +399,34 @@ ex:c <urn:p> <urn:x> .
         );
         assert_eq!(found, ["<urn:a>", "<urn:d>"]);
         assert_eq!(issues.len(), 1);
+        // pwin/SemopsSystem#92: an object left out is found at the `.`, and the statement
+        // after it was lost too.
+        let (found, issues) = subjects(
+            RdfFormat::Turtle,
+            b"<urn:a> <urn:p> <urn:b> .
+<urn:bad> <urn:p> .
+<urn:next> <urn:p> <urn:o> .
+<urn:last> <urn:p> <urn:o> .
+",
+        );
+        assert_eq!(found, ["<urn:a>", "<urn:next>", "<urn:last>"]);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].start, (1, 18), "at the `.`");
+        // And in TriG, the statement after it stays in its graph, with no second error at
+        // the block's `}`.
+        let parsed = parse_tolerantly(
+            b"<urn:g> {\n  <urn:bad> <urn:p> .\n  <urn:next> <urn:p> <urn:o> .\n}\n",
+            RdfFormat::TriG,
+            None,
+        )
+        .expect("parses");
+        let found: Vec<String> = parsed
+            .quads
+            .iter()
+            .map(|q| format!("{} {}", q.subject, q.graph_name))
+            .collect();
+        assert_eq!(found, ["<urn:next> <urn:g>"]);
+        assert_eq!(parsed.issues.len(), 1, "{:?}", parsed.issues);
     }
 
     #[test]

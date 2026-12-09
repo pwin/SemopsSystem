@@ -263,10 +263,12 @@ fn prefixes_to_js(prefixes: &[(String, String)]) -> JsValue {
 /// document declares them. `errors` holds one `{message, line, column, endLine, endColumn}`
 /// per syntax error, with zero-based lines and columns, as editors count them.
 ///
-/// Every quad before a mistake is kept, in every format. N-Triples and N-Quads recover at the
-/// next line; Turtle and TriG at the next statement from many mistakes, though not all (a
-/// string left open runs to the end of the file); RDF/XML and JSON-LD stop at their first. A
-/// document's blank node labels are its own, and the parser keeps them.
+/// N-Triples and N-Quads recover at the next line; Turtle and TriG at the next statement,
+/// inside a graph block in the same graph (a string left open runs to the end of the file).
+/// RDF/XML stops at its first mistake, keeping the quads before it, and places it on the tag
+/// it was found in. JSON-LD stops at a mistake in the JSON, keeping only the top-level
+/// objects closed before it. A document's blank node labels are its own, and the parser
+/// keeps them.
 ///
 /// Throws only for an unknown format or a `base` that is not an IRI.
 #[wasm_bindgen]

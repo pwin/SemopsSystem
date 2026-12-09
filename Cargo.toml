@@ -50,9 +50,10 @@ members = [
     "crates/semops-python",
     # --- shared
     # Members, not only patches: that is what runs their own tests (82 in oxsdatatypes,
-    # 32 in spareval), the only thing guarding the changes made to them. CI keeps clippy off
-    # them; see vendor/*/PROVENANCE.md.
+    # 32 in spareval, and oxttl's), the only thing guarding the changes made to them. CI
+    # keeps clippy off them; see vendor/*/PROVENANCE.md.
     "vendor/oxsdatatypes",
+    "vendor/oxttl",
     "vendor/spareval",
 ]
 # Everything but the three Python extension modules, which maturin builds one at a time.
@@ -93,6 +94,7 @@ default-members = [
     "crates/semops-placetime",
     "crates/semops-wasm",
     "vendor/oxsdatatypes",
+    "vendor/oxttl",
     "vendor/spareval",
 ]
 
@@ -217,7 +219,7 @@ thiserror = "2"
 # HTTP for tarka's Graph Store Protocol client; rustls, so there is no system TLS library to find
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 
-# The two fixes to the Oxigraph crates, now one copy for every engine (HOLOS and
+# The fixes to the Oxigraph crates, one copy for every engine (HOLOS and
 # SHACL_Engine each vendored one, and tarka re-applied HOLOS's by git tag):
 #
 # oxsdatatypes 0.2.4 with decimal multiplication and division that round to 18 fractional
@@ -229,8 +231,15 @@ ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 # as XPath's operator mapping does. Upstream takes only the temporal value first, and
 # sparopt reorders the operands of every `+` by hash, so `?dateTime + "P2Y"^^xsd:yearMonthDuration`
 # came out unbound for some values. See vendor/spareval/PROVENANCE.md.
+#
+# oxttl 0.2.5 with Turtle and TriG recovering from a syntax error at the statement after it.
+# Upstream skips to the next `.` after the error, so an error found at a statement's own `.`
+# (an object left out, the commonest mistake while typing) cost the statement after it too,
+# without a word; and inside a TriG graph block, the statements after an error were read
+# into the default graph. See vendor/oxttl/PROVENANCE.md.
 [patch.crates-io]
 oxsdatatypes = { path = "vendor/oxsdatatypes" }
+oxttl = { path = "vendor/oxttl" }
 spareval = { path = "vendor/spareval" }
 
 # Unwinding, not abort. The Python extension modules need it: PyO3 turns a panic into a
