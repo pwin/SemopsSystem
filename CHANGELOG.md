@@ -42,6 +42,23 @@ Four fixes the turtle viewer reported against 0.34.0:
   keeping only the top-level objects that closed before it, so one object wrapping `@graph`
   keeps nothing.
 
+`parse` keeps the statement after a Turtle or TriG mistake, and TriG's in its graph (#92):
+
+- A mistake found at a statement's `.` cost the statement after it too, without a word: an
+  object left out, the commonest mistake while typing, hid the line below it. So did a
+  dangling `;`, a `[` left open and a stray `}`. Recovery now resumes straight after that
+  `.`.
+- After a mistake inside a TriG graph block, the statements after it were read into the
+  default graph, or lost along with everything up to the next `.` after the block, and the
+  block's `}` was reported as a second mistake. They now stay in the block's graph, and the
+  `}` closes it. A mistake found at the `}` itself no longer costs the next block.
+- The fix is to the Turtle parser, oxttl 0.2.5, which the workspace now carries in
+  `vendor/oxttl` as it does oxsdatatypes and spareval. It changes what anything here that
+  reads past a mistake gets, not only `parse`; loading, which refuses a document at its
+  first mistake, is unaffected. One case reads worse, measured: a `.` inside a collection,
+  `( 1 . 2 )`, gives a second mistake at the `2` before recovering, where upstream gave one;
+  no statement is lost to it. See `vendor/oxttl/PROVENANCE.md`.
+
 ## 0.34.0, 4 December 2026
 
 - The workspace's `v*` release tag publishes `semops-system` to PyPI, as it already built the

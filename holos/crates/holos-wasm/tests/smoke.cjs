@@ -770,6 +770,23 @@ check('parse stops RDF/XML at its first mistake, and says where', () => {
   assert.match(cut.errors[0].message, /<rdf:Description> is never closed/);
 });
 
+check('parse keeps the Turtle statement after an object left out, and a TriG one in its graph', () => {
+  // pwin/SemopsSystem#92: the mistake is found at the `.`, and `next` was lost with it.
+  const ttl = `@prefix ex: <http://example.org/t#> .
+ex:a ex:p ex:o .
+ex:bad ex:p .
+ex:next ex:p ex:o .
+ex:last ex:p ex:o .
+`;
+  const t = holos.parse(ttl, 'turtle', undefined);
+  assert.deepStrictEqual(t.quads.map((q) => q.subject.value.split('#')[1]), ['a', 'next', 'last']);
+  assert.strictEqual(t.errors.length, 1);
+  const trig = 'PREFIX ex: <http://example.org/t#>\nex:g {\n  ex:bad ex:p .\n  ex:next ex:p ex:o .\n}\n';
+  const g = holos.parse(trig, 'trig', undefined);
+  assert.deepStrictEqual(g.quads.map((q) => q.graph.value), ['http://example.org/t#g']);
+  assert.strictEqual(g.errors.length, 1, JSON.stringify(g.errors));
+});
+
 check('parse gives anonymous blank nodes the same ids every time', () => {
   const doc = '<urn:ex:a> <urn:ex:p> [ <urn:ex:q> _:x ] . _:x <urn:ex:r> ( 1 2 ) .';
   const ids = () => holos.parse(doc, 'turtle', undefined).quads

@@ -1,0 +1,98 @@
+# Provenance
+
+This is **oxttl 0.2.5** from the [Oxigraph](https://github.com/oxigraph/oxigraph) project, as
+published on [crates.io](https://crates.io/crates/oxttl/0.2.5), with the one change below.
+The workspace `Cargo.toml` puts it in place of the registry crate with `[patch.crates-io]`,
+so `oxrdfio` and every crate here resolve this copy.
+
+| | |
+|---|---|
+| Upstream | https://github.com/oxigraph/oxigraph/tree/main/lib/oxttl |
+| Taken from | the crates.io package `oxttl-0.2.5`, unpacked (upstream commit `14813bfd1d41926af97875692ca46c3f97ed6d80`) |
+| Licence | MIT OR Apache-2.0, the same terms as this workspace |
+| Copyright | the Oxigraph developers |
+
+The package on crates.io carries no licence files, so `LICENSE-MIT` and `LICENSE-APACHE` here
+are the Oxigraph repository's, as in `vendor/oxsdatatypes`. `Cargo.toml` is the normalised
+manifest cargo publishes; `Cargo.toml.orig` is the one it was normalised from and is not read
+by cargo. The manifest's `exclude = ["Cargo.toml.orig"]` leaves that copy out of packaging:
+the Python sdists package this crate, and `cargo package` refuses a package that contains a
+file named `Cargo.toml.orig`.
+
+The manifest has three other changes, each under a comment. Its `resolver = "2"` line is
+removed: cargo ignores a resolver set by a package that is not the workspace root, and says
+so on every command. Upstream's `[lints.clippy]` table is kept, with `type_complexity`
+allowed: under clippy's defaults one type in `src/lexer.rs` draws it, and CI fails on any
+clippy warning in a member. And `[lints.rust]` allows `unfulfilled_lint_expectations`: four
+`#[expect(clippy::unused_self)]` on public methods in `src/nquads.rs` and `src/ntriples.rs`
+expect a warning the clippy this workspace uses no longer gives on public methods.
+
+It is a workspace member, as `vendor/oxsdatatypes` and `vendor/spareval` are, so that its own
+tests, upstream's and the five added, run here.
+
+## The change
+
+`src/terse.rs`: how the Turtle and TriG parser recovers from a syntax error.
+
+On an error, upstream forgot the statement it was in (cleared its state stack) and then
+skipped tokens until the next `.` or `}`, where it started again at the top of the
+document. Two cases went wrong, and were measured
+([pwin/SemopsSystem#92](https://github.com/pwin/SemopsSystem/issues/92)):
+
+- **An error found at a statement's own `.`.** The rule that fails has consumed that `.`, so
+  the skip ran to the end of the *next* statement, which was lost without an error. An
+  object left out (`ex:s ex:p .`), the commonest mistake while typing, is found at the `.`;
+  so is a dangling `;`, a `[` left open, and a stray `}`.
+- **An error inside a TriG graph block.** Recovery started again at the top of the document,
+  outside the block, so the statements after the error were read into the default graph,
+  or lost up to the next `.` after the block; the block's `}` was then reported as a second
+  error. An error found at the `}` itself cost the whole of the next block.
+
+Now:
+
+- `recognize_next`, the trait method, is a wrapper around upstream's body, which is moved
+  unchanged into `recognize_token`. When a `.` or `}` raises an error that leaves the state
+  stack empty, the wrapper resumes straight after it. An error that leaves the stack in
+  place, and a rule that hands the token on to recovery itself (the one that ends an
+  annotation, `{| … |}`), are left as they were.
+- `error` and `error_recovery_state` (a rule's error and a lexer's) share
+  `forget_statement`, which also notes, in the new field `recovering_in_graph`, whether the
+  error was inside a graph block, and if so keeps the block's graph.
+- `resume_after`, used by the wrapper and by the empty stack's skip in place of upstream's
+  `// TODO: be smarter depending if we are in '{' or not`, resumes after a `.` inside a
+  graph block at the block's next statement, in its graph; after the `}` closing the block,
+  or outside one, at the document's next block.
+
+Measured on the same inputs before and after, through `holos_engine::document`:
+
+| the mistake | upstream | this copy |
+|---|---|---|
+| Turtle, an object left out, a dangling `;`, a `[` left open, a stray `}` | the next statement lost | kept |
+| Turtle, a term too many | the next statement lost | kept (two errors, as upstream) |
+| Turtle, a bad IRI, an undeclared prefix (found before the `.`) | the next statement kept | the same |
+| TriG, an object left out inside a block | everything to the `.` after the block lost; a second error at `}` | the next statement kept, in the block's graph; one error |
+| TriG, a lexer error inside a block | the next statement read into the default graph; a second error at `}` | kept, in the block's graph; one error |
+| TriG, an object left out at the block's `}` | the next block lost | kept |
+| Turtle, a `.` inside a collection, `( 1 . 2 ) .` | one error | **two errors**: `2 )` is read as the start of a statement; no statement lost |
+
+The last row is the one case found where resuming after the `.` reads worse than skipping
+to the next one. A `.` is only ever a terminator in Turtle and TriG, so it is rare that one
+is not where the author meant a statement to end.
+
+The tests are the module `semops_recovery_tests` at the end of `src/terse.rs`, which covers
+the rows above but the term too many, and the cases in `holos-engine`'s `document` tests and the `holos-wasm` smoke test.
+Every upstream test passes unchanged. N3 (`src/n3.rs`) has its own recognizer and is not
+changed: nothing here reads N3 past a mistake.
+
+## Updating
+
+Dropping this copy is right once an upstream release recovers this way. Before that, moving
+to a later 0.2.x means taking its package and reapplying the change, which is all in
+`src/terse.rs` and marked "SemOps System" at each place: the field and its initialiser, the
+wrapper and the move of upstream's body (with `recognize_end` and `lexer_options` moved up
+into the trait implementation), `forget_statement` and `resume_after` beside `error`, the
+empty stack's branch, and the test module; and the manifest's changes above.
+
+`oxrdfio` pins `oxttl` to an exact version, so this copy's version has to be the one the
+locked `oxrdfio` asks for: `oxrdfio` 0.2.7 asks for `=0.2.5`. Otherwise cargo ignores the
+patch with a warning and builds the registry crate, and the tests above fail.
