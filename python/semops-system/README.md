@@ -83,6 +83,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.34.1 gives each pair once from a GeoSPARQL topology property (`?a geo:sfWithin ?b`
+  returned a row for every way it reached a geometry) and reports an RDF/XML document's
+  prefixes in `prefixes()`, read from its `xmlns` declarations. The rest of the patch is for
+  the WebAssembly package's `parse` and graph API.
 - 0.34.0 validates against the OWL 2 RL closure (`semops_system.shacl`, `inference="owl-rl"`),
   gives each `Store.entail()` inconsistency the `terms` its rule matched, runs `REA-005` and
   `REA-006` in `check()`, and brings GeoSPARQL to 73 of 1.1's 74 functions, with GML and KML

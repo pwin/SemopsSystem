@@ -3,9 +3,9 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.34.1, 9 December 2026
 
-Four fixes the turtle viewer reported against 0.34.0:
+Four fixes the turtle viewer reported against 0.34.0 (#94):
 
 - A GeoSPARQL topology property gives each pair of resources once.
   - `?a geo:sfWithin ?b` returned a row for every way the rewrite reached a geometry: both
@@ -26,7 +26,7 @@ Four fixes the turtle viewer reported against 0.34.0:
   (JSON-LD has no syntax for one yet) and which formats can carry one. A named graph in a
   format without graphs is refused the same way. Both are `holos_engine::dump::why_not`.
 
-`parse` stops RDF/XML at its first mistake (#91):
+`parse` stops RDF/XML at its first mistake (#91, #95):
 
 - Past a well-formedness error, the RDF/XML parser kept going and could hang a property on
   the wrong subject: in the report, a misspelt end tag gave the next resource's two
@@ -42,7 +42,7 @@ Four fixes the turtle viewer reported against 0.34.0:
   keeping only the top-level objects that closed before it, so one object wrapping `@graph`
   keeps nothing.
 
-`parse` keeps the statement after a Turtle or TriG mistake, and TriG's in its graph (#92):
+`parse` keeps the statement after a Turtle or TriG mistake, and TriG's in its graph (#92, #96):
 
 - A mistake found at a statement's `.` cost the statement after it too, without a word: an
   object left out, the commonest mistake while typing, hid the line below it. So did a
@@ -60,7 +60,7 @@ Four fixes the turtle viewer reported against 0.34.0:
   no statement is lost to it. See `vendor/oxttl/PROVENANCE.md`.
 
 The wasm graph API and `query` cross the JavaScript boundary once per call, not once per
-field (#93):
+field (#93, #97):
 
 - Each rdf-js object was built a property at a time, with a new JavaScript string for every
   key, and read back the same way: about fifteen boundary calls a quad each way, which made
