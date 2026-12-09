@@ -155,6 +155,19 @@ A position left `undefined` matches anything; a graph left `undefined` means eve
 `Store.triples`, `subjects`, `objects`, `value`, `items`, `serialize` and `prefixes_text`,
 under JavaScript's names.
 
+Each call crosses between JavaScript and the engine once, not once per term. Quads and terms
+come out as one JSON text that JavaScript parses, and `query` rows too. `addAll` and
+`serialize` read an array as the JSON `JSON.stringify` writes for it, which covers plain
+objects and N3.js's terms. Terms whose fields are getters JSON cannot see are read a field at
+a time instead: the same quads, more slowly. On a 4,900-quad ontology, the optimised build:
+
+| | |
+|---|---|
+| `parse`, Turtle text to rdf-js quads | 18 ms |
+| `addAll`, rdf-js quads into a new store | 22 ms (`load` of the same graph as N-Quads text: 12 ms) |
+| `match`, every quad back out | 11 ms |
+| `query`, `SELECT *` over them | 15 ms |
+
 How much of a broken document `parse` keeps depends on the mistake. N-Triples and N-Quads
 recover at the next line, and Turtle and TriG at the next statement, inside a graph block in
 the same graph; a string left open runs to the end of the file. RDF/XML stops at its first

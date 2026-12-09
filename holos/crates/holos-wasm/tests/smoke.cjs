@@ -438,6 +438,17 @@ check('an empty SELECT still has columns', () => {
   assert.deepStrictEqual(rows.variables, ['a', 'b']);
 });
 
+check('a row is a plain object of its bound variables, whatever they are called', () => {
+  const [row] = store.query('SELECT ?x ?__proto__ ?none WHERE { BIND("a\\"b\\n" AS ?x) BIND(1 AS ?__proto__) }', undefined);
+  assert.deepStrictEqual(Object.keys(row), ['x', '__proto__'], 'an own field, not the prototype');
+  assert.strictEqual(row.x.value, 'a"b\n');
+  assert.strictEqual(Object.getPrototypeOf(row), Object.prototype);
+  assert.deepStrictEqual(row.__proto__, {
+    termType: 'Literal', value: '1', language: '', direction: '',
+    datatype: { termType: 'NamedNode', value: 'http://www.w3.org/2001/XMLSchema#integer' },
+  });
+});
+
 check('SELECT * names its variables alphabetically, not in the order the query mentions them', () => {
   // Pinned because it is a divergence worth knowing rather than a bug here: spargebra collects
   // the in-scope variables in pattern order and then sorts them, and does not record that the
@@ -718,6 +729,57 @@ check('the Store holds rdf-js quads: add, has, match, subjects, objects, value, 
     assert.strictEqual(s.delete(q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en'))), true);
     assert.strictEqual(s.delete(q(nn('urn:ex:dog'), nn('urn:ex:label'), lit('Dog', 'en'))), false);
     assert.throws(() => s.add({ termType: 'Quad', subject: lit('x'), predicate: nn('urn:ex:p'), object: nn('urn:ex:o') }), /subject/);
+  } finally {
+    s.free?.();
+  }
+});
+
+check('addAll and serialize read any rdf-js terms, in one crossing where JSON describes them', () => {
+  // pwin/SemopsSystem#93: an array goes across as the JSON JavaScript writes for it. These
+  // are the terms JSON does not describe, which are read property by property instead.
+  class Named { constructor(value) { this.value = value; } }
+  Named.prototype.termType = 'NamedNode';
+  class Lit {
+    constructor(value, language) { this.value = value; this._language = language; }
+    get language() { return this._language; }
+    get datatype() { return nn(this._language ? 'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString' : 'http://www.w3.org/2001/XMLSchema#integer'); }
+  }
+  Lit.prototype.termType = 'Literal';
+  // And N3.js's shape: getters, with a toJSON that gives every field.
+  class N3Like {
+    constructor(value) { this._v = value; }
+    get termType() { return 'Literal'; }
+    get value() { return this._v; }
+    get language() { return 'ar'; }
+    get direction() { return 'rtl'; }
+    get datatype() { return nn('http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString'); }
+    toJSON() { return { termType: this.termType, value: this.value, language: this.language, direction: this.direction, datatype: this.datatype }; }
+  }
+  const s = new holos.Store();
+  try {
+    const quads = [
+      q(new Named('urn:ex:a'), new Named('urn:ex:p'), new Lit('7', '')),
+      q(nn('urn:ex:a'), nn('urn:ex:q'), { termType: 'Literal', value: 'no datatype here' }),
+      q(nn('urn:ex:a'), nn('urn:ex:r'), new N3Like('مرحبا')),
+    ];
+    assert.strictEqual(s.addAll(new Set(quads)), 3, 'any iterable');
+    const [seven] = s.objects(nn('urn:ex:a'), nn('urn:ex:p'), undefined);
+    assert.deepStrictEqual([seven.value, seven.datatype.value], ['7', 'http://www.w3.org/2001/XMLSchema#integer'], 'a datatype from a getter');
+    const [plain] = s.objects(nn('urn:ex:a'), nn('urn:ex:q'), undefined);
+    assert.strictEqual(plain.datatype.value, 'http://www.w3.org/2001/XMLSchema#string');
+    const [hello] = s.objects(nn('urn:ex:a'), nn('urn:ex:r'), undefined);
+    assert.deepStrictEqual([hello.value, hello.language, hello.direction], ['مرحبا', 'ar', 'rtl']);
+    assert.ok(holos.serialize(quads, 'ntriples', undefined).includes('"7"^^<http://www.w3.org/2001/XMLSchema#integer>'));
+    // What the property path refuses is refused the same way.
+    assert.throws(() => s.addAll([q(nn('not an iri'), nn('urn:ex:p'), nn('urn:ex:o'))]), /not an iri/);
+    // And what match gives back goes in again whole: the store's own round trip.
+    const copy = new holos.Store();
+    try {
+      assert.strictEqual(copy.addAll(s.match(undefined, undefined, undefined, undefined)), 3);
+      assert.strictEqual(copy.dump('nquads'), s.dump('nquads'));
+    } finally {
+      copy.free?.();
+    }
   } finally {
     s.free?.();
   }

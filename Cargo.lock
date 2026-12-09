@@ -1625,6 +1625,7 @@ dependencies = [
  "oxsdatatypes",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "sparesults",
  "spareval",
  "spargebra",
