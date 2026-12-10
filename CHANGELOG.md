@@ -48,6 +48,19 @@ and `tarka/`, for their history before the workspace.
     `unchecked_param_type`, over one `typescript_custom_section` in `holos-wasm/src/rdfjs.rs`.
     `semops-wasm` carries them through its re-exports.
 
+- An OWL 2 RL contradiction names the same terms however the data is written (#104).
+  - `eq-diff1` chose and ordered its pair of individuals by dictionary id, which follows
+    load order. So the same triples written differently named the pair the other way
+    round, and with it the focus node `REA-005` reports in `semops check`, the Python
+    suite and the VS Code extension. rdflib's N-Triples output varies with Python's hash
+    seed, so the suite saw a different focus between runs of the same ontology.
+  - The terms a clash names are now chosen and ordered by value: IRIs and literals by
+    lexical form, blank nodes last, as the suite already sorts. That covers the pair
+    `eq-diff1` and `eq-diff2` keep for an equality class, the two classes of `cax-dw`, the
+    two properties of `prp-pdw`, and which end of an asymmetric pair `prp-asyp` names.
+  - The clash list itself is ordered by rule and then by value, so which clashes fill the
+    report's first thousand no longer depends on load order either.
+
 ## 0.34.1, 9 December 2026
 
 Four fixes the turtle viewer reported against 0.34.0 (#94):

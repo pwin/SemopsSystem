@@ -466,3 +466,70 @@ fn a_consistent_graph_has_no_clashes() {
     );
     assert_eq!(report.clash_count, 0, "{:?}", report.clashes);
 }
+
+/// The local names of each clash's terms, rule by rule.
+fn named(report: &Report) -> Vec<(String, Vec<String>)> {
+    report
+        .clashes
+        .iter()
+        .map(|c| {
+            let terms = c
+                .terms
+                .iter()
+                .map(|t| {
+                    t.to_string()
+                        .trim_start_matches("<http://example.com/")
+                        .trim_end_matches('>')
+                        .to_owned()
+                })
+                .collect();
+            (c.rule.to_owned(), terms)
+        })
+        .collect()
+}
+
+#[test]
+fn a_clash_names_the_same_terms_however_the_data_is_written() {
+    // pwin/SemopsSystem#104: the pair went by dictionary id, so by load order, and REA-005's
+    // focus node with it.
+    let written = [
+        "ex:p a owl:FunctionalProperty . ex:x ex:p ex:a . ex:x ex:p ex:b . ex:a owl:differentFrom ex:b .",
+        "ex:b owl:differentFrom ex:a . ex:x ex:p ex:b . ex:x ex:p ex:a . ex:p a owl:FunctionalProperty .",
+    ];
+    for turtle in written {
+        assert_eq!(
+            named(&clashes(turtle)),
+            [("eq-diff1".to_owned(), vec!["a".to_owned(), "b".to_owned()])],
+            "{turtle}"
+        );
+    }
+    // eq-diff2, an asymmetric property and disjoint classes, each written both ways round.
+    for (one, other, expected) in [
+        (
+            "[] a owl:AllDifferent ; owl:distinctMembers ( ex:y ex:x ) . ex:y owl:sameAs ex:x .",
+            "ex:x owl:sameAs ex:y . [] a owl:AllDifferent ; owl:distinctMembers ( ex:y ex:x ) .",
+            ("eq-diff2", vec!["x", "y"]),
+        ),
+        (
+            "ex:older a owl:AsymmetricProperty . ex:m ex:older ex:n . ex:n ex:older ex:m .",
+            "ex:n ex:older ex:m . ex:m ex:older ex:n . ex:older a owl:AsymmetricProperty .",
+            ("prp-asyp", vec!["m", "older", "n"]),
+        ),
+        (
+            "ex:Dog owl:disjointWith ex:Cat . ex:felix a ex:Dog , ex:Cat .",
+            "ex:felix a ex:Cat , ex:Dog . ex:Cat owl:disjointWith ex:Dog .",
+            ("cax-dw", vec!["felix", "Cat", "Dog"]),
+        ),
+    ] {
+        let expected = vec![(
+            expected.0.to_owned(),
+            expected
+                .1
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect::<Vec<_>>(),
+        )];
+        assert_eq!(named(&clashes(one)), expected, "{one}");
+        assert_eq!(named(&clashes(other)), expected, "{other}");
+    }
+}
