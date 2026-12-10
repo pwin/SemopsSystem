@@ -4,5 +4,6 @@
 doc-valid-idents = [
     "GeoSPARQL", "GeoJSON", "TriG", "RocksDB", "BlobDB", "DBpedia", "SHACL_Engine", "IdP", "NVMe",
     "LineString", "MultiPoint", "MultiLineString", "MultiPolygon", "GeometryCollection",
+    "AusPIX", "rHEALPix", "HEALPix",
     "..",
 ]

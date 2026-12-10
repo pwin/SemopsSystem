@@ -247,6 +247,7 @@ A yes means *this build evaluates it*, not that every edge case of the specifica
 | `geof:ehContains` | GeoSPARQL | ✅ yes | Egenhofer |
 | `geof:rcc8ntpp` | GeoSPARQL | ✅ yes | RCC8 |
 | `geof:buffer` | GeoSPARQL | ✅ yes | **added by HOLOS** |
+| `geof:asDGGS` | GeoSPARQL 1.1 | ✅ yes | **added by HOLOS**: AusPIX (rHEALPix) cells, resolution 10 or a third argument |
 | `geof:boundary` | GeoSPARQL | ✅ yes | **added by HOLOS** |
 | `geof:envelope` | GeoSPARQL | ✅ yes |  |
 | `geof:convexHull` | GeoSPARQL | ✅ yes |  |
@@ -334,14 +335,14 @@ For `fn:`, the SPARQL built-ins cover the same ground under different names:
 
 ## The complete GeoSPARQL set
 
-73 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and
-`geof:boundary` and 28 of GeoSPARQL 1.1's implemented here, six of them aggregates —
+74 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and
+`geof:boundary` and 29 of GeoSPARQL 1.1's implemented here, six of them aggregates —
 and `holos:transform`
 alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and
 `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same
 code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's
-`spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is
-`asDGGS`, which needs a discrete global grid system, and this engine has none.
+`spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74, and all 74 are here:
+`asDGGS` answers in AusPIX, the rHEALPix grid on WGS84 (see `geo_ext/dggs.rs`).
 Eighteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
 the four set operations, where `spargeo`'s answer was narrower than the
 specification's; `length`, `area` and `perimeter`, where it took OGC's units alone
@@ -351,7 +352,7 @@ specification's; `length`, `area` and `perimeter`, where it took OGC's units alo
 answered a different question under the right name. The table above samples
 them; the full list is:
 
-**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - **area** - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - **envelope** - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - **length** - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - **perimeter** - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
+**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - **area** - **asDGGS** - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - **envelope** - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - **length** - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - **perimeter** - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
 
 Names in **bold** are implemented or replaced by HOLOS. `transform` is both
 `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform

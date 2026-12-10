@@ -700,3 +700,39 @@ fn the_set_operations_take_every_kind_of_geometry() {
     ));
     assert!(rows[0].contains("MULTIPOINT"), "{rows:?}");
 }
+
+#[test]
+fn as_dggs_gives_auspix_cells() {
+    // GeoSPARQL 1.1's asDGGS, the last of its 74 functions, in AusPIX's rHEALPix grid.
+    let auspix = "<https://w3id.org/dggs/auspix>";
+    let sydney = format!(r#""POINT(151.2093 -33.8688)"{WKT}"#);
+    let dggs = "^^<http://www.opengis.net/ont/geosparql#dggsLiteral>";
+    // A point is a CELL, at resolution 10 unless told another.
+    assert_eq!(
+        value(&format!("geof:asDGGS({sydney}, {auspix})")),
+        format!("\"<https://w3id.org/dggs/auspix> CELL (R8607062707)\"{dggs}")
+    );
+    assert_eq!(
+        value(&format!("geof:asDGGS({sydney}, {auspix}, 4)")),
+        format!("\"<https://w3id.org/dggs/auspix> CELL (R8607)\"{dggs}")
+    );
+    // The grid may be an xsd:anyURI literal too.
+    assert!(value(&format!(
+        r#"geof:asDGGS({sydney}, "https://w3id.org/dggs/auspix"^^<http://www.w3.org/2001/XMLSchema#anyURI>, 2)"#
+    ))
+    .contains("CELL (R86)"));
+    // Anything else is a CELLLIST of the cells it meets.
+    let area = format!(r#""POLYGON((10 5,12 5,12 6.5,10 6.5,10 5))"{WKT}"#);
+    let cells = value(&format!("geof:asDGGS({area}, {auspix}, 5)"));
+    assert!(
+        cells.starts_with("\"<https://w3id.org/dggs/auspix> CELLLIST (Q31603 "),
+        "{cells}"
+    );
+    assert_eq!(cells.matches("Q316").count(), 36, "36 cells: {cells}");
+    // A grid this engine does not implement, or a resolution past 15, is unbound.
+    assert_eq!(
+        value(&format!("geof:asDGGS({sydney}, <https://example.org/h3>)")),
+        ""
+    );
+    assert_eq!(value(&format!("geof:asDGGS({sydney}, {auspix}, 16)")), "");
+}

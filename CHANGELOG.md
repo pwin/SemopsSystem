@@ -33,6 +33,20 @@ and `tarka/`, for their history before the workspace.
   - GeoJSON and KML answers stay CRS84, the only system they can carry, and
     `holos:transform` and `geof:transform` answer in the system they are told.
   - GeoSPARQL backlog item 9.
+- `geof:asDGGS` answers, in AusPIX, so all 74 of GeoSPARQL 1.1's functions are here. It was the
+  one refused, for want of a discrete global grid system.
+  - AusPIX is Geoscience Australia's grid: rHEALPix on WGS84, its six faces divided three by
+    three at every resolution. The parameters are the reference implementation's,
+    `rhealpixdggs` `WGS84_003`, which the AusPIX repository points to.
+  - `asDGGS(?g, <https://w3id.org/dggs/auspix>)` gives `"<https://w3id.org/dggs/auspix> CELL
+    (R8607062707)"^^geo:dggsLiteral` for a point. Anything else gives a `CELLLIST` of the
+    cells it meets.
+  - GeoSPARQL's signature has no resolution, so the default is 10 (cells about 160 m
+    across). A third argument chooses one from 0 to 15.
+  - Implemented from the papers. Checked cell for cell against `rhealpixdggs` 1.0.0, for 432
+    points at every resolution including both polar caps, and for the cells of three areas.
+  - GeoSPARQL defines only the `CELL` form. `CELLLIST` follows it; no AusPIX document found
+    defines a list form.
 
 ## 0.34.2, 10 December 2026
 

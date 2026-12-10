@@ -22,8 +22,7 @@
 //! that returns a geometry, answers in its input's reference system (`super::in_first_system`).
 //!
 //! `boundingCircle` and `concaveHull` are in `hulls`, the six aggregates in `aggregates`,
-//! and `asGML` and `asKML` in `xml`. `asDGGS` is refused with "not supported": it needs a
-//! discrete global grid system, and this engine implements none.
+//! `asGML` and `asKML` in `xml`, and `asDGGS`, in AusPIX's rHEALPix grid, in `dggs`.
 
 use super::units::{self, Dimension};
 use super::{
