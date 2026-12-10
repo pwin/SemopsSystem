@@ -6,7 +6,7 @@ description: >-
   RWX NFS volume, and scheduled checkpoints.
 type: application
 version: 0.1.0
-appVersion: "0.34.2"
+appVersion: "0.35.0"
 keywords: [rdf, sparql, shacl, triplestore, azure, aks, nfs]
 home: https://github.com/pwin/SemopsSystem
 sources:

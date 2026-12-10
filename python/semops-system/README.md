@@ -83,6 +83,11 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.35.0 completes GeoSPARQL 1.1: `geof:asDGGS` answers in AusPIX's rHEALPix grid, and the
+  set operations take points, lines and mixtures as well as polygons. **A geometry function
+  now answers in its first input's reference system**, as GeoSPARQL 1.1 recommends, where it
+  answered in CRS84: a buffer around a British National Grid point comes back in the grid.
+  `holos:transform` in a query converts an answer to another system.
 - 0.34.2 takes QUDT and EPSG unit IRIs in `geof:length`, `area`, `perimeter`, `distance` and
   `buffer`, where only OGC's were accepted. It reads N-Triples and N-Quads that start with
   RDF 1.2's `VERSION` line. And an OWL 2 RL contradiction (`REA-005` in `check()`,
