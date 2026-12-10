@@ -610,14 +610,33 @@ ex:c <urn:p> <urn:x> .
 
     #[test]
     fn positions_count_from_zero() {
-        let parsed =
-            parse_tolerantly(b"VERSION \"9\"\n", RdfFormat::NTriples, None).expect("parses");
+        let parsed = parse_tolerantly(b"\"x\" <urn:p> <urn:o> .\n", RdfFormat::NTriples, None)
+            .expect("parses");
         let issue = &parsed.issues[0];
         assert_eq!(
             (issue.start, issue.message.contains("line 1")),
             ((0, 0), true),
             "{issue:?}"
         );
+    }
+
+    #[test]
+    fn n_triples_and_n_quads_read_rdf_1_2s_version_directive() {
+        // It was refused as a triple with no subject, though both RDF 1.2 grammars define it.
+        for format in [RdfFormat::NTriples, RdfFormat::NQuads] {
+            let parsed = parse_tolerantly(
+                b"VERSION \"1.2\"\n<urn:a> <urn:p> <urn:o> .\n",
+                format,
+                None,
+            )
+            .expect("parses");
+            assert_eq!(
+                (parsed.quads.len(), parsed.issues.len()),
+                (1, 0),
+                "{format:?}: {:?}",
+                parsed.issues
+            );
+        }
     }
 
     #[test]
