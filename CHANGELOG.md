@@ -3,6 +3,22 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- `geof:union`, `intersection`, `difference` and `symDifference` take every kind of geometry,
+  and so does `geof:aggUnion`, which folds `geof:union`.
+  - `spargeo` read both arguments as polygons and gave up otherwise, so the union of two
+    points, or the part of a road inside a park, was unbound. GeoSPARQL applies the four to
+    any geometry.
+  - Points, lines and mixtures are now answered part by part, as JTS answers them. Points
+    are sets of coordinates. Lines are clipped against polygons, and against each other
+    give their crossings as points and their shared stretches as lines. A result of mixed
+    dimensions keeps the highest dimension whole and the lower ones where they lie outside
+    it, as a `GEOMETRYCOLLECTION`.
+  - Two polygons still take `spargeo`'s path, so their answers are unchanged.
+  - What is approximate: two polygons that only touch still intersect in nothing (the
+    shared edge is not returned). GeoSPARQL backlog item 8.
+
 ## 0.34.2, 10 December 2026
 
 - `parse` ends a short string left open at its line (#101, #103). A `"` or `'` with no closing

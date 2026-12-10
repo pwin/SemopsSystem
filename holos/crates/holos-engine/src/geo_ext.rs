@@ -105,6 +105,7 @@ mod aggregates;
 mod conformance;
 mod geosparql11;
 mod hulls;
+mod setops;
 pub mod units;
 mod xml;
 
@@ -323,7 +324,11 @@ fn snap_to_inputs(result: &Term, args: &[Term]) -> Term {
     Term::Literal(to_literal(&snapped, pick_output_kind(args)))
 }
 
-/// Runs one of `spargeo`'s set operations and snaps the result back onto its inputs.
+/// Runs a set operation and snaps the result back onto its inputs.
+///
+/// Two polygonal arguments go to `spargeo`, as they always did; anything else (points,
+/// lines, a mixture, or polygons `spargeo` cannot read) is answered by `setops`, which
+/// `spargeo` would have left unbound (GeoSPARQL backlog item 8).
 ///
 /// The arguments are moved into CRS84 first and both steps then see the moved ones, which
 /// matters for the second step as much as the first: snapping compares the output against
@@ -334,7 +339,28 @@ fn snap_to_inputs(result: &Term, args: &[Term]) -> Term {
 fn set_operation(local: &str, args: &[Term]) -> Option<Term> {
     let rewritten = to_crs84(args);
     let args = rewritten.as_deref().unwrap_or(args);
-    let result = spargeo_function(local)?(args)?;
+    let [a, b] = args else {
+        return None;
+    };
+    let (ga, gb) = (extract_geometry(a)?, extract_geometry(b)?);
+    let polygons = setops::Parts::of(&ga).only_polygons() && setops::Parts::of(&gb).only_polygons();
+    let spargeo = if polygons {
+        spargeo_function(local).and_then(|f| f(args))
+    } else {
+        None
+    };
+    let result = if let Some(result) = spargeo {
+        result
+    } else {
+        let geometry = match local {
+            "union" => setops::union(&ga, &gb),
+            "intersection" => setops::intersection(&ga, &gb),
+            "difference" => setops::difference(&ga, &gb),
+            "symDifference" => setops::sym_difference(&ga, &gb),
+            _ => return None,
+        };
+        Term::Literal(to_literal(&geometry, pick_output_kind(args)))
+    };
     Some(snap_to_inputs(&result, args))
 }
 

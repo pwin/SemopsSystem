@@ -17,8 +17,8 @@
 //! geometry makes the whole aggregate unbound, as an error does for `SUM`; an empty group
 //! has no geometry to answer with, and is unbound too.
 //!
-//! **`aggUnion` is `geof:union` folded**, so the two agree, and like it answers for polygons
-//! only: the set operations come from `spargeo`, which unions polygonal geometries alone.
+//! **`aggUnion` is `geof:union` folded**, so the two agree, and like it takes every kind of
+//! geometry: points, lines, polygons and mixtures (see `super::setops`).
 //!
 //! **`aggConcaveHull` takes the geometry alone.** GeoSPARQL writes it with a second argument,
 //! `targetPercent`, but defines it nowhere: no base, range or default. And `spargebra`, like
