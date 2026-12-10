@@ -1135,10 +1135,11 @@ fn main() {
          code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
          `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is\n\
          `asDGGS`, which needs a discrete global grid system, and this engine has none.\n\
-         Seventeen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
+         Eighteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's; `length`, `area` and `perimeter`, where it took OGC's units alone\n\
-         (see *Units of measure* below); and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
+         (see *Units of measure* below); `envelope`, taken in the literal's own system as\n\
+         `minX` and its kin are; and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,\n\
          `ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it\n\
          answered a different question under the right name. The table above samples\n\
          them; the full list is:\n"
@@ -1175,7 +1176,9 @@ fn main() {
          operation.\n\n\
          Every one of them reads WKT, GeoJSON, GML and KML literals, in **CRS84, EPSG:4326,\n\
          EPSG:27700 and EPSG:3857**, converting to CRS84 on the way in, so data published on the British\n\
-         National Grid can be queried against data in degrees. An unrecognised reference\n\
+         National Grid can be queried against data in degrees. A new geometry is given back\n\
+         in the system of the first geometry it was made from (GeoSPARQL 1.1 §10.9.1); GeoJSON\n\
+         and KML answers stay CRS84, the only system they can carry. An unrecognised reference\n\
          system is refused rather than assumed to be CRS84. See `crates/holos-engine/src/crs.rs`\n\
          for the transformations and the accuracy they are good for."
     );

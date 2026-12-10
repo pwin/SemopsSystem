@@ -342,15 +342,16 @@ alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and
 code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's
 `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is
 `asDGGS`, which needs a discrete global grid system, and this engine has none.
-Seventeen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
+Eighteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and
 the four set operations, where `spargeo`'s answer was narrower than the
 specification's; `length`, `area` and `perimeter`, where it took OGC's units alone
-(see *Units of measure* below); and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
+(see *Units of measure* below); `envelope`, taken in the literal's own system as
+`minX` and its kin are; and `ehOverlap`, `ehCovers`, `ehCoveredBy`, `ehInside`,
 `ehContains`, `isSimple`, `coordinateDimension` and `spatialDimension`, where it
 answered a different question under the right name. The table above samples
 them; the full list is:
 
-**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - **area** - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - envelope - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - **length** - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - **perimeter** - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
+**aggBoundingBox** - **aggBoundingCircle** - **aggCentroid** - **aggConcaveHull** - **aggConvexHull** - **aggUnion** - **area** - **asGML** - asGeoJSON - **asKML** - **asWKT** - **boundary** - **boundingCircle** - **buffer** - centroid - **concaveHull** - convexHull - **coordinateDimension** - **difference** - dimension - **distance** - **ehContains** - **ehCoveredBy** - **ehCovers** - ehDisjoint - ehEquals - **ehInside** - ehMeet - **ehOverlap** - **envelope** - **geometryN** - **geometryType** - **getSRID** - **intersection** - **is3D** - isEmpty - **isMeasured** - **isSimple** - **length** - **maxX** - **maxY** - **maxZ** - **metricArea** - **metricBuffer** - **metricDistance** - **metricLength** - **metricPerimeter** - **minX** - **minY** - **minZ** - **numGeometries** - **perimeter** - rcc8dc - rcc8ec - rcc8eq - rcc8ntpp - rcc8ntppi - rcc8po - rcc8tpp - rcc8tppi - relate - sfContains - sfCrosses - sfDisjoint - sfEquals - sfIntersects - sfOverlaps - sfTouches - sfWithin - **spatialDimension** - **symDifference** - **transform** - **union**
 
 Names in **bold** are implemented or replaced by HOLOS. `transform` is both
 `holos:transform`, which this engine added when GeoSPARQL 1.0 had no transform
@@ -359,7 +360,9 @@ operation.
 
 Every one of them reads WKT, GeoJSON, GML and KML literals, in **CRS84, EPSG:4326,
 EPSG:27700 and EPSG:3857**, converting to CRS84 on the way in, so data published on the British
-National Grid can be queried against data in degrees. An unrecognised reference
+National Grid can be queried against data in degrees. A new geometry is given back
+in the system of the first geometry it was made from (GeoSPARQL 1.1 §10.9.1); GeoJSON
+and KML answers stay CRS84, the only system they can carry. An unrecognised reference
 system is refused rather than assumed to be CRS84. See `crates/holos-engine/src/crs.rs`
 for the transformations and the accuracy they are good for.
 

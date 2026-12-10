@@ -18,6 +18,21 @@ and `tarka/`, for their history before the workspace.
   - Two polygons still take `spargeo`'s path, so their answers are unchanged.
   - What is approximate: two polygons that only touch still intersect in nothing (the
     shared edge is not returned). GeoSPARQL backlog item 8.
+- A new geometry is given back in the reference system of the first geometry it was made from,
+  as GeoSPARQL 1.1 §10.9.1 recommends. Before, every answer was CRS84 whatever went in. A
+  buffer around a British National Grid point is now in the grid, and a union of a grid
+  polygon with a CRS84 one is in the grid, the first.
+  - The computation stays in CRS84, since one call may mix systems; only the answer moves.
+  - The round trip through CRS84 is 1.2 mm out in the British National Grid (measured; the
+    datum shift is an approximation, applied each way). So a coordinate that comes back
+    within 5 mm of one of the input's own is snapped to it, and a vertex a union preserved
+    is the input's vertex exactly: `sfTouches` still composes with computed geometry.
+  - `geof:envelope`, `geof:aggBoundingBox` and the two hulls compute in the literal's own
+    system, as `minX` and its kin already did, since a CRS84 box moved into the grid would
+    come back skewed. `envelope` is HOLOS's now, not `spargeo`'s.
+  - GeoJSON and KML answers stay CRS84, the only system they can carry, and
+    `holos:transform` and `geof:transform` answer in the system they are told.
+  - GeoSPARQL backlog item 9.
 
 ## 0.34.2, 10 December 2026
 

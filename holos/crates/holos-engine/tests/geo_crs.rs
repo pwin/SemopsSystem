@@ -183,23 +183,127 @@ fn a_metre_buffer_around_a_grid_point_reaches_the_right_distance() {
     }
 }
 
-/// One of the 43 functions this crate does not implement, working on grid data.
+/// One of the functions this crate borrows from `spargeo`, working on grid data.
 ///
-/// `geof:envelope` comes from `spargeo`, which refuses anything that is not CRS84. It works
+/// `geof:convexHull` comes from `spargeo`, which refuses anything that is not CRS84. It works
 /// here only because every borrowed function is registered through `geo_ext::crs_aware`, so
-/// this test fails the moment that wrapper is dropped.
+/// this test fails the moment that wrapper is dropped. And the hull is given in the grid,
+/// the polygon's own system (GeoSPARQL 1.1 §10.9.1), its corners the polygon's own.
 #[test]
 fn a_borrowed_spargeo_function_reads_the_grid_too() {
+    let found = rows(
+        "SELECT ?wkt WHERE {
+           ex:southWalesGrid geo:asWKT ?area .
+           BIND(STR(geof:convexHull(?area)) AS ?wkt)
+         }",
+    );
+    assert_eq!(found.len(), 1);
+    assert!(found[0].contains("EPSG/0/27700"), "{}", found[0]);
+    for corner in [
+        "303000 168000",
+        "331000 168000",
+        "331000 213000",
+        "303000 213000",
+    ] {
+        assert!(found[0].contains(corner), "{corner} in {}", found[0]);
+    }
+}
+
+/// The envelope is the grid's box, not a CRS84 box moved into the grid: a box aligned with
+/// one system's axes is skewed in the other's.
+#[test]
+fn the_envelope_is_taken_in_the_literals_own_system() {
     let found = rows(
         "SELECT ?wkt WHERE {
            ex:southWalesGrid geo:asWKT ?area .
            BIND(STR(geof:envelope(?area)) AS ?wkt)
          }",
     );
-    assert_eq!(found.len(), 1);
-    // The envelope of the grid polygon, expressed in degrees, spans roughly -3.4 to -3.0.
-    assert!(found[0].contains("-3.4"), "{}", found[0]);
-    assert!(found[0].contains("POLYGON"), "{}", found[0]);
+    assert_eq!(
+        found,
+        ["wkt=\"<http://www.opengis.net/def/crs/EPSG/0/27700> POLYGON((331000 168000,331000 213000,303000 213000,303000 168000,331000 168000))\""]
+    );
+}
+
+/// GeoSPARQL 1.1 §10.9.1: "Functions returning a new geometry literal should follow the SRS
+/// defined in the literal format of the first geometry literal input parameter." They were
+/// all given in CRS84.
+#[test]
+fn a_new_geometry_is_given_in_its_first_inputs_system() {
+    let grid = |wkt: &str| {
+        format!(r#""<http://www.opengis.net/def/crs/EPSG/0/27700> {wkt}"^^geo:wktLiteral"#)
+    };
+    let value = |expression: &str| -> String {
+        let found = rows(&format!(
+            "SELECT ?v WHERE {{ BIND(STR({expression}) AS ?v) }}"
+        ));
+        found[0]
+            .trim_start_matches("v=\"")
+            .trim_end_matches('"')
+            .to_owned()
+    };
+    // A buffer around a grid point is in the grid.
+    let buffer = value(&format!(
+        "geof:buffer({}, 100, uom:metre)",
+        grid("POINT(318086.06 176511.05)")
+    ));
+    assert!(
+        buffer.starts_with("<http://www.opengis.net/def/crs/EPSG/0/27700> MULTIPOLYGON"),
+        "{buffer}"
+    );
+    // The union of two squares sharing an edge is in the grid, its corners exactly the inputs'
+    // (the round trip through CRS84 is a millimetre out, and is snapped back), so a third square
+    // that touched one still touches the union.
+    let a = grid(
+        "POLYGON((300000 170000, 301000 170000, 301000 171000, 300000 171000, 300000 170000))",
+    );
+    let d = grid(
+        "POLYGON((301000 170000, 302000 170000, 302000 171000, 301000 171000, 301000 170000))",
+    );
+    let c = grid(
+        "POLYGON((300000 171000, 301000 171000, 301000 172000, 300000 172000, 300000 171000))",
+    );
+    let union = value(&format!("geof:union({a}, {d})"));
+    assert!(
+        union.starts_with("<http://www.opengis.net/def/crs/EPSG/0/27700>"),
+        "{union}"
+    );
+    for corner in [
+        "300000 170000",
+        "302000 170000",
+        "302000 171000",
+        "300000 171000",
+    ] {
+        assert!(union.contains(corner), "{corner} in {union}");
+    }
+    assert_eq!(
+        value(&format!("geof:sfTouches({c}, geof:union({a}, {d}))")),
+        "true"
+    );
+    // GeoJSON can only be CRS84, so a GeoJSON input still gives GeoJSON.
+    let geojson = value(
+        r#"geof:buffer("{\"type\":\"Point\",\"coordinates\":[-3.18,51.48]}"^^geo:geoJSONLiteral, 100, uom:metre)"#,
+    );
+    assert!(geojson.contains("Polygon"), "{geojson}");
+    // A transform is told its system, and keeps it.
+    let crs84 = value(&format!(
+        "holos:transform({}, <http://www.opengis.net/def/crs/OGC/1.3/CRS84>)",
+        grid("POINT(318086.06 176511.05)")
+    ));
+    assert!(crs84.contains("CRS84"), "{crs84}");
+    // An aggregate answers in its first geometry's system, the box being the grid's own.
+    let found = rows(&format!(
+        "SELECT (STR(geof:aggBoundingBox(?g)) AS ?box) (STR(geof:aggUnion(?g)) AS ?all) WHERE {{
+           VALUES ?g {{ {a} {d} }} }}"
+    ));
+    assert!(
+        found[0].contains("box=\"<http://www.opengis.net/def/crs/EPSG/0/27700> POLYGON((302000 170000,302000 171000,300000 171000,300000 170000,302000 170000))\""),
+        "{found:?}"
+    );
+    assert!(
+        found[0].contains("all=\"<http://www.opengis.net/def/crs/EPSG/0/27700>"),
+        "{found:?}"
+    );
 }
 
 /// The four set operations take the same route, and need their own test because they take
