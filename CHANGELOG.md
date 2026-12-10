@@ -3,9 +3,9 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.34.2, 10 December 2026
 
-- `parse` ends a short string left open at its line (#101). A `"` or `'` with no closing
+- `parse` ends a short string left open at its line (#101, #103). A `"` or `'` with no closing
   quote, the commonest state of a document mid-edit, lost every statement after it without a
   word. The lexer asked for input to the end of the document, or read on to the next quote,
   after which every quote paired with the wrong partner. Turtle allows no line break in a
@@ -19,7 +19,7 @@ and `tarka/`, for their history before the workspace.
   - This is a second change to `vendor/oxttl`, in its lexer and recovery; see its
     `PROVENANCE.md`.
 - `geof:length`, `area`, `perimeter`, `distance` and `buffer` take QUDT and EPSG unit IRIs as
-  well as OGC's (#99).
+  well as OGC's (#99, #105).
   - spargeo read OGC's spellings alone. A unit from QUDT, the vocabulary GeoSPARQL 1.1
     recommends (§10.3), was an invalid argument: in a `BIND` it left the column empty, and
     in a `FILTER` it removed the row, with nothing to say why.
@@ -33,7 +33,7 @@ and `tarka/`, for their history before the workspace.
   - A unit not in the table, or of the wrong kind, is still an invalid argument (§10.9.1).
   - `holos/SPARQL-SURFACE.md` lists every unit, each probed against a live store.
 - The wasm packages' TypeScript declarations name their shapes, where every structured value
-  was `any` (#100).
+  was `any` (#100, #106).
   - **Results are exact:** `Term` (`NamedNode`, `BlankNode`, `Literal`, `TripleTerm`),
     `Quad`, `ParseResult` and `ParseError`, `QueryResult` (with `SelectResult`, `SelectRow`
     and its `variables`), `FederatedPass`, `UpdateReport`, and `EntailReport` with its
@@ -52,8 +52,8 @@ and `tarka/`, for their history before the workspace.
   own. It was refused as a triple without a subject, though both RDF 1.2 grammars define it
   (`statement ::= directive | triple`) and Turtle and TriG already read theirs. As the
   grammar says, it is case-sensitive, takes a quoted string, and stands alone on its line.
-  A third change to `vendor/oxttl`, in `src/line_formats.rs`.
-- An OWL 2 RL contradiction names the same terms however the data is written (#104).
+  A third change to `vendor/oxttl`, in `src/line_formats.rs` (#107).
+- An OWL 2 RL contradiction names the same terms however the data is written (#104, #108).
   - `eq-diff1` chose and ordered its pair of individuals by dictionary id, which follows
     load order. So the same triples written differently named the pair the other way
     round, and with it the focus node `REA-005` reports in `semops check`, the Python
