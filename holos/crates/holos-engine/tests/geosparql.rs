@@ -665,3 +665,38 @@ fn a_measurement_takes_qudt_and_epsg_units_as_well_as_ogc() {
     assert_eq!(number(&format!("geof:length({line}, {qudt}M2>)")), None);
     assert_eq!(number(&format!("geof:area({square}, {qudt}FUR>)")), None);
 }
+
+#[test]
+fn the_set_operations_take_every_kind_of_geometry() {
+    // GeoSPARQL backlog item 8: spargeo read both arguments as polygons and left anything
+    // else unbound.
+    let pt = |x: u32, y: u32| format!(r#""POINT({x} {y})"{WKT}"#);
+    let line = format!(r#""LINESTRING(-1 1, 3 1)"{WKT}"#);
+    let square = format!(r#""POLYGON((0 0, 0 2, 2 2, 2 0, 0 0))"{WKT}"#);
+    let union = value(&format!("geof:union({}, {})", pt(1, 1), pt(2, 2)));
+    assert!(union.contains("MULTIPOINT"), "{union}");
+    let clipped = value(&format!("geof:intersection({line}, {square})"));
+    assert!(clipped.contains("LINESTRING(0 1,2 1)"), "{clipped}");
+    let outside = value(&format!("geof:difference({line}, {square})"));
+    assert!(outside.contains("MULTILINESTRING"), "{outside}");
+    let both = value(&format!("geof:symDifference({}, {})", pt(1, 1), pt(1, 1)));
+    assert_eq!(
+        value(&format!("geof:isEmpty({both})")),
+        "\"true\"^^<http://www.w3.org/2001/XMLSchema#boolean>",
+        "a point minus itself is empty: {both}"
+    );
+    // Polygons with polygons are still spargeo's.
+    let squares = value(&format!(
+        r#"geof:union({square}, "POLYGON((2 0, 2 2, 4 2, 4 0, 2 0))"{WKT})"#
+    ));
+    assert!(squares.contains("POLYGON"), "{squares}");
+    // And aggUnion, which folds geof:union, gathers points now too.
+    let rows = rows(&format!(
+        r#"{PREFIXES} SELECT (geof:aggUnion(?g) AS ?r) WHERE {{
+             VALUES ?g {{ {} {} {} }} }}"#,
+        pt(1, 1),
+        pt(2, 2),
+        pt(1, 1)
+    ));
+    assert!(rows[0].contains("MULTIPOINT"), "{rows:?}");
+}

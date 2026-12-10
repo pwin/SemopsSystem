@@ -1602,7 +1602,11 @@ hull, envelope, the set operations and the GeoJSON accessor. HOLOS adds **2 more
 
 `geof:union`, `geof:intersection`, `geof:difference` and `geof:symDifference` are
 `spargeo`'s implementations called through a wrapper in `geo_ext`, because their output
-needed correcting.
+needed correcting. For two polygonal arguments, that is. `spargeo` reads both arguments as
+polygons and gives up otherwise, so points, lines and mixtures are answered by
+`geo_ext/setops.rs` instead, part by part as JTS answers them: the highest dimension whole,
+the lower ones where they lie outside it, as a `GEOMETRYCOLLECTION` when more than one
+dimension remains. Both paths go through the same snapping, below.
 
 `geo`'s boolean operations go through `i_overlay`, which works on an integer grid and
 converts back on the way out. Coordinates that are exactly representable survive; the rest
