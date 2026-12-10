@@ -995,8 +995,84 @@ struct Found {
     terms: Vec<TermId>,
 }
 
-/// The rules whose conclusion is `false`, over the finished closure.
-fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
+/// How clashes order the terms they name: by value, never by dictionary id.
+///
+/// Ids are issued in the order terms are loaded, so ordering by them made which individual a
+/// clash names first, the focus node `REA-005` reports, depend on how a file happened to be
+/// written (pwin/SemopsSystem#104). rdflib's N-Triples output follows Python's hash seed, so
+/// the same ontology named a different individual between runs. IRIs and literals go by
+/// their lexical form, a tie between kinds by the N-Triples form, and blank nodes after them
+/// by label. The Ontology Quality Suite sorts the same way.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct ValueKey {
+    blank: bool,
+    lexical: String,
+    written: String,
+}
+
+/// Each term's [`ValueKey`], decoded once.
+struct ByValue<'e> {
+    engine: &'e Engine,
+    keys: std::cell::RefCell<FxHashMap<TermId, ValueKey>>,
+}
+
+impl<'e> ByValue<'e> {
+    fn new(engine: &'e Engine) -> Self {
+        Self {
+            engine,
+            keys: std::cell::RefCell::default(),
+        }
+    }
+
+    fn key(&self, id: TermId) -> ValueKey {
+        if let Some(key) = self.keys.borrow().get(&id) {
+            return key.clone();
+        }
+        let key = match self.engine.store().decode_term(id).ok().flatten() {
+            Some(oxrdf::Term::NamedNode(n)) => ValueKey {
+                blank: false,
+                lexical: n.as_str().to_owned(),
+                written: n.to_string(),
+            },
+            Some(oxrdf::Term::Literal(l)) => ValueKey {
+                blank: false,
+                lexical: l.value().to_owned(),
+                written: l.to_string(),
+            },
+            Some(oxrdf::Term::BlankNode(b)) => ValueKey {
+                blank: true,
+                lexical: b.as_str().to_owned(),
+                written: b.to_string(),
+            },
+            Some(other) => ValueKey {
+                blank: false,
+                lexical: other.to_string(),
+                written: other.to_string(),
+            },
+            // A term the store cannot decode: last, by its id, so the order is still total.
+            None => ValueKey {
+                blank: true,
+                lexical: String::new(),
+                written: format!("{:020}", id.to_raw()),
+            },
+        };
+        self.keys.borrow_mut().insert(id, key.clone());
+        key
+    }
+
+    /// The two in value order.
+    fn pair(&self, a: TermId, b: TermId) -> (TermId, TermId) {
+        if self.key(a) <= self.key(b) {
+            (a, b)
+        } else {
+            (b, a)
+        }
+    }
+}
+
+/// The rules whose conclusion is `false`, over the finished closure, ordered by rule and then
+/// by the [`ValueKey`]s of the terms each names.
+fn clashes(g: &Graph, v: &Vocab, sc: &Schema, order: &ByValue<'_>) -> Vec<Found> {
     let mut found = Vec::new();
     let mut add = |rule: &'static str, terms: Vec<TermId>| found.push(Found { rule, terms });
     // cls-nothing2
@@ -1007,6 +1083,7 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
     for &(c1, c2) in &sc.disjoint_classes {
         for &x in g.subjects(v.ty, c1) {
             if g.has(x, v.ty, c2) {
+                let (c1, c2) = order.pair(c1, c2);
                 add("cax-dw", vec![x, c1, c2]);
             }
         }
@@ -1020,18 +1097,21 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
         }
     }
     // A term's equality class, named by its least member: the closure holds `owl:sameAs`
-    // symmetric and transitive, so a term's objects under it are the whole class.
+    // symmetric and transitive, so a term's objects under it are the whole class. Only for
+    // telling classes apart, which any member would do; the terms a clash names are chosen
+    // by value, below.
     let class = |x: TermId| -> TermId { g.objects(x, v.same_as).iter().copied().fold(x, Ord::min) };
     // eq-diff1. With eq-ref left out, `x owl:differentFrom x` is checked directly. Equality
     // replacement copies a differentFrom onto every equal term, so `a sameAs b . a
     // differentFrom b` also yields `a differentFrom a` and `b differentFrom b`: three pairs,
     // one contradiction. It is reported once per pair of classes, by two distinct terms when
-    // there are any, and by the least ids, so a run reports the same pair every time.
+    // there are any, and by the least by value, so the same data names the same pair
+    // however it is written.
     let mut by_class: FxHashMap<(TermId, TermId), (TermId, TermId)> = FxHashMap::default();
     for &(x, y) in g.with(v.different_from) {
         if x == y || g.has(x, v.same_as, y) {
-            let candidate = pair(x, y);
-            let rank = |(a, b): (TermId, TermId)| (a == b, a, b);
+            let candidate = order.pair(x, y);
+            let rank = |(a, b): (TermId, TermId)| (a == b, order.key(a), order.key(b));
             by_class
                 .entry(pair(class(x), class(y)))
                 .and_modify(|kept| {
@@ -1042,18 +1122,17 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
                 .or_insert(candidate);
         }
     }
-    let mut kept: Vec<_> = by_class.into_values().collect();
-    kept.sort_unstable();
-    for (x, y) in kept {
+    for (x, y) in by_class.into_values() {
         add("eq-diff1", vec![x, y]);
     }
     // eq-diff2, eq-diff3: likewise once per pair of classes, so three members that are all
-    // one individual are one contradiction.
+    // one individual are one contradiction, the pair in value order.
     let mut seen = FxHashSet::default();
     for members in &sc.all_different {
         for (i, &x) in members.iter().enumerate() {
             for &y in &members[i + 1..] {
                 if (x == y || g.has(x, v.same_as, y)) && seen.insert(pair(class(x), class(y))) {
+                    let (x, y) = order.pair(x, y);
                     add("eq-diff2", vec![x, y]);
                 }
             }
@@ -1070,7 +1149,8 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
     // prp-asyp
     for &p in &sc.asymmetric {
         for &(x, y) in g.with(p) {
-            if x.to_raw() <= y.to_raw() && g.has(y, p, x) {
+            // Each pair once, named from the end that is first by value.
+            if g.has(y, p, x) && order.key(x) <= order.key(y) {
                 add("prp-asyp", vec![x, p, y]);
             }
         }
@@ -1079,6 +1159,7 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
     for &(p1, p2) in &sc.disjoint_props {
         for &(x, y) in g.with(p1) {
             if g.has(x, p2, y) {
+                let (p1, p2) = order.pair(p1, p2);
                 add("prp-pdw", vec![x, p1, p2, y]);
             }
         }
@@ -1099,6 +1180,19 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema) -> Vec<Found> {
             }
         }
     }
+    // The rules in the order above, each rule's clashes by value: the report keeps only the
+    // first thousand, and which those are should not depend on load order either.
+    let mut rank: FxHashMap<&'static str, usize> = FxHashMap::default();
+    for f in &found {
+        let next = rank.len();
+        rank.entry(f.rule).or_insert(next);
+    }
+    found.sort_by_cached_key(|f| {
+        (
+            rank[f.rule],
+            f.terms.iter().map(|&t| order.key(t)).collect::<Vec<_>>(),
+        )
+    });
     found
 }
 
@@ -1284,7 +1378,7 @@ pub(super) fn closure(
     over(&g)?;
 
     let schema = Schema::build(&g, &v, &rdfs, engine);
-    let found = clashes(&g, &v, &schema);
+    let found = clashes(&g, &v, &schema, &ByValue::new(engine));
     let clash_count = found.len();
     let clashes = found
         .iter()

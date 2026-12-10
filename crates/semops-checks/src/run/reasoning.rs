@@ -218,8 +218,15 @@ mod tests {
         assert_eq!(f.len(), 1, "{f:?}");
         let (id, focus, values, message) = &f[0];
         assert_eq!(id, "REA-005");
-        assert!(focus.ends_with("/a") || focus.ends_with("/b"), "{focus}");
+        // The pair in value order, whatever the load order (pwin/SemopsSystem#104).
+        assert!(focus.ends_with("/a"), "{focus}");
         assert_eq!(values.len(), 1);
+        assert_eq!(values[0], "<http://example.com/b>");
+        let f = findings("ex:b owl:differentFrom ex:a . ex:b owl:sameAs ex:a .");
+        assert!(
+            f[0].1.ends_with("/a") && f[0].2[0] == "<http://example.com/b>",
+            "{f:?}"
+        );
         assert!(
             message.contains("owl:sameAs and owl:differentFrom"),
             "{message}"

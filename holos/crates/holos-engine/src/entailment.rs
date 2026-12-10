@@ -111,7 +111,10 @@ pub struct Clash {
     pub message: String,
     /// The terms the rule matched, in the rule's order: for `eq-diff1` the two individuals,
     /// for `cax-dw` the individual and the two classes, and so on. What a caller needs to
-    /// report the clash as its own finding, without reading the message.
+    /// report the clash as its own finding, without reading the message. Where the rule's
+    /// terms are a pair either way round (the two individuals, the two disjoint classes),
+    /// they come in value order: IRIs and literals by lexical form, blank nodes last. So the
+    /// same data names the same terms however it is written.
     pub terms: Vec<oxrdf::Term>,
 }
 
