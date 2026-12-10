@@ -37,6 +37,9 @@ enum NQuadsState {
     RecoverToLineJump,
     #[cfg(feature = "rdf-12")]
     AfterQuotedTriple,
+    /// Added in SemOps System: after `VERSION`, its quoted version specifier.
+    #[cfg(feature = "rdf-12")]
+    ExpectVersionSpecifier,
 }
 
 impl RuleRecognizer for NQuadsRecognizer {
@@ -84,6 +87,15 @@ impl RuleRecognizer for NQuadsRecognizer {
                     N3Token::BlankNodeLabel(s) => {
                         self.subjects.push(BlankNode::new_unchecked(s).into());
                         self.stack.push(NQuadsState::ExpectPredicate);
+                        self
+                    }
+                    // Added in SemOps System: RDF 1.2's version directive (N-Triples and
+                    // N-Quads §5.3, `statement ::= directive | triple`), `VERSION "1.2"` on a
+                    // line of its own, with no dot. Case-sensitive, unlike Turtle's, and only
+                    // where a statement starts, never inside a triple term.
+                    #[cfg(feature = "rdf-12")]
+                    N3Token::PlainKeyword("VERSION") if self.stack.is_empty() => {
+                        self.stack.push(NQuadsState::ExpectVersionSpecifier);
                         self
                     }
                     _ => self.error(
@@ -331,6 +343,20 @@ impl RuleRecognizer for NQuadsRecognizer {
                 }
                 self
             }
+            #[cfg(feature = "rdf-12")]
+            NQuadsState::ExpectVersionSpecifier => {
+                let TokenOrLineJump::Token(N3Token::String(_)) = token else {
+                    return self.error(
+                        context,
+                        results,
+                        errors,
+                        token,
+                        "The VERSION directive should be followed by a quoted string like \"1.2\"",
+                    );
+                };
+                self.stack.push(NQuadsState::ExpectLineJump);
+                self
+            }
         }
     }
 
@@ -415,5 +441,64 @@ impl NQuadsRecognizer {
             object: self.objects.pop().unwrap(),
             graph_name,
         })
+    }
+}
+
+// Added in SemOps System: RDF 1.2's version directive in N-Triples and N-Quads.
+#[cfg(test)]
+#[cfg(feature = "rdf-12")]
+mod semops_version_tests {
+    use crate::{NQuadsParser, NTriplesParser};
+
+    /// How many triples, and how many errors.
+    fn n_triples(text: &str) -> (usize, usize) {
+        let (mut triples, mut errors) = (0, 0);
+        for result in NTriplesParser::new().for_slice(text) {
+            match result {
+                Ok(_) => triples += 1,
+                Err(_) => errors += 1,
+            }
+        }
+        (triples, errors)
+    }
+
+    #[test]
+    fn a_version_directive_is_read_and_says_nothing_about_the_data() {
+        assert_eq!(
+            n_triples("VERSION \"1.2\"\n<urn:a> <urn:p> <urn:o> .\n"),
+            (1, 0)
+        );
+        // Anywhere a statement may start, and with any specifier, as Turtle's.
+        assert_eq!(
+            n_triples(
+                "<urn:a> <urn:p> <urn:o> .\nVERSION \"1.2-basic\" # a comment\n<urn:b> <urn:p> <urn:o> .\n"
+            ),
+            (2, 0)
+        );
+        let quads: Vec<_> = NQuadsParser::new()
+            .for_slice("VERSION \"1.2\"\n<urn:a> <urn:p> <urn:o> <urn:g> .\n")
+            .collect();
+        assert_eq!(quads.len(), 1);
+        assert!(quads[0].is_ok(), "{:?}", quads[0]);
+    }
+
+    #[test]
+    fn a_malformed_version_directive_costs_only_its_line() {
+        // Case-sensitive in N-Triples, unlike Turtle.
+        assert_eq!(
+            n_triples("version \"1.2\"\n<urn:a> <urn:p> <urn:o> .\n"),
+            (1, 1)
+        );
+        // The specifier is a quoted string.
+        assert_eq!(
+            n_triples("VERSION 1.2\n<urn:a> <urn:p> <urn:o> .\n"),
+            (1, 1)
+        );
+        // One statement to a line: reported, and the triple after it still read, as
+        // upstream reads a second triple written on one line.
+        assert_eq!(
+            n_triples("VERSION \"1.2\" <urn:a> <urn:p> <urn:o> .\n<urn:b> <urn:p> <urn:o> .\n"),
+            (2, 1)
+        );
     }
 }

@@ -48,6 +48,12 @@ and `tarka/`, for their history before the workspace.
     `unchecked_param_type`, over one `typescript_custom_section` in `holos-wasm/src/rdfjs.rs`.
     `semops-wasm` carries them through its re-exports.
 
+- N-Triples and N-Quads read RDF 1.2's version directive, `VERSION "1.2"` on a line of its
+  own. It was refused as a triple without a subject, though both RDF 1.2 grammars define it
+  (`statement ::= directive | triple`) and Turtle and TriG already read theirs. As the
+  grammar says, it is case-sensitive, takes a quoted string, and stands alone on its line.
+  A third change to `vendor/oxttl`, in `src/line_formats.rs`.
+
 ## 0.34.1, 9 December 2026
 
 Four fixes the turtle viewer reported against 0.34.0 (#94):
