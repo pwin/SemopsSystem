@@ -1678,10 +1678,29 @@ than one datum with a flag.
 work. Two operands reach a function already in the same space, so
 `geof:distance(?grid_point, ?gps_point, uom:metre)` is an ordinary distance rather than a
 category error, and the 43 functions this project did not write gain the same reach: a
-wrapper rewrites their arguments before `spargeo` sees them, rather than 43 patches. Output
-is always CRS84; `holos:transform(?geom, ?crs)` converts it back, and is in this project's
-own namespace because putting a transform function in `geof:` would claim an OGC sanction it
-does not have.
+wrapper rewrites their arguments before `spargeo` sees them, rather than 43 patches.
+
+**And every new geometry is given back in the system of the first geometry it was made
+from**, as GeoSPARQL 1.1 §10.9.1 recommends ("Functions returning a new geometry literal
+should follow the SRS defined in the literal format of the first geometry literal input
+parameter"). A buffer around a grid point is in the grid; a union of a grid polygon with a
+CRS84 one is in the grid, the first. Before, every answer was CRS84 (GeoSPARQL backlog
+item 9). The computation stays in CRS84, since one call may mix systems,
+and only the answer moves, in `geo_ext::in_first_system`. Two details make that safe:
+
+- The round trip does not quite close in every system: measured, 1.2 mm in the British
+  National Grid (the datum shift is an approximation, applied each way), a micrometre in
+  UTM. So a coordinate that comes back within 5 mm of one of the input's own coordinates
+  becomes it exactly. A vertex a union preserved is the input's vertex again, and
+  `sfTouches` still composes with computed geometry in the grid as it does in degrees.
+- What a box means depends on the axes, so `geof:envelope`, `geof:aggBoundingBox` and the
+  two hulls compute in the literal's own system, as `minX` and its kin already did: a CRS84
+  box moved into the grid would come back skewed.
+
+GeoJSON can only be CRS84 (RFC 7946) and KML is CRS84 by definition, so those answers stay
+CRS84. `holos:transform(?geom, ?crs)`, and `geof:transform` under GeoSPARQL 1.1's name,
+answer in the system they are told. `holos:transform` is in this project's own namespace
+because putting a transform function in `geof:` would claim an OGC sanction it does not have.
 
 An **unrecognised** system is refused, not assumed to be CRS84. That is the whole safety
 argument: falling back would read an easting of 318086 metres as 318086 degrees of

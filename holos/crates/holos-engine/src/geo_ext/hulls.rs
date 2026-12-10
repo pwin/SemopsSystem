@@ -1,9 +1,12 @@
-//! `geof:boundingCircle` and `geof:concaveHull`, and the hulls the aggregates share.
+//! `geof:boundingCircle`, `geof:concaveHull` and `geof:envelope`, and the hulls the aggregates
+//! share.
 //!
-//! GeoSPARQL 1.1 says both functions calculate "in the spatial reference system of geom"
+//! GeoSPARQL 1.1 says the two hulls calculate "in the spatial reference system of geom"
 //! (§10.9.5, §10.9.10), so a geometry is taken in the system its literal declares — metres
-//! for the British National Grid, degrees for CRS84 — and the answer is brought back to CRS84,
-//! as every geometry this module returns is.
+//! for the British National Grid, degrees for CRS84 — and the answer is given in that system
+//! too (§10.9.1). The envelope is taken the same way, as `minX` and its kin are: a box aligned
+//! with one system's axes is not aligned with another's, so a box computed in CRS84 and moved
+//! into the British National Grid would come back skewed.
 //!
 //! **The bounding circle is a polygon.** WKT and GeoJSON have no circle, and the
 //! specification does not say what to return instead. It is the regular 64-gon *around* the
@@ -19,11 +22,13 @@
 //! the points closely and infinity is the convex hull. Fewer than three distinct points have
 //! no area to enclose, and are answered with the point or the line between them.
 
-use super::{extract_geometry, own_wkt, pick_output_kind, reproject, to_literal};
+use super::{extract_geometry, own_wkt, pick_output_kind, to_literal, Kind, WKT_LITERAL};
 use crate::crs::Crs;
-use geo::{ConcaveHull, Coord, CoordsIter, Geometry, LineString, MultiPoint, Point, Polygon};
-use oxrdf::Term;
-use wkt::TryFromWkt;
+use geo::{
+    BoundingRect, ConcaveHull, Coord, CoordsIter, Geometry, LineString, MultiPoint, Point, Polygon,
+};
+use oxrdf::{Literal, Term};
+use wkt::{ToWkt, TryFromWkt};
 
 /// The concavity `geof:concaveHull` and `geof:aggConcaveHull` use. See the module notes.
 pub(super) const CONCAVITY: f64 = 2.0;
@@ -41,23 +46,46 @@ pub(super) fn geof_concave_hull(args: &[Term]) -> Option<Term> {
     in_own_system(args, concave_hull)
 }
 
+/// `geof:envelope(geom)`: the bounding box, in the literal's own system.
+pub(super) fn geof_envelope(args: &[Term]) -> Option<Term> {
+    let [term] = args else {
+        return None;
+    };
+    let (geometry, crs) = own_system(term)?;
+    let envelope: Geometry = geometry.bounding_rect()?.to_polygon().into();
+    Some(in_system(&envelope, crs, pick_output_kind(args)))
+}
+
 /// One geometry argument, its vertices in its own system handed to `hull`, and the answer
-/// moved back to CRS84.
+/// given in that system.
 fn in_own_system(args: &[Term], hull: impl Fn(&[Coord]) -> Option<Geometry>) -> Option<Term> {
     let [term] = args else {
         return None;
     };
     let (geometry, crs) = own_system(term)?;
     let points: Vec<Coord> = geometry.coords_iter().collect();
-    let answer = reproject(&hull(&points)?, crs, Crs::Crs84)?;
-    Some(to_literal(&answer, pick_output_kind(args)).into())
+    Some(in_system(&hull(&points)?, crs, pick_output_kind(args)))
+}
+
+/// A geometry as a literal in `crs`: as [`to_literal`] writes it in CRS84, and otherwise as
+/// WKT naming the system, since GeoJSON can only be CRS84.
+pub(super) fn in_system(geometry: &Geometry, crs: Crs, kind: Kind) -> Term {
+    if crs == Crs::Crs84 {
+        to_literal(geometry, kind).into()
+    } else {
+        Literal::new_typed_literal(
+            format!("<{}> {}", crs.uri(), geometry.wkt_string()),
+            WKT_LITERAL,
+        )
+        .into()
+    }
 }
 
 /// A geometry literal in the reference system it declares, and that system.
 ///
 /// Refused when no other function here could read it either, so these two are not the one
 /// place a malformed literal, or one in a system the engine does not know, gets an answer.
-fn own_system(term: &Term) -> Option<(Geometry, Crs)> {
+pub(super) fn own_system(term: &Term) -> Option<(Geometry, Crs)> {
     let in_crs84 = extract_geometry(term)?;
     match own_wkt(term) {
         Some((crs, text)) => Some((Geometry::try_from_wkt_str(&text).ok()?, crs)),

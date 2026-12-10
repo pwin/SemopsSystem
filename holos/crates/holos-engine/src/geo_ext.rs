@@ -125,12 +125,15 @@ pub fn register_aggregates(evaluator: spareval::QueryEvaluator) -> spareval::Que
 /// `geof:boundingCircle`.
 const BOUNDING_CIRCLE: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/boundingCircle");
+/// `geof:envelope`.
+const ENVELOPE: NamedNodeRef<'_> =
+    NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/envelope");
 /// `geof:concaveHull`.
 const CONCAVE_HULL: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/concaveHull");
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 45] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 46] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
@@ -204,6 +207,9 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 45] 
     // The two hulls GeoSPARQL 1.1 calculates in the literal's own system. See `hulls`.
     (BOUNDING_CIRCLE, hulls::geof_bounding_circle),
     (CONCAVE_HULL, hulls::geof_concave_hull),
+    // A replacement, in the literal's own system as `minX` and its kin are: `spargeo`'s is
+    // computed in CRS84, and a CRS84 box moved into another system comes back skewed.
+    (ENVELOPE, hulls::geof_envelope),
     // GML and KML out; see `xml` for the profiles, and for reading them in.
     (xml::AS_GML, xml::geof_as_gml),
     (xml::AS_KML, xml::geof_as_kml),
@@ -268,10 +274,15 @@ fn input_coordinates(args: &[Term]) -> (Vec<f64>, Vec<f64>) {
 
 /// The input value this output coordinate is a perturbed copy of, if any.
 fn nearest(value: f64, candidates: &[f64]) -> Option<f64> {
+    nearest_within(value, candidates, SNAP_EPSILON)
+}
+
+/// The candidate within `tolerance` of `value`, the closest if several are.
+fn nearest_within(value: f64, candidates: &[f64], tolerance: f64) -> Option<f64> {
     candidates
         .iter()
         .copied()
-        .filter(|candidate| (candidate - value).abs() <= SNAP_EPSILON)
+        .filter(|candidate| (candidate - value).abs() <= tolerance)
         .min_by(|a, b| {
             (a - value)
                 .abs()
@@ -859,9 +870,9 @@ fn geof_get_srid(args: &[Term]) -> Option<Term> {
 /// `holos:transform(geom, crsUri)` — the same geometry, expressed in another reference
 /// system.
 ///
-/// This is the only function here whose output is not CRS84, and the reason it exists: a
-/// query that has joined British National Grid data against GPS data still has to hand the
-/// answer back to something, and that something usually wants grid references.
+/// The one function whose answer is in a system it is told, rather than in its input's:
+/// a query that has joined British National Grid data against GPS data still has to hand
+/// the answer back to something, and that something may want either.
 ///
 /// ```sparql
 /// PREFIX holos: <https://holos.dev/ns#>
@@ -1000,9 +1011,12 @@ fn declared_system(term: &Term) -> Option<Crs> {
 pub fn crs_aware(
     function: GeoFunction,
 ) -> impl Fn(&[Term]) -> Option<Term> + Send + Sync + 'static {
-    move |args: &[Term]| match to_crs84(args) {
-        Some(rewritten) => function(&rewritten),
-        None => function(args),
+    move |args: &[Term]| {
+        let result = match to_crs84(args) {
+            Some(rewritten) => function(&rewritten),
+            None => function(args),
+        }?;
+        Some(in_first_system(result, args))
     }
 }
 
@@ -1041,6 +1055,123 @@ fn to_crs84(args: &[Term]) -> Option<Vec<Term>> {
         };
     }
     rewritten
+}
+
+// ---------------------------------------------------------------------------------
+// answers in the input's reference system
+// ---------------------------------------------------------------------------------
+
+/// How close a coordinate moved back into a projected system must be to one of the input's
+/// own coordinates to be that coordinate.
+///
+/// The round trip through CRS84 does not close exactly in every system: measured, about
+/// 1.2 mm in the British National Grid (its datum shift is an approximation, applied each
+/// way), a micrometre in UTM and a nanometre in Web Mercator. 5 mm is above all of them and
+/// below any distance RDF geometry is recorded at. Geographic systems use
+/// [`SNAP_EPSILON`], about 0.1 mm in degrees, as the set operations do.
+const PROJECTED_SNAP_METRES: f64 = 0.005;
+
+/// The functions whose answer is in a reference system they are told, which
+/// [`in_input_system`] leaves as they give it.
+fn chooses_its_system(name: NamedNodeRef<'_>) -> bool {
+    [
+        TRANSFORM,
+        geosparql11::TRANSFORM,
+        SPATIALF_TRANSFORM_SRS,
+        SPATIALF_TRANSFORM_DATATYPE,
+        SPATIALF_TRANSFORM,
+    ]
+    .contains(&name)
+}
+
+/// Every coordinate of the geometry arguments declared in `crs`, in that system as written.
+fn own_coordinates(args: &[Term], crs: Crs) -> (Vec<f64>, Vec<f64>) {
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    for arg in args {
+        let Some((declared, text)) = own_wkt(arg) else {
+            continue;
+        };
+        if declared != crs {
+            continue;
+        }
+        let Ok(geometry) = Geometry::try_from_wkt_str(&text) else {
+            continue;
+        };
+        for c in geo::CoordsIter::coords_iter(&geometry) {
+            xs.push(c.x);
+            ys.push(c.y);
+        }
+    }
+    (xs, ys)
+}
+
+/// A geometry answer moved from CRS84 into the reference system of the first geometry
+/// argument, as GeoSPARQL 1.1 §10.9.1 recommends: "Functions returning a new geometry
+/// literal should follow the SRS defined in the literal format of the first geometry
+/// literal input parameter."
+///
+/// Every function computes in CRS84, since one call may mix systems; only the answer moves.
+/// A coordinate that comes back within [`PROJECTED_SNAP_METRES`] (or [`SNAP_EPSILON`], for a
+/// geographic system) of one of that argument's own coordinates becomes it exactly, so a
+/// vertex the operation preserved is the input's vertex again, and the exact predicates still
+/// compose with computed geometry, as the set operations' snapping keeps them composing in
+/// CRS84.
+///
+/// Left as it is: an answer that is not a WKT literal (a number, a boolean, an IRI; GeoJSON,
+/// which can only be CRS84; KML, which is CRS84 by definition); an answer already declaring
+/// a system other than CRS84; a first geometry in CRS84; and an answer that cannot be moved,
+/// which stays CRS84, correct if not as asked.
+pub(crate) fn in_first_system(result: Term, args: &[Term]) -> Term {
+    let Some(target) = args.iter().find_map(declared_system) else {
+        return result;
+    };
+    if target == Crs::Crs84 {
+        return result;
+    }
+    let Term::Literal(literal) = &result else {
+        return result;
+    };
+    if literal.datatype() != WKT_LITERAL
+        || !matches!(declared_crs(literal.value().trim()), Some((Crs::Crs84, _)))
+    {
+        return result;
+    }
+    let Some(moved) = extract_geometry(&result).and_then(|g| reproject(&g, Crs::Crs84, target))
+    else {
+        return result;
+    };
+    let (xs, ys) = own_coordinates(args, target);
+    let tolerance = if target.is_geographic() {
+        SNAP_EPSILON
+    } else {
+        PROJECTED_SNAP_METRES
+    };
+    let snapped = map_coords(&moved, &|c: Coord| Coord {
+        x: nearest_within(c.x, &xs, tolerance).unwrap_or(c.x),
+        y: nearest_within(c.y, &ys, tolerance).unwrap_or(c.y),
+    });
+    Literal::new_typed_literal(
+        format!("<{}> {}", target.uri(), snapped.wkt_string()),
+        WKT_LITERAL,
+    )
+    .into()
+}
+
+/// One of this module's functions, answering in the first geometry argument's reference
+/// system (see [`in_first_system`]), unless it is told which system to answer in.
+pub fn in_input_system(
+    name: NamedNodeRef<'_>,
+    function: GeoFunction,
+) -> impl Fn(&[Term]) -> Option<Term> + Send + Sync + 'static {
+    let keeps_its_own = chooses_its_system(name);
+    move |args: &[Term]| {
+        let result = function(args)?;
+        Some(if keeps_its_own {
+            result
+        } else {
+            in_first_system(result, args)
+        })
+    }
 }
 
 /// The IRIs this module registers, for the documentation and tests to assert against.
@@ -1290,8 +1421,7 @@ mod tests {
         Term::NamedNode(NamedNode::new_unchecked(uri.to_owned()))
     }
 
-    /// `holos:transform` is the only function whose output is not CRS84, because it is the
-    /// only one whose job is to leave it.
+    /// `holos:transform` writes the system it is told into the literal, whatever its input's.
     #[test]
     fn transform_writes_the_target_system_into_the_literal() {
         let out = holos_transform(&[

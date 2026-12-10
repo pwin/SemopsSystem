@@ -637,8 +637,11 @@ impl Engine {
         // spargeo does not carry geof:buffer or geof:boundary; §17 claimed them before
         // anything checked, so they are implemented here rather than quietly dropped.
         // Registered second, so the replacements among them win.
+        // Each answers in its first geometry argument's reference system, as spargeo's do
+        // through `crs_aware`, unless it is told one (the transforms).
         for (name, function) in geo_ext::EXTRA_GEOSPARQL_FUNCTIONS {
-            evaluator = evaluator.with_custom_function(name.into_owned(), function);
+            evaluator = evaluator
+                .with_custom_function(name.into_owned(), geo_ext::in_input_system(name, function));
         }
         // The six spatial aggregates. Declared to the parser too, by `Engine::parser`.
         evaluator = geo_ext::register_aggregates(evaluator);

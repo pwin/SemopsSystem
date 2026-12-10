@@ -13,7 +13,8 @@
 //! what [`crate::Engine::parser`] is for.
 //!
 //! Every geometry is taken in CRS84, since one group may mix reference systems, and the
-//! answer is CRS84 too, in the serialisation of the first geometry. A value that is not a
+//! answer is given in the reference system and serialisation of the first geometry
+//! (GeoSPARQL 1.1 §10.9.1; see `super::in_first_system`). A value that is not a
 //! geometry makes the whole aggregate unbound, as an error does for `SUM`; an empty group
 //! has no geometry to answer with, and is unbound too.
 //!
@@ -25,7 +26,11 @@
 //! SPARQL's own grammar for the built-in aggregates, gives a custom aggregate one expression.
 //! It uses the concavity `geof:concaveHull` does; see [`super::hulls`].
 
-use super::{detect_kind, extract_geometry, geof_union, hulls, to_literal, Kind};
+use super::{
+    declared_system, detect_kind, extract_geometry, geof_union, hulls, in_first_system, reproject,
+    to_literal, Kind,
+};
+use crate::crs::Crs;
 use geo::{BoundingRect, Centroid, ConvexHull, Coord, CoordsIter, Geometry, GeometryCollection};
 use oxrdf::{NamedNode, NamedNodeRef, Term};
 use spareval::{AggregateFunctionAccumulator, QueryEvaluator};
@@ -89,6 +94,8 @@ struct Accumulator {
     op: Op,
     /// The serialisation of the first geometry, which the answer is written in.
     kind: Option<Kind>,
+    /// The first geometry, whose reference system the answer is given in.
+    first: Option<Term>,
     /// Each geometry, in CRS84.
     geometries: Vec<Geometry>,
     /// The literals as given, for `aggUnion`, which folds `geof:union` over them so the two
@@ -103,6 +110,7 @@ impl Accumulator {
         Self {
             op,
             kind: None,
+            first: None,
             geometries: Vec::new(),
             literals: Vec::new(),
             failed: false,
@@ -128,14 +136,32 @@ impl AggregateFunctionAccumulator for Accumulator {
         };
         self.kind
             .get_or_insert(detect_kind(&element).unwrap_or(Kind::Wkt));
+        if self.first.is_none() {
+            self.first = Some(element.clone());
+        }
+        if matches!(self.op, Op::Union | Op::BoundingBox) {
+            self.literals.push(element.clone());
+        }
         if matches!(self.op, Op::Union) {
-            self.literals.push(element);
         } else {
             self.geometries.push(geometry);
         }
     }
 
     fn finish(&mut self) -> Option<Term> {
+        let first = self.first.take();
+        let answer = self.answer()?;
+        Some(match first {
+            Some(first) => in_first_system(answer, std::slice::from_ref(&first)),
+            None => answer,
+        })
+    }
+}
+
+impl Accumulator {
+    /// The group's answer, in CRS84 but for a bounding box, which is in the first geometry's
+    /// system already.
+    fn answer(&mut self) -> Option<Term> {
         if self.failed {
             return None;
         }
@@ -145,12 +171,29 @@ impl AggregateFunctionAccumulator for Accumulator {
                 let mut literals = std::mem::take(&mut self.literals).into_iter().peekable();
                 let first = literals.next()?;
                 if literals.peek().is_none() {
-                    // A group of one is that geometry, in CRS84 like any other answer.
+                    // A group of one is that geometry, moved into CRS84 as every answer is
+                    // before `finish` gives it in the first geometry's system.
                     return Some(to_literal(&extract_geometry(&first)?, kind).into());
                 }
                 return literals.try_fold(first, |all, next| geof_union(&[all, next]));
             }
             Op::BoundingBox => {
+                // In the answer's system, the first geometry's, as `geof:envelope` is: a box
+                // aligned with CRS84's axes would come back skewed in any other.
+                let first = self.literals.first()?;
+                let system = declared_system(first).unwrap_or(Crs::Crs84);
+                if system != Crs::Crs84 {
+                    let mut parts = Vec::new();
+                    for literal in &self.literals {
+                        parts.push(match hulls::own_system(literal) {
+                            Some((geometry, crs)) if crs == system => geometry,
+                            _ => reproject(&extract_geometry(literal)?, Crs::Crs84, system)?,
+                        });
+                    }
+                    let collection = GeometryCollection::new_from(parts);
+                    let envelope: Geometry = collection.bounding_rect()?.to_polygon().into();
+                    return Some(hulls::in_system(&envelope, system, kind));
+                }
                 let collection = GeometryCollection::new_from(std::mem::take(&mut self.geometries));
                 collection.bounding_rect()?.to_polygon().into()
             }

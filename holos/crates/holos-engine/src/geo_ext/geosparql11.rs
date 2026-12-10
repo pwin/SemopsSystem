@@ -19,7 +19,7 @@
 //! system, as `geof:getSRID` does: a geometry on the British National Grid has its extent
 //! in metres of easting and northing, not in the degrees this module works in. An EPSG:4326
 //! literal is latitude first, so its X is latitude. `geometryN`, like every function here
-//! that returns a geometry, answers in CRS84.
+//! that returns a geometry, answers in its input's reference system (`super::in_first_system`).
 //!
 //! `boundingCircle` and `concaveHull` are in `hulls`, the six aggregates in `aggregates`,
 //! and `asGML` and `asKML` in `xml`. `asDGGS` is refused with "not supported": it needs a
