@@ -103,6 +103,7 @@ pub type GeoFunction = fn(&[Term]) -> Option<Term>;
 
 mod aggregates;
 mod conformance;
+pub mod dggs;
 mod geosparql11;
 mod hulls;
 mod setops;
@@ -133,7 +134,7 @@ const CONCAVE_HULL: NamedNodeRef<'_> =
     NamedNodeRef::new_unchecked("http://www.opengis.net/def/function/geosparql/concaveHull");
 
 /// The functions this module adds to, or replaces in, `spargeo`'s 43.
-pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 46] = [
+pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 47] = [
     (BUFFER, geof_buffer),
     (BOUNDARY, geof_boundary),
     // Not a geometry operation at all: the one thing GeoSPARQL 1.0 leaves out.
@@ -213,6 +214,8 @@ pub const EXTRA_GEOSPARQL_FUNCTIONS: [(NamedNodeRef<'static>, GeoFunction); 46] 
     // GML and KML out; see `xml` for the profiles, and for reading them in.
     (xml::AS_GML, xml::geof_as_gml),
     (xml::AS_KML, xml::geof_as_kml),
+    // A geometry as AusPIX cells, the rHEALPix grid. See `dggs`.
+    (dggs::AS_DGGS, dggs::geof_as_dggs),
 ];
 
 // ---------------------------------------------------------------------------------

@@ -560,6 +560,12 @@ fn geosparql() -> Vec<Probe> {
             "**added by HOLOS**",
         ),
         p(
+            "geof:asDGGS",
+            "GeoSPARQL 1.1",
+            expr(&format!("geof:asDGGS({wkt}, <https://w3id.org/dggs/auspix>)")),
+            "**added by HOLOS**: AusPIX (rHEALPix) cells, resolution 10 or a third argument",
+        ),
+        p(
             "geof:boundary",
             "GeoSPARQL",
             expr(&format!("STRLEN(STR(geof:boundary({poly})))")),
@@ -1127,14 +1133,14 @@ fn main() {
 
     println!(
         "\n---\n\n## The complete GeoSPARQL set\n\n\
-         73 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
-         `geof:boundary` and 28 of GeoSPARQL 1.1's implemented here, six of them aggregates —\n\
+         74 `geof:` functions are registered — 43 from `spargeo`, plus `geof:buffer` and\n\
+         `geof:boundary` and 29 of GeoSPARQL 1.1's implemented here, six of them aggregates —\n\
          and `holos:transform`\n\
          alongside them, with Jena's `spatialF:transformSRS`, `transformDatatype` and\n\
          `transform` (`<http://jena.apache.org/function/spatial#>`) as names over the same\n\
          code, so a query written for Jena's GeoSPARQL runs unchanged. The rest of Jena's\n\
-         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74; the one missing is\n\
-         `asDGGS`, which needs a discrete global grid system, and this engine has none.\n\
+         `spatialF:` namespace is not claimed. GeoSPARQL 1.1 defines 74, and all 74 are here:\n\
+         `asDGGS` answers in AusPIX, the rHEALPix grid on WGS84 (see `geo_ext/dggs.rs`).\n\
          Eighteen of the 43 are **replaced** rather than reused: `distance`, `getSRID` and\n\
          the four set operations, where `spargeo`'s answer was narrower than the\n\
          specification's; `length`, `area` and `perimeter`, where it took OGC's units alone\n\
