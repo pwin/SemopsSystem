@@ -14,7 +14,7 @@
 # under it, to PyPI. The packages that carry the whole platform are pinned at it, as each
 # engine's are at the engine's version: a consumer on semops-wasm is checked as one on
 # holos-wasm is.
-version = "0.34.1"
+version = "0.34.2"
 pypi = ["semops-system"]
 npm = ["semops-wasm", "semops-wasm-node"]
 

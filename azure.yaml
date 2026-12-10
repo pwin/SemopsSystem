@@ -10,7 +10,7 @@
 # the first deployment.
 name: semops
 metadata:
-  template: semops-containerapps@0.34.1
+  template: semops-containerapps@0.34.2
 infra:
   provider: bicep
   path: deploy/azure/containerapps

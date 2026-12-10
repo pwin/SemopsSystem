@@ -83,6 +83,12 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.34.2 takes QUDT and EPSG unit IRIs in `geof:length`, `area`, `perimeter`, `distance` and
+  `buffer`, where only OGC's were accepted. It reads N-Triples and N-Quads that start with
+  RDF 1.2's `VERSION` line. And an OWL 2 RL contradiction (`REA-005` in `check()`,
+  `Store.entail()`'s `inconsistencies`) now names the same individuals however the data is
+  written. The rest of the patch is for the WebAssembly package's `parse` and its TypeScript
+  types.
 - 0.34.1 gives each pair once from a GeoSPARQL topology property (`?a geo:sfWithin ?b`
   returned a row for every way it reached a geometry) and reports an RDF/XML document's
   prefixes in `prefixes()`, read from its `xmlns` declarations. The rest of the patch is for
