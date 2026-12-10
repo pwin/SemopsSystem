@@ -3,10 +3,18 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.35.0, 10 December 2026
+
+GeoSPARQL 1.1 is complete: all 74 functions. One change alters answers, and is why this is
+0.35.0 and not a patch: **a function that returns a new geometry now answers in the
+reference system of its first geometry argument**, as GeoSPARQL 1.1 recommends, where every
+answer was CRS84 before. A query reading coordinates out of `geof:buffer`, `geof:union` or
+the like over British National Grid data now gets eastings and northings, not degrees;
+`holos:transform(?g, <http://www.opengis.net/def/crs/OGC/1.3/CRS84>)` gives the old answer.
+GeoJSON and KML answers, and data in CRS84 already, are unchanged.
 
 - `geof:union`, `intersection`, `difference` and `symDifference` take every kind of geometry,
-  and so does `geof:aggUnion`, which folds `geof:union`.
+  and so does `geof:aggUnion`, which folds `geof:union` (#111).
   - `spargeo` read both arguments as polygons and gave up otherwise, so the union of two
     points, or the part of a road inside a park, was unbound. GeoSPARQL applies the four to
     any geometry.
@@ -32,9 +40,9 @@ and `tarka/`, for their history before the workspace.
     come back skewed. `envelope` is HOLOS's now, not `spargeo`'s.
   - GeoJSON and KML answers stay CRS84, the only system they can carry, and
     `holos:transform` and `geof:transform` answer in the system they are told.
-  - GeoSPARQL backlog item 9.
+  - GeoSPARQL backlog item 9 (#112).
 - `geof:asDGGS` answers, in AusPIX, so all 74 of GeoSPARQL 1.1's functions are here. It was the
-  one refused, for want of a discrete global grid system.
+  one refused, for want of a discrete global grid system (#114).
   - AusPIX is Geoscience Australia's grid: rHEALPix on WGS84, its six faces divided three by
     three at every resolution. The parameters are the reference implementation's,
     `rhealpixdggs` `WGS84_003`, which the AusPIX repository points to.
