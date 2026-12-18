@@ -173,6 +173,20 @@ test('owlProfile() says which OWL 2 profiles a graph is in', () => {
   assert.throws(() => semops.owlProfile(':a :b'), /./);
 });
 
+test('owlClassify() classifies a graph as OWL 2 EL', () => {
+  const c = semops.owlClassify(`@prefix : <http://example.com/> .
+    @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    :hasChild a owl:ObjectProperty . :Person a owl:Class . :Woman a owl:Class ; rdfs:subClassOf :Person .
+    :Parent a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( :Person
+      [ a owl:Restriction ; owl:onProperty :hasChild ; owl:someValuesFrom :Person ] ) ] .
+    :Mother a owl:Class ; rdfs:subClassOf :Woman ,
+      [ a owl:Restriction ; owl:onProperty :hasChild ; owl:someValuesFrom :Person ] .`);
+  assert.strictEqual(c.consistent, true);
+  assert.strictEqual(c.complete, true);
+  assert.deepStrictEqual(c.superclasses['http://example.com/Mother'],
+    ['http://example.com/Parent', 'http://example.com/Woman']);
+});
+
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);

@@ -57,7 +57,7 @@ fn the_help_lists_every_command() {
     assert_eq!(r.code, 0);
     for command in [
         "serve", "load", "query", "update", "validate", "map", "stats", "dump", "backup",
-        "compact", "entail", "rules", "profile", "check", "diff", "repair",
+        "compact", "entail", "rules", "profile", "classify", "check", "diff", "repair",
     ] {
         assert!(
             r.stdout.contains(&format!("  {command} ")),

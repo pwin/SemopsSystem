@@ -89,6 +89,10 @@ enum Command {
     /// Say which OWL 2 profiles RDF files are in: DL, EL, QL and RL (holos profile).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Profile(Forward),
+    /// Classify RDF files as OWL 2 EL: the class hierarchy, unsatisfiable classes and
+    /// individuals' types (holos classify).
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Classify(Forward),
     /// Upload a file or a directory, such as a checkpoint, to Azure Blob Storage.
     ///
     /// Under a URL ending in `/` the source keeps its own name, as `cp -r` would; otherwise
@@ -411,6 +415,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
         Command::Entail(f) => ("entail", f),
         Command::Rules(f) => ("rules", f),
         Command::Profile(f) => ("profile", f),
+        Command::Classify(f) => ("classify", f),
         Command::Diff {
             old,
             new,

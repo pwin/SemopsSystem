@@ -62,7 +62,9 @@ query did not run) and `complete`, which is false when any did not.
 `so.holos.owl_profile(paths)` reads RDF files as one graph of OWL 2 axioms and says which of
 OWL 2 DL, EL, QL and RL it is in, and for each it is not in, which axiom breaks which rule, as
 `semops profile` does and ROBOT's `validate-profile` did; `so.holos.owl_profile_text(text)`
-does the same for text. The same report runs as REA-010 to REA-012 in `check()`.
+does the same for text. The same report runs as REA-010 to REA-012 in `check()`. `so.holos.owl_classify(paths)` and
+`owl_classify_text(text)` classify an ontology as OWL 2 EL, as `semops classify` does: the
+class hierarchy, unsatisfiable classes, consistency and the types of individuals.
 
 ## The `semops` command
 

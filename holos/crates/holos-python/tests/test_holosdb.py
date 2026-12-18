@@ -1102,3 +1102,48 @@ def test_owl_profile_text_notes_what_the_owl_api_also_accepts():
 def test_owl_profile_text_refuses_bad_rdf():
     with pytest.raises(holosdb.SyntaxError):
         holosdb.owl_profile_text(":a :b")
+
+
+def test_owl_classify_text_gives_the_el_hierarchy():
+    c = holosdb.owl_classify_text(
+        OWL_PREFIXES
+        + """
+        :hasChild a owl:ObjectProperty . :Person a owl:Class .
+        :Woman a owl:Class ; rdfs:subClassOf :Person .
+        :Parent a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( :Person
+            [ a owl:Restriction ; owl:onProperty :hasChild ; owl:someValuesFrom :Person ] ) ] .
+        :Mother a owl:Class ; rdfs:subClassOf :Woman ,
+            [ a owl:Restriction ; owl:onProperty :hasChild ; owl:someValuesFrom :Person ] .
+        :ann a owl:NamedIndividual , :Mother .
+        """
+    )
+    assert c["consistent"] and c["complete"]
+    assert c["superclasses"][EX + "Mother"] == [EX + "Parent", EX + "Woman"]
+    assert c["types"][EX + "ann"] == [EX + "Mother"]
+    assert c["unsatisfiable"] == []
+
+
+def test_owl_classify_reports_unsatisfiable_classes_and_inconsistency(tmp_path):
+    path = tmp_path / "o.ttl"
+    path.write_text(
+        OWL_PREFIXES
+        + ":B a owl:Class . :C a owl:Class . :B owl:disjointWith :C . "
+        + ":A a owl:Class ; rdfs:subClassOf :B , :C .\n"
+    )
+    c = holosdb.owl_classify(path)
+    assert c["unsatisfiable"] == [EX + "A"]
+    inconsistent = holosdb.owl_classify_text(
+        OWL_PREFIXES + ":B a owl:Class . :C a owl:Class . :B owl:disjointWith :C . :x a :B , :C ."
+    )
+    assert inconsistent["consistent"] is False
+
+
+def test_owl_classify_says_when_it_may_be_incomplete():
+    c = holosdb.owl_classify_text(
+        OWL_PREFIXES
+        + ":r a owl:ObjectProperty . :A a owl:Class . :B a owl:Class . "
+        + ":A rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :r ; owl:allValuesFrom :B ] ."
+    )
+    assert c["complete"] is False
+    assert any("outside OWL 2 EL" in reason for reason in c["incomplete"])
+    assert len(c["ignoredAxioms"]) == 1

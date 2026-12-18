@@ -1468,14 +1468,25 @@ fn owl_profile(
     paths: &Bound<'_, PyAny>,
     base: Option<&str>,
 ) -> PyResult<Py<PyAny>> {
+    let triples = files_triples(py, paths, base, "owl_profile")?;
+    owl_report(py, triples)
+}
+
+/// The triples of RDF files, read as one graph, for the OWL functions.
+fn files_triples(
+    py: Python<'_>,
+    paths: &Bound<'_, PyAny>,
+    base: Option<&str>,
+    function: &str,
+) -> PyResult<Vec<oxrdf::Triple>> {
     let paths: Vec<std::path::PathBuf> = match paths.extract::<std::path::PathBuf>() {
         Ok(one) => vec![one],
-        Err(_) => paths
-            .extract()
-            .map_err(|_| PyValueError::new_err("owl_profile() takes a path or a list of paths"))?,
+        Err(_) => paths.extract().map_err(|_| {
+            PyValueError::new_err(format!("{function}() takes a path or a list of paths"))
+        })?,
     };
     let base = base.map(str::to_owned);
-    let triples = py.detach(move || -> PyResult<Vec<oxrdf::Triple>> {
+    py.detach(move || -> PyResult<Vec<oxrdf::Triple>> {
         let mut triples = Vec::new();
         for path in &paths {
             let shown = path.display().to_string();
@@ -1491,8 +1502,81 @@ fn owl_profile(
             )?;
         }
         Ok(triples)
-    })?;
-    owl_report(py, triples)
+    })
+}
+
+/// The OWL 2 EL classification of RDF files, read as one graph, as `holos classify` gives
+/// it: consequence-based, as ELK classifies.
+///
+/// Returns a dict: `consistent`; `complete`, whether every subsumption that follows was
+/// found (it is when the ontology is in OWL 2 EL), with `incomplete` saying why not and
+/// `ignoredAxioms` the axioms left out; `superclasses`, each class's direct named
+/// superclasses; `equivalents`, the sets of equivalent classes; `unsatisfiable`; and
+/// `types`, each named individual's direct types. When the ontology is inconsistent, the
+/// last four are empty.
+#[pyfunction]
+#[pyo3(signature = (paths, base = None))]
+fn owl_classify(
+    py: Python<'_>,
+    paths: &Bound<'_, PyAny>,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let triples = files_triples(py, paths, base, "owl_classify")?;
+    classification(py, triples)
+}
+
+/// [`owl_classify`] for RDF text held in memory.
+#[pyfunction]
+#[pyo3(signature = (text, format = "turtle", base = None))]
+fn owl_classify_text(
+    py: Python<'_>,
+    text: &str,
+    format: &str,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let format = format_by_name(format)?;
+    let mut triples = Vec::new();
+    read_triples(
+        oxrdfio::RdfParser::from_format(format),
+        base,
+        text.as_bytes(),
+        "the text",
+        &mut triples,
+    )?;
+    classification(py, triples)
+}
+
+fn classification(py: Python<'_>, triples: Vec<oxrdf::Triple>) -> PyResult<Py<PyAny>> {
+    let (ontology, c) = py.detach(move || {
+        let ontology = holos_owl::read(triples);
+        let c = holos_owl::classify(&ontology);
+        (ontology, c)
+    });
+    let names =
+        |v: &[NamedNode]| -> Vec<String> { v.iter().map(|n| n.as_str().to_owned()).collect() };
+    let map = |pairs: &[(NamedNode, Vec<NamedNode>)]| -> PyResult<Bound<'_, PyDict>> {
+        let d = PyDict::new(py);
+        for (k, v) in pairs {
+            d.set_item(k.as_str(), names(v))?;
+        }
+        Ok(d)
+    };
+    let dict = PyDict::new(py);
+    dict.set_item("consistent", c.consistent)?;
+    dict.set_item("complete", c.is_complete())?;
+    dict.set_item("incomplete", &c.incomplete)?;
+    let ignored: Vec<String> = c
+        .ignored
+        .iter()
+        .map(|&i| ontology.axioms[i].to_string())
+        .collect();
+    dict.set_item("ignoredAxioms", ignored)?;
+    dict.set_item("superclasses", map(&c.superclasses)?)?;
+    let equivalents: Vec<Vec<String>> = c.equivalents.iter().map(|s| names(s)).collect();
+    dict.set_item("equivalents", equivalents)?;
+    dict.set_item("unsatisfiable", names(&c.unsatisfiable))?;
+    dict.set_item("types", map(&c.types)?)?;
+    Ok(dict.into_any().unbind())
 }
 
 /// [`owl_profile`] for RDF text held in memory. `format` is `"turtle"` (the default),
@@ -1990,6 +2074,8 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(parse_results, module)?)?;
     module.add_function(wrap_pyfunction!(owl_profile, module)?)?;
     module.add_function(wrap_pyfunction!(owl_profile_text, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_classify, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_classify_text, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())

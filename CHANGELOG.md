@@ -35,6 +35,25 @@ and `tarka/`, for their history before the workspace.
   - RDF 1.2: a direction-tagged literal in a data property assertion takes an ontology
     outside DL, since `rdf:dirLangString` is not in the OWL 2 datatype map; as an annotation
     value it is allowed. The OWL API cannot read such files at all.
+- `semops classify` (`holos classify`): OWL 2 EL classification, by consequence-based
+  saturation as ELK does it. The class hierarchy, the equivalent and unsatisfiable classes,
+  whether the ontology is consistent, and the direct types of named individuals; as text,
+  JSON, TSV, or the inferred hierarchy as Turtle to load into a store.
+  `--fail-on-unsatisfiable` exits 1 on an inconsistency or an unsatisfiable class. In Python,
+  `owl_classify(paths)` and `owl_classify_text(text)`; in `semops-wasm`, `owlClassify(text)`.
+  - On the Gene Ontology (1.4 million triples) the taxonomy is ELK's, every one of its
+    57,456 direct subsumptions, and is computed in 0.7 s once read (ELK: 2.4 s). Across 245
+    files from the courses and the modularisation workbook, it finds everything ELK finds,
+    the same in 226, and every subsumption it reports is one HermiT finds.
+  - Answers are always sound. They are complete for an ontology in OWL 2 EL; outside it, the
+    axioms or parts of axioms outside EL are left out, and the report says "possibly
+    incomplete" and why. Where ELK leaves an axiom out whole, this reads its EL part: the
+    subclass half of an equivalence with a universal restriction, a union on the left, a
+    `DisjointUnion`'s subclass and disjointness axioms. So it can find more than ELK, each
+    subsumption sound: on gist, outside EL, all 113 that HermiT finds, where ELK finds 75.
+  - Ranges are put on the filler an existential reaches, not on a shared context, so a
+    range never leaks to other classes; chains rely on OWL 2 EL's restriction on ranges and
+    chains, and an ontology that breaks it is reported as possibly incomplete.
 - `semops check` runs REA-010, REA-011 and REA-012 from the profile report: one Info finding
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
