@@ -353,5 +353,13 @@ pub fn owl_profile(
             .count(),
         unparsed: ontology.unparsed.len(),
     };
-    serde_wasm_bindgen::to_value(&result).map_err(error)
+    to_object(&result)
+}
+
+/// A value as a plain JavaScript object: maps become objects, not `Map`s, so that
+/// `report.profiles.DL` reads as it does in JSON.
+fn to_object(value: &impl Serialize) -> Result<JsValue, JsValue> {
+    value
+        .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))
+        .map_err(error)
 }
