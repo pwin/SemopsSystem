@@ -1,5 +1,6 @@
 """Type stubs for the compiled extension."""
 
+import os
 from typing import Any, Literal as _Choice, Sequence, Union, overload
 
 __version__: str
@@ -255,5 +256,11 @@ def prefixes_text(
 def parse_results(
     data: str | bytes, format: str = "json"
 ) -> list[QuerySolution] | bool: ...
+def owl_profile(
+    paths: str | os.PathLike[str] | list[str | os.PathLike[str]], base: str | None = None
+) -> dict[str, Any]: ...
+def owl_profile_text(
+    text: str, format: str = "turtle", base: str | None = None
+) -> dict[str, Any]: ...
 def has_rocksdb() -> bool: ...
 def geosparql_functions() -> list[str]: ...

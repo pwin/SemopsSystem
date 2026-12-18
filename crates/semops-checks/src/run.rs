@@ -28,6 +28,7 @@
 pub mod conformance;
 mod literal;
 mod merge;
+pub mod profile;
 pub mod reasoning;
 mod severity;
 mod shacl;
@@ -236,6 +237,7 @@ fn run_arms(
             Vec::new()
         }
     };
+    let profiles = merge::extract(&profile::check(triples), registry, profile::SOURCE);
     let conformance = apart.map_or_else(Vec::new, |(o, d)| conformance::check(o, d));
     Ok(Run {
         findings: merge::unify(vec![
@@ -244,6 +246,7 @@ fn run_arms(
             literals,
             vocabulary,
             reasoning,
+            profiles,
             conformance,
         ]),
         queries: outcomes,
@@ -252,10 +255,13 @@ fn run_arms(
 
 /// The checks that are native code, with the source their findings carry. They run under
 /// every [`Engine`].
-pub const NATIVE: [(&str, &str); 4] = [
+pub const NATIVE: [(&str, &str); 7] = [
     ("DAT-001", literal::SOURCE),
     ("REA-005", reasoning::SOURCE),
     ("REA-006", reasoning::SOURCE),
+    ("REA-010", profile::SOURCE),
+    ("REA-011", profile::SOURCE),
+    ("REA-012", profile::SOURCE),
     ("VOC-001", vocabulary::SOURCE),
 ];
 
@@ -404,10 +410,9 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
                             // REA-005 and REA-006 run from the OWL 2 RL closure (see
-                            // `reasoning`). What is left checks an OWL 2 profile, or needs a
-                            // DL reasoner, and nothing here does either.
-                            "needs an OWL 2 profile checker or a DL reasoner, which semops does \
-                             not have"
+                            // `reasoning`), REA-010 to REA-012 from the profile report (see
+                            // `profile`). What is left needs a DL reasoner.
+                            "needs an OWL 2 DL reasoner, which semops does not have"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"

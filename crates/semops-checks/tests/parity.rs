@@ -146,10 +146,18 @@ fn actual(files: &[&str], engine: run::Engine) -> (Vec<Comparable>, run::Run) {
     // runs, so its output cannot hold one. It fires once here, on `property_axioms`'s
     // `ex:worksAt rdfs:domain ex:NeverDeclared`, and is held by its own tests in
     // `src/run/vocabulary.rs` and by `vocabulary_fires_on_the_suites_fixtures` below.
+    // REA-010 to REA-012, the OWL 2 profile checks, are not in the suite's registry run
+    // either (it has a separate, heuristic pass for them), and are held by their own tests
+    // in `src/run/profile.rs` and holos-owl's.
     let rows = report
         .findings
         .iter()
-        .filter(|f| f.check_id.as_deref() != Some("VOC-001"))
+        .filter(|f| {
+            !matches!(
+                f.check_id.as_deref(),
+                Some("VOC-001" | "REA-010" | "REA-011" | "REA-012")
+            )
+        })
         .map(|f| comparable(Row::from(f)))
         .collect();
     (rows, report)

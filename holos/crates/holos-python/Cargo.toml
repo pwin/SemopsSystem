@@ -18,6 +18,8 @@ holos-store.workspace = true
 holos-security.workspace = true
 holos-engine.workspace = true
 holos-shacl.workspace = true
+# The OWL 2 axiom reader and profile report, for owl_profile().
+holos-owl.workspace = true
 holos-stats.workspace = true
 oxrdf.workspace = true
 oxrdfio.workspace = true

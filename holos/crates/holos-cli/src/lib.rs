@@ -39,6 +39,7 @@ USAGE
                    [--entail-budget <N>] [--fail-on-inconsistency] [--format json]
     holos rules    --store <DIR> --rules <FILE> [--derived-graph <IRI>] [--max-derived <N>]
                    [--max-rounds <N>]
+    holos profile  --data <FILE>... [--require <DL|EL|QL|RL>]... [--format json]
 
 DATA
     --data <FILE>            Load a file. Repeatable. Format is taken from the extension:
@@ -151,6 +152,21 @@ POLICY  (omit all of these for unrestricted access)
     --fail-closed            Error on refusal instead of filtering silently.
     --audit                  Print the audit record to stderr after the query.
 
+PROFILE
+    `profile` reads the --data files as one graph, as OWL 2 axioms by the reverse of the
+    OWL 2 mapping to RDF graphs, and says which of OWL 2 DL, EL, QL and RL it is in. For
+    each profile it is not in, it lists every violation with the rule it breaks and the
+    axiom it is in, as ROBOT's validate-profile does. EL, QL and RL are restrictions of
+    DL, so their lists hold only their own rules' violations. owl:imports is not
+    followed: give every file of an imports closure as --data to check the closure.
+    Where the RDF is not as the mapping writes it but every OWL tool reads it the same
+    way (a restriction without rdf:type owl:Restriction, a class typed only rdfs:Class,
+    a second ontology header in a merged closure), it is read and noted, not counted.
+    --require <P>            Exit 1 unless the graph is in profile P: DL, EL, QL or RL.
+                             Repeatable. Without it `profile` reports and exits 0. A file
+                             that cannot be read is exit 2.
+    --format json            The report as JSON: each profile's verdict and violations
+                             (rule, message, axiom), the expressivity, and the notes.
 VALIDATE
     --shapes <FILE>          Read shapes from a separate file. They are read alongside the
                              data but not kept: nothing of them is in the store afterwards.
@@ -193,6 +209,7 @@ pub fn main_with(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode
     let gating = match args.first().map(String::as_str) {
         Some("validate") => true,
         Some("entail") => args.iter().any(|a| a == "--fail-on-inconsistency"),
+        Some("profile") => args.iter().any(|a| a == "--require"),
         _ => false,
     };
     match run(&args) {
@@ -225,6 +242,10 @@ fn run(args: &[String]) -> Result<Option<bool>> {
     }
     let (command, rest) = args.split_first().expect("checked non-empty");
     let opts = Options::parse(rest)?;
+    // `profile` reads its files as RDF, not into a store.
+    if command == "profile" {
+        return profile(&opts).map(Some);
+    }
     if command == "load" && (opts.store.is_none() || opts.data.is_empty()) {
         bail!("`load` puts --data into a persistent --store, and needs both\n\n{USAGE}");
     }
@@ -1090,6 +1111,126 @@ fn validate_in(
     Ok(report.conforms)
 }
 
+/// `holos profile`: which OWL 2 profiles the `--data` files are in, and why not. `Ok(false)`
+/// when a `--require`d profile is not met.
+fn profile(opts: &Options) -> Result<bool> {
+    use holos_owl::Profile;
+    if opts.data.is_empty() {
+        bail!("`profile` checks the --data files, and needs at least one\n\n{USAGE}");
+    }
+    let mut triples = Vec::new();
+    for path in &opts.data {
+        let mut parser = oxrdfio::RdfParser::from_format(format_for(path)?);
+        if let Some(base) = &opts.base {
+            parser = parser
+                .with_base_iri(base)
+                .with_context(|| format!("--base {base} is not an absolute IRI"))?;
+        }
+        for quad in parser.for_reader(open_data(path)?) {
+            let quad = quad.with_context(|| format!("reading {path}"))?;
+            triples.push(oxrdf::Triple::new(
+                quad.subject,
+                quad.predicate,
+                quad.object,
+            ));
+        }
+    }
+    let ontology = holos_owl::read(triples);
+    let report = holos_owl::check(&ontology);
+    let met = opts.require.iter().all(|&p| report.get(p).in_profile);
+    let violation = |v: &holos_owl::Violation| {
+        let mut j = serde_json::json!({ "rule": v.rule, "message": v.message });
+        if let Some(ix) = v.axiom {
+            j["axiom"] = ontology.axioms[ix].to_string().into();
+        }
+        if !v.triples.is_empty() {
+            j["triples"] = v
+                .triples
+                .iter()
+                .map(|&i| format!("{} .", ontology.triples[i]))
+                .collect::<Vec<_>>()
+                .into();
+        }
+        j
+    };
+    if opts.report_json {
+        let mut profiles = serde_json::Map::new();
+        for p in Profile::ALL {
+            let r = report.get(p);
+            profiles.insert(
+                p.short().to_owned(),
+                serde_json::json!({
+                    "inProfile": r.in_profile,
+                    "violations": r.violations.iter().map(violation).collect::<Vec<_>>(),
+                }),
+            );
+        }
+        let logical = ontology
+            .axioms
+            .iter()
+            .filter(|a| a.axiom.is_logical())
+            .count();
+        let json = serde_json::json!({
+            "profiles": profiles,
+            "expressivity": report.expressivity,
+            "notes": report.notes.iter().map(violation).collect::<Vec<_>>(),
+            "triples": ontology.triples.len(),
+            "axioms": ontology.axioms.len(),
+            "logicalAxioms": logical,
+            "unparsed": ontology.unparsed.len(),
+            "required": opts.require.iter().map(|p| p.short()).collect::<Vec<_>>(),
+            "requirementsMet": met,
+        });
+        println!("{}", serde_json::to_string_pretty(&json)?);
+        return Ok(met);
+    }
+    let mut out = stdout().lock();
+    for p in Profile::ALL {
+        let r = report.get(p);
+        let n = r.violations.len();
+        let verdict = if r.in_profile {
+            "in profile".to_owned()
+        } else if n == 0 {
+            "not in profile: it is not in OWL 2 DL".to_owned()
+        } else if p != Profile::Dl && !report.dl.in_profile {
+            format!(
+                "not in profile: {n} violation{} of its own, and it is not in OWL 2 DL",
+                if n == 1 { "" } else { "s" }
+            )
+        } else {
+            format!(
+                "not in profile: {n} violation{}",
+                if n == 1 { "" } else { "s" }
+            )
+        };
+        writeln!(out, "{p}: {verdict}")?;
+        for v in &r.violations {
+            match v.axiom {
+                Some(ix) => writeln!(out, "  {}: {} [{}]", v.rule, v.message, ontology.axioms[ix])?,
+                None => writeln!(out, "  {}: {}", v.rule, v.message)?,
+            }
+        }
+    }
+    writeln!(out, "expressivity: {}", report.expressivity)?;
+    for n in &report.notes {
+        writeln!(out, "note: {}", n.message)?;
+    }
+    if !met {
+        let missed: Vec<&str> = opts
+            .require
+            .iter()
+            .filter(|&&p| !report.get(p).in_profile)
+            .map(|p| p.short())
+            .collect();
+        eprintln!(
+            "not in the required profile{}: {}",
+            if missed.len() == 1 { "" } else { "s" },
+            missed.join(", ")
+        );
+    }
+    Ok(met)
+}
+
 /// The RDF format a file name implies, seeing through a `.gz` suffix.
 fn format_for(path: &str) -> Result<RdfFormat> {
     holos_engine::source::format_for_path(Path::new(path)).with_context(|| {
@@ -1168,6 +1309,8 @@ struct Options {
     shapes: Option<String>,
     report: bool,
     engine: Option<String>,
+    /// `--require`: the OWL 2 profiles `holos profile` must find the data in.
+    require: Vec<holos_owl::Profile>,
 }
 
 /// Newtype so `Options` can derive `Default` — `QueryResultsFormat` has no default.
@@ -1294,7 +1437,7 @@ impl Options {
                             },
                             other => bail!(
                                 "unknown --format `{other}`; expected nq, nt, trig, ttl, rdf, \
-                                 jsonld, or json for `entail`'s report"
+                                 jsonld, or json for the report of `entail` or `profile`"
                             ),
                         });
                     }
@@ -1341,6 +1484,15 @@ impl Options {
                 "--shapes" => o.shapes = Some(value(&mut i)?),
                 "--report" => o.report = true,
                 "--engine" => o.engine = Some(value(&mut i)?),
+                "--require" => {
+                    let raw = value(&mut i)?;
+                    o.require
+                        .push(holos_owl::Profile::parse(&raw).with_context(|| {
+                            format!(
+                                "unknown profile `{raw}` for --require; expected DL, EL, QL or RL"
+                            )
+                        })?);
+                }
                 "--fail-closed" => o.fail_closed = true,
                 "--audit" => o.audit = true,
                 other => bail!(

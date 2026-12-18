@@ -3,6 +3,43 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- `semops profile` (`holos profile`): which OWL 2 profiles RDF files are in, DL, EL, QL and
+  RL, and for each one they are not in, every violation with the rule it breaks and the axiom
+  it is in, as ROBOT's `validate-profile` reports it (#113). `--require DL` (repeatable) exits
+  1 when a profile is not met, for a build to gate on; `--format json` gives the report as
+  JSON. In Python, `owl_profile(paths)` and `owl_profile_text(text)` (in `holosdb` and
+  `semops_system.holos`); in `semops-wasm`, `owlProfile(text)`.
+  - A new crate, `holos-owl`, reads a graph's OWL 2 axioms by the reverse of the OWL 2 mapping
+    to RDF graphs, keeping the triples each axiom came from and setting aside the triples that
+    belong to none, which take a graph outside OWL 2 DL. Its axioms print in the
+    functional-style syntax. It depends on nothing but `oxrdf`.
+  - On the SPARQL course's three files that #113 pins, the verdicts are ROBOT 1.9.10's, and so
+    are the violation counts where a file is in OWL 2 DL (EL 22, QL 44, RL 2 for the
+    vocabulary). Across 250 files from the courses and the modularisation workbook, 978 of 980
+    verdicts are the OWL API's. GO (1.4 million triples) is read and checked in under three
+    seconds, with the OWL API's verdicts and counts.
+  - Where the RDF is not as the mapping writes it but every OWL tool reads it the same way (a
+    restriction without `rdf:type owl:Restriction`, a class typed only `rdfs:Class`, a second
+    ontology header in a merged closure, a lone `rdf:Property`), it is read and noted, which
+    changes no verdict.
+  - Stricter than the OWL API in four places, as the specification is: a datatype outside the
+    OWL 2 datatype map takes an ontology outside DL even when declared (gUFO's `xsd:date`; DL
+    reasoners refuse it); so does `owl:topDataProperty` outside a subproperty axiom, an
+    anonymous individual in `owl:sameAs`, and a cycle of property assertions between
+    anonymous individuals. The OWL API's RL check also refuses `xsd:unsignedInt` and
+    `xsd:unsignedShort`, and `DisjointClasses` with an existential, which OWL 2 RL allows, and
+    its EL check ignores a range a chain's last property inherits from a superproperty. The
+    counts differ by those.
+  - RDF 1.2: a direction-tagged literal in a data property assertion takes an ontology
+    outside DL, since `rdf:dirLangString` is not in the OWL 2 datatype map; as an annotation
+    value it is allowed. The OWL API cannot read such files at all.
+- `semops check` runs REA-010, REA-011 and REA-012 from the profile report: one Info finding
+  for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
+  shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
+  a DL reasoner.
+
 ## 0.35.0, 10 December 2026
 
 GeoSPARQL 1.1 is complete: all 74 functions. One change alters answers, and is why this is

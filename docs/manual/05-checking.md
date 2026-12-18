@@ -1,6 +1,6 @@
 # Checking an ontology {#checking}
 
-`semops check` runs the Ontology Quality Suite's checks, 50 of the registry's 61, over an
+`semops check` runs the Ontology Quality Suite's checks, 53 of the registry's 61, over an
 ontology and its data, and exits with a status a build can gate on. The checks are compiled into the command: it
 needs no Python, no network and no files beside the ones you give it.
 
@@ -54,8 +54,8 @@ CNF-003  Violation  conformance  with --data         rdfs:domain violation
 VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
 TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 50 run (5 of them only with --data), 11 do not:
-  REA-010, …, REA-022: needs an OWL 2 profile checker or a DL reasoner, which semops does not have
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 53 run (5 of them only with --data), 8 do not:
+  REA-020, REA-021, REA-022: needs an OWL 2 DL reasoner, which semops does not have
   TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
 ```
@@ -265,6 +265,47 @@ The container image carries the command too, for a pipeline that does not instal
 docker run --rm --entrypoint semops -v "$PWD:/work" -w /work semops:0.35.0 \
   check ontology/*.ttl --format csv --out findings.csv
 ```
+
+## OWL 2 profiles {#profile}
+
+```sh
+semops profile --data ontology.ttl --data data.ttl --require DL
+```
+
+`semops profile` reads its files as one graph, as OWL 2 axioms, and says which of the four
+OWL 2 profiles it is in: DL, the decidable fragment every DL reasoner takes; EL, whose
+reasoners classify ontologies of hundreds of thousands of classes; QL, which rewrites
+queries into SQL; and RL, which rule engines such as `semops entail --entail-profile owl-rl`
+compute completely. For each profile it is not in, every violation is listed with the rule it
+breaks and the axiom it is in. For a property whose domain is a union of two classes:
+
+```text
+OWL 2 DL: in profile
+OWL 2 EL: not in profile: 1 violation
+  class-expression: ObjectUnionOf is not allowed in OWL 2 EL: ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>) [ObjectPropertyDomain(<https://example.org/shop#locatedIn> ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>))]
+OWL 2 QL: not in profile: 1 violation
+  superclass: ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>) is not a superclass expression in OWL 2 QL [ObjectPropertyDomain(<https://example.org/shop#locatedIn> ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>))]
+OWL 2 RL: not in profile: 1 violation
+  superclass: ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>) is not a superclass expression in OWL 2 RL [ObjectPropertyDomain(<https://example.org/shop#locatedIn> ObjectUnionOf(<https://example.org/shop#Bookshop> <https://example.org/shop#Publisher>))]
+expressivity: ALU
+```
+
+That is what ROBOT's `validate-profile` reports, without Java. EL, QL and RL are
+restrictions of DL, so an ontology outside DL is outside all four, and their lists hold only
+their own rules' violations. `--require` (repeatable) makes the exit status 1 when the graph
+is not in a profile, for a build to gate on; `--format json` gives the report as JSON.
+`owl:imports` is not followed: give every file of the imports closure.
+
+Where the RDF is not as the OWL 2 mapping writes it but every OWL tool reads it the same way
+(a restriction without `rdf:type owl:Restriction`, a class typed only `rdfs:Class`, a second
+ontology header in a merged closure), it is read and listed as a note, which changes no
+verdict. In three places the report is stricter than ROBOT, as the OWL 2 specification is:
+a datatype outside the OWL 2 datatype map, such as `xsd:date`, takes an ontology outside DL
+even when it is declared, as it does for a DL reasoner such as HermiT; so does
+`owl:topDataProperty` outside a subproperty axiom, and an anonymous individual in
+`owl:sameAs` or in a cycle of property assertions. The same report runs as checks REA-010 to
+REA-012 in `semops check`, and as `owl_profile()` in Python and `owlProfile()` in
+`semops-wasm`.
 
 ## Comparing versions {#diff}
 

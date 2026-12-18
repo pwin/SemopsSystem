@@ -1050,3 +1050,55 @@ def test_parse_results_refuses_what_it_cannot_read():
         holosdb.parse_results("", format="yaml")
     with pytest.raises(ValueError, match="str or bytes"):
         holosdb.parse_results(42)
+
+
+# --------------------------------------------------------------------------- OWL 2 profiles
+
+OWL_PREFIXES = """@prefix : <http://example.com/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+"""
+
+
+def test_owl_profile_text_reports_each_profile():
+    report = holosdb.owl_profile_text(
+        OWL_PREFIXES
+        + """
+        :p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class .
+        :p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] .
+        """
+    )
+    profiles = report["profiles"]
+    assert profiles["DL"]["inProfile"] is True
+    for name in ("EL", "QL", "RL"):
+        assert profiles[name]["inProfile"] is False
+        [violation] = profiles[name]["violations"]
+        assert "ObjectUnionOf" in violation["message"]
+        assert violation["axiom"].startswith("ObjectPropertyDomain(")
+    assert report["unparsed"] == 0
+    assert report["expressivity"] == "ALU"
+
+
+def test_owl_profile_reads_files_and_names_undeclared_terms(tmp_path):
+    path = tmp_path / "o.ttl"
+    path.write_text(OWL_PREFIXES + ":A a owl:Class . :A rdfs:subClassOf :B .\n")
+    report = holosdb.owl_profile(path)
+    dl = report["profiles"]["DL"]
+    assert dl["inProfile"] is False
+    assert [v["rule"] for v in dl["violations"]] == ["undeclared"]
+    assert report["profiles"]["EL"]["inProfile"] is False
+
+
+def test_owl_profile_text_notes_what_the_owl_api_also_accepts():
+    report = holosdb.owl_profile_text(
+        OWL_PREFIXES
+        + ":p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class . "
+        + ":A rdfs:subClassOf [ owl:onProperty :p ; owl:someValuesFrom :B ] ."
+    )
+    assert report["profiles"]["DL"]["inProfile"] is True
+    assert any("owl:Restriction" in n["message"] for n in report["notes"])
+
+
+def test_owl_profile_text_refuses_bad_rdf():
+    with pytest.raises(holosdb.SyntaxError):
+        holosdb.owl_profile_text(":a :b")

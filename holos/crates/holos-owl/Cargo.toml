@@ -1,0 +1,15 @@
+[package]
+name = "holos-owl"
+description = "HOLOS — OWL 2 axioms read from RDF, and the OWL 2 DL, EL, QL and RL profile report"
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+oxrdf.workspace = true
+rustc-hash.workspace = true
+
+[dev-dependencies]
+oxrdfio.workspace = true

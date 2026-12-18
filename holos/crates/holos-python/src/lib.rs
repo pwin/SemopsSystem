@@ -1446,6 +1446,157 @@ fn collected_to_python(py: Python<'_>, collected: Collected) -> PyResult<Py<PyAn
     }
 }
 
+/// The OWL 2 profile report for RDF files, read as one graph: which of OWL 2 DL, EL, QL and
+/// RL it is in, and for each it is not in, which axiom breaks which rule -- what ROBOT's
+/// `validate-profile` reports, and what `holos profile` prints.
+///
+/// `paths` is a path or a list of paths; the format comes from each file's extension
+/// (`.ttl`, `.nt`, `.trig`, `.nq`, `.rdf`/`.owl`, `.jsonld`, each also `.gz`). `owl:imports`
+/// is not followed: give every file of an imports closure.
+///
+/// Returns a dict: `profiles` maps `"DL"`, `"EL"`, `"QL"` and `"RL"` to `{"inProfile",
+/// "violations"}`, each violation a dict of `rule`, `message` and, where there is one, the
+/// `axiom` in the functional-style syntax (or the `triples` it concerns). EL's, QL's and RL's
+/// lists hold their own rules' violations; their verdicts also need OWL 2 DL. Then
+/// `expressivity` (such as `"ALCHIQ(D)"`), `notes` (RDF read the way the OWL API reads it,
+/// which changes no verdict), and the counts `triples`, `axioms`, `logicalAxioms` and
+/// `unparsed`.
+#[pyfunction]
+#[pyo3(signature = (paths, base = None))]
+fn owl_profile(
+    py: Python<'_>,
+    paths: &Bound<'_, PyAny>,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let paths: Vec<std::path::PathBuf> = match paths.extract::<std::path::PathBuf>() {
+        Ok(one) => vec![one],
+        Err(_) => paths
+            .extract()
+            .map_err(|_| PyValueError::new_err("owl_profile() takes a path or a list of paths"))?,
+    };
+    let base = base.map(str::to_owned);
+    let triples = py.detach(move || -> PyResult<Vec<oxrdf::Triple>> {
+        let mut triples = Vec::new();
+        for path in &paths {
+            let shown = path.display().to_string();
+            let format = format_for_path(&shown)?;
+            let reader = holos_engine::source::reader(path)
+                .map_err(|e| PyIOError::new_err(format!("{shown}: {e}")))?;
+            read_triples(
+                oxrdfio::RdfParser::from_format(format),
+                base.as_deref(),
+                reader,
+                &shown,
+                &mut triples,
+            )?;
+        }
+        Ok(triples)
+    })?;
+    owl_report(py, triples)
+}
+
+/// [`owl_profile`] for RDF text held in memory. `format` is `"turtle"` (the default),
+/// `"ntriples"`, `"trig"`, `"nquads"`, `"rdfxml"`, `"n3"` or `"jsonld"`.
+#[pyfunction]
+#[pyo3(signature = (text, format = "turtle", base = None))]
+fn owl_profile_text(
+    py: Python<'_>,
+    text: &str,
+    format: &str,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let format = format_by_name(format)?;
+    let mut triples = Vec::new();
+    read_triples(
+        oxrdfio::RdfParser::from_format(format),
+        base,
+        text.as_bytes(),
+        "the text",
+        &mut triples,
+    )?;
+    owl_report(py, triples)
+}
+
+fn read_triples(
+    mut parser: oxrdfio::RdfParser,
+    base: Option<&str>,
+    reader: impl std::io::Read,
+    source: &str,
+    out: &mut Vec<oxrdf::Triple>,
+) -> PyResult<()> {
+    if let Some(base) = base {
+        parser = parser
+            .with_base_iri(base)
+            .map_err(|e| PyValueError::new_err(format!("base {base:?} is not an IRI: {e}")))?;
+    }
+    for quad in parser.for_reader(reader) {
+        let quad = quad.map_err(|e| SyntaxError::new_err(format!("{source}: {e}")))?;
+        out.push(oxrdf::Triple::new(
+            quad.subject,
+            quad.predicate,
+            quad.object,
+        ));
+    }
+    Ok(())
+}
+
+fn owl_report(py: Python<'_>, triples: Vec<oxrdf::Triple>) -> PyResult<Py<PyAny>> {
+    let (ontology, report) = py.detach(move || {
+        let ontology = holos_owl::read(triples);
+        let report = holos_owl::check(&ontology);
+        (ontology, report)
+    });
+    let violation = |v: &holos_owl::Violation| -> PyResult<Bound<'_, PyDict>> {
+        let item = PyDict::new(py);
+        item.set_item("rule", v.rule)?;
+        item.set_item("message", &v.message)?;
+        if let Some(ix) = v.axiom {
+            item.set_item("axiom", ontology.axioms[ix].to_string())?;
+        }
+        if !v.triples.is_empty() {
+            let triples: Vec<String> = v
+                .triples
+                .iter()
+                .map(|&i| format!("{} .", ontology.triples[i]))
+                .collect();
+            item.set_item("triples", triples)?;
+        }
+        Ok(item)
+    };
+    let profiles = PyDict::new(py);
+    for p in holos_owl::Profile::ALL {
+        let r = report.get(p);
+        let entry = PyDict::new(py);
+        entry.set_item("inProfile", r.in_profile)?;
+        let list = PyList::empty(py);
+        for v in &r.violations {
+            list.append(violation(v)?)?;
+        }
+        entry.set_item("violations", list)?;
+        profiles.set_item(p.short(), entry)?;
+    }
+    let notes = PyList::empty(py);
+    for n in &report.notes {
+        notes.append(violation(n)?)?;
+    }
+    let dict = PyDict::new(py);
+    dict.set_item("profiles", profiles)?;
+    dict.set_item("expressivity", &report.expressivity)?;
+    dict.set_item("notes", notes)?;
+    dict.set_item("triples", ontology.triples.len())?;
+    dict.set_item("axioms", ontology.axioms.len())?;
+    dict.set_item(
+        "logicalAxioms",
+        ontology
+            .axioms
+            .iter()
+            .filter(|a| a.axiom.is_logical())
+            .count(),
+    )?;
+    dict.set_item("unparsed", ontology.unparsed.len())?;
+    Ok(dict.into_any().unbind())
+}
+
 /// A SPARQL query result document from another engine -- a remote endpoint's answer -- as the
 /// values `Store.query()` returns: a `SELECT`'s rows as `QuerySolution`s, whose terms keep
 /// their kind, and an `ASK`'s answer as a `bool`.
@@ -1837,6 +1988,8 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(graph::prefixes, module)?)?;
     module.add_function(wrap_pyfunction!(graph::prefixes_text, module)?)?;
     module.add_function(wrap_pyfunction!(parse_results, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_profile, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_profile_text, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())
