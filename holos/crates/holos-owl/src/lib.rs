@@ -35,6 +35,7 @@
 // naming each import would list the specification's vocabulary twice.
 #![allow(clippy::wildcard_imports)]
 
+pub mod el;
 pub mod expressivity;
 pub mod model;
 pub mod profile;
@@ -42,6 +43,7 @@ mod read;
 pub mod vocab;
 mod walk;
 
+pub use el::{classify, Classification};
 pub use model::{Axiom, AxiomRecord, ClassExpression, DataRange, Ontology};
 pub use profile::{check, Profile, ProfileReport, Report, Violation};
 pub use read::read;

@@ -40,6 +40,7 @@ USAGE
     holos rules    --store <DIR> --rules <FILE> [--derived-graph <IRI>] [--max-derived <N>]
                    [--max-rounds <N>]
     holos profile  --data <FILE>... [--require <DL|EL|QL|RL>]... [--format json]
+    holos classify --data <FILE>... [--format text|json|tsv|ttl] [--fail-on-unsatisfiable]
 
 DATA
     --data <FILE>            Load a file. Repeatable. Format is taken from the extension:
@@ -167,6 +168,20 @@ PROFILE
                              that cannot be read is exit 2.
     --format json            The report as JSON: each profile's verdict and violations
                              (rule, message, axiom), the expressivity, and the notes.
+CLASSIFY
+    `classify` reads the --data files as one graph of OWL 2 axioms and classifies it as
+    OWL 2 EL, by consequence-based saturation, as ELK does: the class hierarchy, the
+    equivalent and unsatisfiable classes, whether the ontology is consistent, and the
+    types of named individuals. What it reports always follows from the axioms. It is
+    everything that follows when the ontology is in OWL 2 EL; otherwise the axioms or
+    parts outside EL are left out, the report says which kinds and how many, and
+    `holos profile` says why the ontology is not in EL.
+    --format <F>             text (the default): a summary and the direct superclasses.
+                             json: the whole result. tsv: one direct subsumption per line,
+                             class then superclass. ttl: the inferred hierarchy as RDF
+                             (rdfs:subClassOf, owl:equivalentClass, rdf:type), to load.
+    --fail-on-unsatisfiable  Exit 1 when the ontology is inconsistent or a class is
+                             unsatisfiable, and 2 when it cannot run.
 VALIDATE
     --shapes <FILE>          Read shapes from a separate file. They are read alongside the
                              data but not kept: nothing of them is in the store afterwards.
@@ -210,6 +225,7 @@ pub fn main_with(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode
         Some("validate") => true,
         Some("entail") => args.iter().any(|a| a == "--fail-on-inconsistency"),
         Some("profile") => args.iter().any(|a| a == "--require"),
+        Some("classify") => args.iter().any(|a| a == "--fail-on-unsatisfiable"),
         _ => false,
     };
     match run(&args) {
@@ -245,6 +261,9 @@ fn run(args: &[String]) -> Result<Option<bool>> {
     // `profile` reads its files as RDF, not into a store.
     if command == "profile" {
         return profile(&opts).map(Some);
+    }
+    if command == "classify" {
+        return classify(&opts).map(Some);
     }
     if command == "load" && (opts.store.is_none() || opts.data.is_empty()) {
         bail!("`load` puts --data into a persistent --store, and needs both\n\n{USAGE}");
@@ -1115,27 +1134,7 @@ fn validate_in(
 /// when a `--require`d profile is not met.
 fn profile(opts: &Options) -> Result<bool> {
     use holos_owl::Profile;
-    if opts.data.is_empty() {
-        bail!("`profile` checks the --data files, and needs at least one\n\n{USAGE}");
-    }
-    let mut triples = Vec::new();
-    for path in &opts.data {
-        let mut parser = oxrdfio::RdfParser::from_format(format_for(path)?);
-        if let Some(base) = &opts.base {
-            parser = parser
-                .with_base_iri(base)
-                .with_context(|| format!("--base {base} is not an absolute IRI"))?;
-        }
-        for quad in parser.for_reader(open_data(path)?) {
-            let quad = quad.with_context(|| format!("reading {path}"))?;
-            triples.push(oxrdf::Triple::new(
-                quad.subject,
-                quad.predicate,
-                quad.object,
-            ));
-        }
-    }
-    let ontology = holos_owl::read(triples);
+    let ontology = holos_owl::read(read_triples(opts, "profile")?);
     let report = holos_owl::check(&ontology);
     let met = opts.require.iter().all(|&p| report.get(p).in_profile);
     let violation = |v: &holos_owl::Violation| {
@@ -1231,6 +1230,207 @@ fn profile(opts: &Options) -> Result<bool> {
     Ok(met)
 }
 
+/// The `--data` files, read as one graph: what `profile` and `classify` work on.
+fn read_triples(opts: &Options, command: &str) -> Result<Vec<oxrdf::Triple>> {
+    if opts.data.is_empty() {
+        bail!("`{command}` reads the --data files, and needs at least one\n\n{USAGE}");
+    }
+    let mut triples = Vec::new();
+    for path in &opts.data {
+        let mut parser = oxrdfio::RdfParser::from_format(format_for(path)?);
+        if let Some(base) = &opts.base {
+            parser = parser
+                .with_base_iri(base)
+                .with_context(|| format!("--base {base} is not an absolute IRI"))?;
+        }
+        for quad in parser.for_reader(open_data(path)?) {
+            let quad = quad.with_context(|| format!("reading {path}"))?;
+            triples.push(oxrdf::Triple::new(
+                quad.subject,
+                quad.predicate,
+                quad.object,
+            ));
+        }
+    }
+    Ok(triples)
+}
+
+/// Names written as the functional-style syntax abbreviates them.
+fn short_names(names: &[NamedNode]) -> String {
+    names
+        .iter()
+        .map(|n| holos_owl::model::Iri(n.as_str()).to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `holos classify`: the OWL 2 EL classification of the `--data` files. `Ok(false)` under
+/// `--fail-on-unsatisfiable` when the ontology is inconsistent or a class is unsatisfiable.
+fn classify(opts: &Options) -> Result<bool> {
+    let ontology = holos_owl::read(read_triples(opts, "classify")?);
+    let c = holos_owl::classify(&ontology);
+    let ok = !opts.fail_on_unsatisfiable || (c.consistent && c.unsatisfiable.is_empty());
+    let mut out = stdout().lock();
+    match opts.format_name.as_deref().unwrap_or("text") {
+        "json" => {
+            let map = |pairs: &[(NamedNode, Vec<NamedNode>)]| {
+                pairs
+                    .iter()
+                    .map(|(k, v)| {
+                        (
+                            k.as_str().to_owned(),
+                            serde_json::Value::from(
+                                v.iter().map(NamedNode::as_str).collect::<Vec<_>>(),
+                            ),
+                        )
+                    })
+                    .collect::<serde_json::Map<String, serde_json::Value>>()
+            };
+            let names = |v: &[NamedNode]| -> Vec<String> {
+                v.iter().map(|n| n.as_str().to_owned()).collect()
+            };
+            let json = serde_json::json!({
+                "consistent": c.consistent,
+                "complete": c.is_complete(),
+                "incomplete": c.incomplete,
+                "ignoredAxioms": c
+                    .ignored
+                    .iter()
+                    .map(|&i| ontology.axioms[i].to_string())
+                    .collect::<Vec<_>>(),
+                "superclasses": map(&c.superclasses),
+                "equivalents": c.equivalents.iter().map(|s| names(s)).collect::<Vec<_>>(),
+                "unsatisfiable": names(&c.unsatisfiable),
+                "types": map(&c.types),
+                "stats": {
+                    "contexts": c.stats.contexts,
+                    "subsumers": c.stats.subsumers,
+                    "links": c.stats.links,
+                    "normalisedAxioms": c.stats.axioms,
+                },
+            });
+            writeln!(out, "{}", serde_json::to_string_pretty(&json)?)?;
+        }
+        "tsv" => {
+            for (class, supers) in &c.superclasses {
+                for s in supers {
+                    writeln!(out, "{}\t{}", class.as_str(), s.as_str())?;
+                }
+            }
+        }
+        format @ ("ttl" | "turtle" | "nt" | "ntriples") => {
+            let iri = NamedNode::new_unchecked;
+            let subclass = iri("http://www.w3.org/2000/01/rdf-schema#subClassOf");
+            let equivalent = iri("http://www.w3.org/2002/07/owl#equivalentClass");
+            let nothing = iri("http://www.w3.org/2002/07/owl#Nothing");
+            let rdf_type = iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+            let mut triples = Vec::new();
+            for (class, supers) in &c.superclasses {
+                for s in supers {
+                    triples.push(oxrdf::Triple::new(
+                        class.clone(),
+                        subclass.clone(),
+                        s.clone(),
+                    ));
+                }
+            }
+            for set in &c.equivalents {
+                for other in &set[1..] {
+                    triples.push(oxrdf::Triple::new(
+                        set[0].clone(),
+                        equivalent.clone(),
+                        other.clone(),
+                    ));
+                }
+            }
+            for u in &c.unsatisfiable {
+                triples.push(oxrdf::Triple::new(
+                    u.clone(),
+                    equivalent.clone(),
+                    nothing.clone(),
+                ));
+            }
+            for (individual, types) in &c.types {
+                for t in types {
+                    triples.push(oxrdf::Triple::new(
+                        individual.clone(),
+                        rdf_type.clone(),
+                        t.clone(),
+                    ));
+                }
+            }
+            let turtle = matches!(format, "ttl" | "turtle");
+            let mut serializer = oxrdfio::RdfSerializer::from_format(if turtle {
+                RdfFormat::Turtle
+            } else {
+                RdfFormat::NTriples
+            });
+            if turtle {
+                for (prefix, ns) in holos_owl::vocab::PREFIXES {
+                    serializer = serializer.with_prefix(*prefix, *ns)?;
+                }
+            }
+            let mut writer = serializer.for_writer(&mut out);
+            for t in &triples {
+                writer.serialize_triple(t)?;
+            }
+            writer.finish()?;
+        }
+        "text" => {
+            let classes = c.superclasses.len() + c.unsatisfiable.len();
+            writeln!(
+                out,
+                "OWL 2 EL classification: {}, {classes} classes, {}",
+                if c.consistent {
+                    "consistent"
+                } else {
+                    "INCONSISTENT"
+                },
+                if c.is_complete() {
+                    "complete"
+                } else {
+                    "possibly incomplete"
+                }
+            )?;
+            for reason in &c.incomplete {
+                writeln!(out, "  possibly incomplete: {reason}")?;
+            }
+            if c.consistent {
+                if !c.unsatisfiable.is_empty() {
+                    writeln!(out, "unsatisfiable: {}", short_names(&c.unsatisfiable))?;
+                }
+                for set in &c.equivalents {
+                    writeln!(out, "equivalent: {}", short_names(set))?;
+                }
+                writeln!(out, "direct superclasses:")?;
+                for (class, supers) in &c.superclasses {
+                    if !supers.is_empty() {
+                        let class = holos_owl::model::Iri(class.as_str());
+                        writeln!(out, "  {class} ⊑ {}", short_names(supers))?;
+                    }
+                }
+                let typed: Vec<_> = c.types.iter().filter(|(_, t)| !t.is_empty()).collect();
+                if !typed.is_empty() {
+                    writeln!(out, "types:")?;
+                    for (individual, types) in typed {
+                        let individual = holos_owl::model::Iri(individual.as_str());
+                        writeln!(out, "  {individual}: {}", short_names(types))?;
+                    }
+                }
+            }
+        }
+        other => bail!("unknown --format `{other}` for classify; expected text, json, tsv or ttl"),
+    }
+    if !ok {
+        if c.consistent {
+            eprintln!("{} unsatisfiable class(es)", c.unsatisfiable.len());
+        } else {
+            eprintln!("the ontology is inconsistent");
+        }
+    }
+    Ok(ok)
+}
+
 /// The RDF format a file name implies, seeing through a `.gz` suffix.
 fn format_for(path: &str) -> Result<RdfFormat> {
     holos_engine::source::format_for_path(Path::new(path)).with_context(|| {
@@ -1311,6 +1511,10 @@ struct Options {
     engine: Option<String>,
     /// `--require`: the OWL 2 profiles `holos profile` must find the data in.
     require: Vec<holos_owl::Profile>,
+    /// `holos classify` exits 1 on an inconsistency or an unsatisfiable class.
+    fail_on_unsatisfiable: bool,
+    /// `--format` as given, for `holos classify`, whose formats are not all RDF formats.
+    format_name: Option<String>,
 }
 
 /// Newtype so `Options` can derive `Default` — `QueryResultsFormat` has no default.
@@ -1423,8 +1627,11 @@ impl Options {
                 "--query-file" => o.query_file = Some(value(&mut i)?),
                 "--format" => {
                     let raw = value(&mut i)?;
+                    o.format_name = Some(raw.clone());
                     if raw == "json" {
                         o.report_json = true;
+                    } else if raw == "text" || raw == "tsv" {
+                        // `classify`'s own: not RDF formats.
                     } else {
                         o.format = Some(match raw.as_str() {
                             "nq" | "nquads" | "n-quads" => RdfFormat::NQuads,
@@ -1437,7 +1644,7 @@ impl Options {
                             },
                             other => bail!(
                                 "unknown --format `{other}`; expected nq, nt, trig, ttl, rdf, \
-                                 jsonld, or json for the report of `entail` or `profile`"
+                                 jsonld, json for a report, or text or tsv for `classify`"
                             ),
                         });
                     }
@@ -1484,6 +1691,7 @@ impl Options {
                 "--shapes" => o.shapes = Some(value(&mut i)?),
                 "--report" => o.report = true,
                 "--engine" => o.engine = Some(value(&mut i)?),
+                "--fail-on-unsatisfiable" => o.fail_on_unsatisfiable = true,
                 "--require" => {
                     let raw = value(&mut i)?;
                     o.require

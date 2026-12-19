@@ -8,6 +8,7 @@
 //! - The 61 ontology quality checks: [`check`] and [`list_checks`] (`listChecks`), which run
 //!   on both engines, as `semops check` does.
 //! - The OWL 2 profile report: [`owl_profile`] (`owlProfile`), as `semops profile` gives it.
+//! - OWL 2 EL classification: [`owl_classify`] (`owlClassify`), as `semops classify` gives it.
 //!
 //! The classes and functions of holos-wasm and shacl-wasm keep their names and signatures,
 //! so code written against either moves here by changing its import. The two engines share
@@ -362,4 +363,71 @@ fn to_object(value: &impl Serialize) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))
         .map_err(error)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsClassification {
+    consistent: bool,
+    complete: bool,
+    incomplete: Vec<String>,
+    ignored_axioms: Vec<String>,
+    superclasses: std::collections::BTreeMap<String, Vec<String>>,
+    equivalents: Vec<Vec<String>>,
+    unsatisfiable: Vec<String>,
+    types: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// The OWL 2 EL classification of RDF text, as `semops classify` gives it: consequence-based,
+/// as ELK classifies.
+///
+/// `format` defaults to `turtle`; `base` resolves relative IRIs. Returns `{ consistent,
+/// complete, incomplete, ignoredAxioms, superclasses, equivalents, unsatisfiable, types }`:
+/// `complete` says whether every subsumption that follows was found (it is when the
+/// ontology is in OWL 2 EL), `incomplete` why not; `superclasses` and `types` map each class
+/// and named individual to its direct named superclasses and types.
+///
+/// # Errors
+///
+/// If the text does not parse, or `format` is not one of the names [`check`] takes.
+#[wasm_bindgen(js_name = owlClassify)]
+pub fn owl_classify(
+    text: &str,
+    format: Option<String>,
+    base: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
+    let mut parser = RdfParser::from_format(format);
+    if let Some(base) = base {
+        parser = parser.with_base_iri(&base).map_err(error)?;
+    }
+    let triples = parser
+        .for_slice(text.as_bytes())
+        .map(|quad| quad.map(Triple::from))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(error)?;
+    let ontology = holos_owl::read(triples);
+    let c = holos_owl::classify(&ontology);
+    let names = |v: &[oxrdf::NamedNode]| v.iter().map(|n| n.as_str().to_owned()).collect();
+    let map = |pairs: &[(oxrdf::NamedNode, Vec<oxrdf::NamedNode>)]| {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.as_str().to_owned(), names(v)))
+            .collect()
+    };
+    let result = JsClassification {
+        consistent: c.consistent,
+        complete: c.is_complete(),
+        incomplete: c.incomplete.clone(),
+        ignored_axioms: c
+            .ignored
+            .iter()
+            .map(|&i| ontology.axioms[i].to_string())
+            .collect(),
+        superclasses: map(&c.superclasses),
+        equivalents: c.equivalents.iter().map(|s| names(s)).collect(),
+        unsatisfiable: names(&c.unsatisfiable),
+        types: map(&c.types),
+    };
+    to_object(&result)
 }

@@ -307,6 +307,43 @@ even when it is declared, as it does for a DL reasoner such as HermiT; so does
 REA-012 in `semops check`, and as `owl_profile()` in Python and `owlProfile()` in
 `semops-wasm`.
 
+## OWL 2 EL classification {#classify}
+
+```sh
+semops classify --data ontology.ttl --fail-on-unsatisfiable
+```
+
+`semops classify` classifies an ontology as OWL 2 EL: the class hierarchy a reasoner infers,
+the equivalent and unsatisfiable classes, whether the ontology is consistent, and the types of
+its named individuals. It works as ELK does, by consequence-based saturation: each class's
+subsumers and links, closed under the EL completion rules. On the Gene Ontology (1.4 million
+triples) its taxonomy is ELK's, subsumption for subsumption, and it is computed in under a
+second once the file is read.
+
+```text
+OWL 2 EL classification: consistent, 4 classes, complete
+direct superclasses:
+  <https://example.org/Mother> ⊑ <https://example.org/Parent>, <https://example.org/Woman>
+  <https://example.org/Parent> ⊑ <https://example.org/Person>
+  <https://example.org/Woman> ⊑ <https://example.org/Person>
+types:
+  <https://example.org/ann>: <https://example.org/Mother>
+```
+
+What it reports always follows from the axioms. It is everything that follows when the
+ontology is in OWL 2 EL (`semops profile --require EL` says whether it is). For an ontology
+outside EL, the axioms or the parts of them outside EL are left out, and the report says
+"possibly incomplete" and why. It reads the EL part of an axiom ELK leaves out whole, so on
+gist, which is outside EL, it finds all 113 subsumptions HermiT finds, where ELK finds 75;
+but outside EL that is not promised. For classification an ontology outside EL needs, use a
+DL reasoner (`robot reason --reasoner hermit`).
+
+`--format tsv` writes one direct subsumption per line, `--format ttl` the inferred hierarchy
+as RDF (`rdfs:subClassOf`, `owl:equivalentClass`, `rdf:type`) to load into a store, and
+`--format json` the whole result. `--fail-on-unsatisfiable` makes the exit status 1 when the
+ontology is inconsistent or a class is unsatisfiable. In Python it is `owl_classify()`, and
+in `semops-wasm` `owlClassify()`.
+
 ## Comparing versions {#diff}
 
 `semops diff` compares two versions of an ontology and says what kind of release the change
