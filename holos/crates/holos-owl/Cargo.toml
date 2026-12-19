@@ -1,6 +1,6 @@
 [package]
 name = "holos-owl"
-description = "HOLOS — OWL 2 axioms read from RDF, and the OWL 2 DL, EL, QL and RL profile report"
+description = "HOLOS — OWL 2 axioms read from RDF, the OWL 2 profile report, OWL 2 EL classification and OWL 2 DL bounds"
 version.workspace = true
 edition = "2021"
 rust-version.workspace = true

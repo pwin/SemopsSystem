@@ -35,6 +35,7 @@ pub mod geo_ext;
 pub mod group;
 pub mod memory;
 pub mod options;
+pub mod owl_bounds;
 pub mod pfunc;
 pub mod prefixes;
 pub mod range;

@@ -1681,6 +1681,163 @@ fn owl_report(py: Python<'_>, triples: Vec<oxrdf::Triple>) -> PyResult<Py<PyAny>
     Ok(dict.into_any().unbind())
 }
 
+/// Lower and upper bounds on what RDF files, read as one graph of OWL 2 axioms, entail about
+/// their individuals, as `holos bounds` gives them: the lower bound from the axioms that are
+/// Horn rules, which certainly follows, and the upper bound from every axiom strengthened into
+/// rules, outside which nothing follows if the ontology is consistent. What only the upper
+/// bound has is undecided; only an OWL 2 DL reasoner can settle it.
+///
+/// With `query`, a monotone SPARQL `SELECT` or `ASK` (no `OPTIONAL`, `MINUS`, `EXISTS`,
+/// aggregates, `LIMIT`, `GRAPH` or `SERVICE`; refused with `QueryRefusedError` otherwise), the
+/// query is answered over both bounds.
+///
+/// Returns a dict: `consistency`, `"consistent"` (the upper bound built a model),
+/// `"inconsistent"` (the lower bound derived a contradiction) or `"unknown"`; `exact`,
+/// whether nothing is undecided; `upperComplete`; `lower` and `upper`, each with `classes`
+/// (individual, class) and `properties` (subject, property, object) pairs and triples,
+/// `same` (sets of names of one individual) and `contradiction`; `undecided`, the
+/// `classes` and `properties` only the upper bound has; `notes`, what was not modelled.
+/// With a query, `query` is `{"certain", "undecided"}`: lists of `QuerySolution`s for a
+/// `SELECT`, and for an `ASK`, `certain` is whether it is true and `possible` whether it may
+/// be. An inconsistent ontology entails every answer, so its query is not answered and
+/// `query` is absent.
+#[pyfunction]
+#[pyo3(signature = (paths, query = None, base = None))]
+fn owl_bounds(
+    py: Python<'_>,
+    paths: &Bound<'_, PyAny>,
+    query: Option<&str>,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let triples = files_triples(py, paths, base, "owl_bounds")?;
+    bounds_report(py, triples, query, base)
+}
+
+/// [`owl_bounds`] for RDF text held in memory.
+#[pyfunction]
+#[pyo3(signature = (text, format = "turtle", query = None, base = None))]
+fn owl_bounds_text(
+    py: Python<'_>,
+    text: &str,
+    format: &str,
+    query: Option<&str>,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    let format = format_by_name(format)?;
+    let mut triples = Vec::new();
+    read_triples(
+        oxrdfio::RdfParser::from_format(format),
+        base,
+        text.as_bytes(),
+        "the text",
+        &mut triples,
+    )?;
+    bounds_report(py, triples, query, base)
+}
+
+fn bounds_report(
+    py: Python<'_>,
+    triples: Vec<oxrdf::Triple>,
+    query: Option<&str>,
+    base: Option<&str>,
+) -> PyResult<Py<PyAny>> {
+    use holos_engine::owl_bounds::{answer, Answers, BoundsQueryError};
+    use holos_owl::model::Individual;
+    use holos_owl::Consistency;
+    let query = query.map(str::to_owned);
+    let base = base.map(str::to_owned);
+    let (b, answers) = py.detach(move || {
+        let ontology = holos_owl::read(triples);
+        let b = holos_owl::bounds(&ontology);
+        let answers = match &query {
+            Some(q) if b.consistency != Consistency::Inconsistent => {
+                Some(answer(&ontology, &b, q, base.as_deref()))
+            }
+            _ => None,
+        };
+        (b, answers)
+    });
+    let answers = answers.transpose().map_err(|e| match e {
+        BoundsQueryError::Syntax(e) => SyntaxError::new_err(e.to_string()),
+        BoundsQueryError::NotMonotone(m) => QueryRefusedError::new_err(m),
+        BoundsQueryError::Engine(e) => HolosError::new_err(e.to_string()),
+    })?;
+    let name = |i: &Individual| match i {
+        Individual::Named(n) => n.as_str().to_owned(),
+        Individual::Anonymous(b) => format!("_:{}", b.as_str()),
+    };
+    let classes = |v: &[(Individual, NamedNode)]| -> Vec<(String, String)> {
+        v.iter()
+            .map(|(i, c)| (name(i), c.as_str().to_owned()))
+            .collect()
+    };
+    let properties = |v: &[(Individual, NamedNode, Individual)]| -> Vec<(String, String, String)> {
+        v.iter()
+            .map(|(s, p, o)| (name(s), p.as_str().to_owned(), name(o)))
+            .collect()
+    };
+    let model = |m: &holos_owl::bounds::Model| -> PyResult<Bound<'_, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("classes", classes(&m.classes))?;
+        d.set_item("properties", properties(&m.properties))?;
+        let same: Vec<Vec<String>> = m
+            .same
+            .iter()
+            .map(|s| s.iter().map(name).collect())
+            .collect();
+        d.set_item("same", same)?;
+        d.set_item("contradiction", &m.clash)?;
+        d.set_item("facts", m.facts)?;
+        Ok(d)
+    };
+    let dict = PyDict::new(py);
+    dict.set_item(
+        "consistency",
+        match b.consistency {
+            Consistency::Consistent => "consistent",
+            Consistency::Inconsistent => "inconsistent",
+            Consistency::Unknown => "unknown",
+        },
+    )?;
+    dict.set_item("exact", b.exact())?;
+    dict.set_item("upperComplete", b.upper_complete)?;
+    dict.set_item("lower", model(&b.lower)?)?;
+    dict.set_item("upper", model(&b.upper)?)?;
+    let undecided = PyDict::new(py);
+    undecided.set_item("classes", classes(&b.class_gap()))?;
+    undecided.set_item("properties", properties(&b.property_gap()))?;
+    dict.set_item("undecided", undecided)?;
+    dict.set_item("notes", &b.notes)?;
+    match answers {
+        Some(Answers::Solutions {
+            variables,
+            certain,
+            possible,
+        }) => {
+            let names: Arc<Vec<String>> =
+                Arc::new(variables.iter().map(|v| v.as_str().to_owned()).collect());
+            let q = PyDict::new(py);
+            q.set_item(
+                "certain",
+                collected_to_python(py, Collected::Solutions(Arc::clone(&names), certain))?,
+            )?;
+            q.set_item(
+                "undecided",
+                collected_to_python(py, Collected::Solutions(names, possible))?,
+            )?;
+            dict.set_item("query", q)?;
+        }
+        Some(Answers::Boolean { certain, possible }) => {
+            let q = PyDict::new(py);
+            q.set_item("certain", certain)?;
+            q.set_item("possible", possible)?;
+            dict.set_item("query", q)?;
+        }
+        None => {}
+    }
+    Ok(dict.into_any().unbind())
+}
+
 /// A SPARQL query result document from another engine -- a remote endpoint's answer -- as the
 /// values `Store.query()` returns: a `SELECT`'s rows as `QuerySolution`s, whose terms keep
 /// their kind, and an `ASK`'s answer as a `bool`.
@@ -2076,6 +2233,8 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(owl_profile_text, module)?)?;
     module.add_function(wrap_pyfunction!(owl_classify, module)?)?;
     module.add_function(wrap_pyfunction!(owl_classify_text, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_bounds, module)?)?;
+    module.add_function(wrap_pyfunction!(owl_bounds_text, module)?)?;
     module.add_function(wrap_pyfunction!(has_rocksdb, module)?)?;
     module.add_function(wrap_pyfunction!(geosparql_functions, module)?)?;
     Ok(())

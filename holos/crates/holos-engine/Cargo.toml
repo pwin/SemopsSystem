@@ -11,6 +11,8 @@ repository.workspace = true
 holos-core.workspace = true
 holos-store.workspace = true
 holos-security.workspace = true
+# OWL 2 axioms and their bounds, for `owl_bounds`: answering a query over them.
+holos-owl.workspace = true
 oxrdf.workspace = true
 oxiri = "0.2"
 oxrdfio.workspace = true

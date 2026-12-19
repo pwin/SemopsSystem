@@ -9,6 +9,8 @@
 //!   on both engines, as `semops check` does.
 //! - The OWL 2 profile report: [`owl_profile`] (`owlProfile`), as `semops profile` gives it.
 //! - OWL 2 EL classification: [`owl_classify`] (`owlClassify`), as `semops classify` gives it.
+//! - The OWL 2 bounds, and a query's answers over them: [`owl_bounds`] (`owlBounds`), as
+//!   `semops bounds` gives them.
 //!
 //! The classes and functions of holos-wasm and shacl-wasm keep their names and signatures,
 //! so code written against either moves here by changing its import. The two engines share
@@ -428,6 +430,166 @@ pub fn owl_classify(
         equivalents: c.equivalents.iter().map(|s| names(s)).collect(),
         unsatisfiable: names(&c.unsatisfiable),
         types: map(&c.types),
+    };
+    to_object(&result)
+}
+
+#[derive(Serialize)]
+struct JsModel {
+    facts: usize,
+    classes: Vec<[String; 2]>,
+    properties: Vec<[String; 3]>,
+    same: Vec<Vec<String>>,
+    contradiction: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsGap {
+    classes: Vec<[String; 2]>,
+    properties: Vec<[String; 3]>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum JsAnswers {
+    Solutions {
+        variables: Vec<String>,
+        certain: Vec<std::collections::BTreeMap<String, String>>,
+        undecided: Vec<std::collections::BTreeMap<String, String>>,
+    },
+    Boolean {
+        certain: bool,
+        possible: bool,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsBounds {
+    consistency: &'static str,
+    exact: bool,
+    upper_complete: bool,
+    lower: JsModel,
+    upper: JsModel,
+    undecided: JsGap,
+    notes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query: Option<JsAnswers>,
+}
+
+/// Lower and upper bounds on what RDF text, read as OWL 2 axioms, entails about its
+/// individuals, as `semops bounds` gives them, and a query's answers over them.
+///
+/// The lower bound certainly follows; nothing outside the upper bound follows if the
+/// ontology is consistent; what only the upper bound has is undecided. `query`, a monotone
+/// SPARQL `SELECT` or `ASK` (no `OPTIONAL`, `MINUS`, `EXISTS`, aggregates, `LIMIT`, `GRAPH` or
+/// `SERVICE`), is answered over both. Returns `{ consistency, exact, upperComplete, lower,
+/// upper, undecided, notes, query }`: `consistency` is `consistent`, `inconsistent` or
+/// `unknown`; `lower` and `upper` hold `classes` (`[individual, class]`), `properties`
+/// (`[subject, property, object]`), `same` and `contradiction`; `query` has `certain` and
+/// `undecided` rows (each variable's term in N-Triples) for a `SELECT`, or `certain` and
+/// `possible` for an `ASK`, and is absent when there is no query or the ontology is
+/// inconsistent, which entails every answer.
+///
+/// # Errors
+///
+/// If the text or the query does not parse, the query is not monotone, or `format` is not one
+/// of the names [`check`] takes.
+#[wasm_bindgen(js_name = owlBounds)]
+pub fn owl_bounds(
+    text: &str,
+    format: Option<String>,
+    query: Option<String>,
+    base: Option<String>,
+) -> Result<JsValue, JsValue> {
+    use holos_owl::Consistency;
+    use holos_owl::model::Individual;
+    let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
+    let mut parser = RdfParser::from_format(format);
+    if let Some(base) = &base {
+        parser = parser.with_base_iri(base).map_err(error)?;
+    }
+    let triples = parser
+        .for_slice(text.as_bytes())
+        .map(|quad| quad.map(Triple::from))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(error)?;
+    let ontology = holos_owl::read(triples);
+    let b = holos_owl::bounds(&ontology);
+    let name = |i: &Individual| match i {
+        Individual::Named(n) => n.as_str().to_owned(),
+        Individual::Anonymous(b) => b.to_string(),
+    };
+    let classes = |v: &[(Individual, oxrdf::NamedNode)]| {
+        v.iter()
+            .map(|(i, c)| [name(i), c.as_str().to_owned()])
+            .collect()
+    };
+    let properties = |v: &[(Individual, oxrdf::NamedNode, Individual)]| {
+        v.iter()
+            .map(|(s, p, o)| [name(s), p.as_str().to_owned(), name(o)])
+            .collect()
+    };
+    let model = |m: &holos_owl::bounds::Model| JsModel {
+        facts: m.facts,
+        classes: classes(&m.classes),
+        properties: properties(&m.properties),
+        same: m
+            .same
+            .iter()
+            .map(|s| s.iter().map(name).collect())
+            .collect(),
+        contradiction: m.clash.clone(),
+    };
+    let answers = match &query {
+        Some(q) if b.consistency != Consistency::Inconsistent => Some(
+            holos_engine::owl_bounds::answer(&ontology, &b, q, base.as_deref()).map_err(error)?,
+        ),
+        _ => None,
+    };
+    let query = answers.map(|a| match a {
+        holos_engine::owl_bounds::Answers::Solutions {
+            variables,
+            certain,
+            possible,
+        } => {
+            let rows = |rows: Vec<Vec<Option<oxrdf::Term>>>| {
+                rows.into_iter()
+                    .map(|row| {
+                        variables
+                            .iter()
+                            .zip(row)
+                            .filter_map(|(v, t)| t.map(|t| (v.as_str().to_owned(), t.to_string())))
+                            .collect()
+                    })
+                    .collect()
+            };
+            JsAnswers::Solutions {
+                certain: rows(certain),
+                undecided: rows(possible),
+                variables: variables.iter().map(|v| v.as_str().to_owned()).collect(),
+            }
+        }
+        holos_engine::owl_bounds::Answers::Boolean { certain, possible } => {
+            JsAnswers::Boolean { certain, possible }
+        }
+    });
+    let result = JsBounds {
+        consistency: match b.consistency {
+            Consistency::Consistent => "consistent",
+            Consistency::Inconsistent => "inconsistent",
+            Consistency::Unknown => "unknown",
+        },
+        exact: b.exact(),
+        upper_complete: b.upper_complete,
+        lower: model(&b.lower),
+        upper: model(&b.upper),
+        undecided: JsGap {
+            classes: classes(&b.class_gap()),
+            properties: properties(&b.property_gap()),
+        },
+        notes: b.notes.clone(),
+        query,
     };
     to_object(&result)
 }

@@ -344,6 +344,86 @@ as RDF (`rdfs:subClassOf`, `owl:equivalentClass`, `rdf:type`) to load into a sto
 ontology is inconsistent or a class is unsatisfiable. In Python it is `owl_classify()`, and
 in `semops-wasm` `owlClassify()`.
 
+## OWL 2 bounds {#bounds}
+
+```sh
+semops bounds --data ontology.ttl --data instances.ttl --fail-on-inconsistency
+semops bounds --data ontology.ttl --query-file shops.rq
+```
+
+`semops bounds` says what an ontology of any OWL 2 DL expressivity entails about its
+individuals, as far as two Datalog programs can say it. This is how PAGOdA answers queries
+(Zhou, Cuenca Grau, Nenov, Kaminski and Horrocks, JAIR 54, 2015):
+
+- **The lower bound** runs the axioms that are Horn rules. Everything it derives follows from
+  the ontology. If it derives a contradiction, the ontology is inconsistent.
+- **The upper bound** runs every axiom, strengthened into rules: a disjunction asserts all its
+  disjuncts, an existential is met by a fresh individual, and an at-most restriction merges
+  everything it counts. If the ontology is consistent, nothing outside the upper bound
+  follows. If the upper bound builds a model with no contradiction, the ontology is
+  consistent. An assertion that would contradict what the lower bound has is taken out of the
+  upper bound, because it cannot hold.
+
+What the two bounds agree on is decided. What only the upper bound has is undecided, and
+only an OWL 2 DL reasoner can settle it. In this example, `:x` is located somewhere, the
+domain of `:locatedIn` is `Bookshop ⊔ Publisher`, and `:y` is a bookshop:
+
+```text
+OWL 2 bounds: consistent: the upper bound built a model
+  lower bound, what follows:    1 class and 2 property assertions (3 facts from 1 rule)
+  upper bound, what may follow: 3 class and 2 property assertions (6 facts from 2 rules)
+  undecided: 2 class and 0 property assertions
+undecided assertions:
+  <https://example.org/x> a <https://example.org/Bookshop>
+  <https://example.org/x> a <https://example.org/Publisher>
+certain answers: 1
+  ?shop
+  <https://example.org/y>
+undecided answers: 1
+  ?shop
+  <https://example.org/x>
+```
+
+`:x` is a bookshop or a publisher, so neither is entailed, and HermiT says the same. `:y` is
+not a possible publisher, because `Bookshop` is disjoint from `Publisher`.
+
+On an ontology in OWL 2 RL, or close to it, usually nothing is undecided. We compared the
+bounds with HermiT's realisation on 245 files from the courses and the modularisation
+workbook:
+
+- On all 234 files HermiT finds consistent, the lower bound held nothing HermiT lacks and
+  the upper bound lacked nothing HermiT has.
+- On 232 of the 234, the lower bound was exactly HermiT's answer.
+- The bounds proved 220 of the 234 consistent.
+- They found all 9 inconsistent files inconsistent.
+
+The bookshop trail's OWL 2 DL file, 7,700 facts about 940 individuals, is decided in full,
+with nothing undecided.
+
+`--query` or `--query-file` answers a SPARQL `SELECT` or `ASK` over both bounds, giving
+certain answers and undecided ones. The query has to be monotone, so that an answer over a
+smaller model is still an answer over a larger one. `OPTIONAL`, `MINUS`, `EXISTS`, grouping
+and aggregates, `LIMIT` and `OFFSET`, `GRAPH` and `SERVICE` are refused. The models hold the
+class, object property and data property assertions, and the annotation assertions, so a
+query can ask for labels. The answers hold only if the ontology is consistent; an
+inconsistent ontology entails every answer, so its query is not answered.
+
+Some value-space reasoning is not modelled: facets, enumerations, unions and complements of
+data ranges, and datatype definitions. The lower bound leaves those axioms out, the upper
+bound strengthens them, and the report notes them. Two constructs are not modelled at all: a
+key on a class expression other than a class, and `owl:topObjectProperty` and
+`owl:bottomObjectProperty`. When an ontology uses either, the report says the upper bound may
+lack assertions, and consistency is left undecided.
+
+The output formats:
+
+- `--format json` gives both bounds in full.
+- `--format ttl` gives what certainly follows, as RDF to load into a store.
+
+`--fail-on-inconsistency` makes the exit status 1 when the ontology is inconsistent, and 2
+when the command cannot run. In Python it is `owl_bounds()`, whose query answers are
+`QuerySolution`s, as `Store.query()` returns them. In `semops-wasm` it is `owlBounds()`.
+
 ## Comparing versions {#diff}
 
 `semops diff` compares two versions of an ontology and says what kind of release the change

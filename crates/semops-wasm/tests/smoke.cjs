@@ -187,6 +187,23 @@ test('owlClassify() classifies a graph as OWL 2 EL', () => {
     ['http://example.com/Parent', 'http://example.com/Woman']);
 });
 
+test('owlBounds() gives both bounds and a query\'s certain and undecided answers', () => {
+  const text = `@prefix : <http://example.com/> .
+    @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    :locatedIn a owl:ObjectProperty ; rdfs:domain [ a owl:Class ; owl:unionOf ( :Bookshop :Publisher ) ] .
+    :Bookshop a owl:Class . :Publisher a owl:Class . :Bookshop owl:disjointWith :Publisher .
+    :x :locatedIn :town . :y a :Bookshop ; :locatedIn :town .`;
+  const b = semops.owlBounds(text, undefined,
+    'PREFIX : <http://example.com/> SELECT ?x ?c WHERE { ?x a ?c ; :locatedIn :town }', undefined);
+  assert.strictEqual(b.consistency, 'consistent');
+  assert.strictEqual(b.exact, false);
+  assert.deepStrictEqual(b.lower.classes, [['http://example.com/y', 'http://example.com/Bookshop']]);
+  assert.deepStrictEqual(b.query.certain, [{ x: '<http://example.com/y>', c: '<http://example.com/Bookshop>' }]);
+  assert.strictEqual(b.query.undecided.length, 2);
+  assert.throws(() => semops.owlBounds(text, undefined, 'SELECT * WHERE { ?s ?p ?o } LIMIT 1', undefined),
+    /LIMIT or OFFSET is not monotone/);
+});
+
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);

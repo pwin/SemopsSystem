@@ -9,7 +9,7 @@ names is that command.
 | `semops` | Is | Its own help |
 |---|---|---|
 | `semops serve` | `holos-server` | `semops serve --help` |
-| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules`, `profile`, `classify` | `holos load`, `holos query` and the rest | `semops query --help` |
+| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules`, `profile`, `classify`, `bounds` | `holos load`, `holos query` and the rest | `semops query --help` |
 | `semops validate` | `shacl` | `semops validate --help` |
 | `semops map` | `tarka` | `semops map --help`, `semops map run --help` |
 | `semops check` | The ontology quality checks, `semops` only | `semops check --help` |
@@ -35,6 +35,7 @@ names is that command.
 | `semops profile --require P` (`holos profile`) | The files are in every required OWL 2 profile | They are not in one | A file could not be read, or P is not DL, EL, QL or RL |
 | `semops profile` without `--require` | It ran, whatever it found | It could not run | |
 | `semops classify --fail-on-unsatisfiable` (`holos classify`) | Consistent, and no class is unsatisfiable | Inconsistent, or a class is unsatisfiable | The command could not run |
+| `semops bounds --fail-on-inconsistency` (`holos bounds`) | Not found inconsistent: proved consistent, or undecided | Inconsistent | The command could not run, or the query was refused |
 | `shacl` | The data conforms | It does not | The command could not run |
 | `holos-server` | Stopped cleanly | Could not start: a bad flag, a store it cannot open | |
 

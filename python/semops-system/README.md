@@ -65,6 +65,9 @@ OWL 2 DL, EL, QL and RL it is in, and for each it is not in, which axiom breaks 
 does the same for text. The same report runs as REA-010 to REA-012 in `check()`. `so.holos.owl_classify(paths)` and
 `owl_classify_text(text)` classify an ontology as OWL 2 EL, as `semops classify` does: the
 class hierarchy, unsatisfiable classes, consistency and the types of individuals.
+`so.holos.owl_bounds(paths, query=None)` and `owl_bounds_text(text)` give lower and upper
+bounds on what an OWL 2 DL ontology entails about its individuals, as `semops bounds` does,
+and answer a monotone SPARQL query over both, with certain and undecided answers.
 
 ## The `semops` command
 

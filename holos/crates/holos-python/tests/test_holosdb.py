@@ -1147,3 +1147,63 @@ def test_owl_classify_says_when_it_may_be_incomplete():
     assert c["complete"] is False
     assert any("outside OWL 2 EL" in reason for reason in c["incomplete"])
     assert len(c["ignoredAxioms"]) == 1
+
+
+BOUNDS_UNION = (
+    OWL_PREFIXES
+    + """
+    :locatedIn a owl:ObjectProperty ;
+        rdfs:domain [ a owl:Class ; owl:unionOf ( :Bookshop :Publisher ) ] .
+    :Bookshop a owl:Class . :Publisher a owl:Class . :Bookshop owl:disjointWith :Publisher .
+    :x :locatedIn :town ; rdfs:label "Inkwell" . :y a :Bookshop ; :locatedIn :town .
+    """
+)
+
+
+def test_owl_bounds_text_gives_both_bounds_and_what_is_undecided():
+    b = holosdb.owl_bounds_text(BOUNDS_UNION)
+    assert b["consistency"] == "consistent"
+    assert b["exact"] is False and b["upperComplete"] is True
+    assert b["lower"]["classes"] == [(EX + "y", EX + "Bookshop")]
+    assert b["undecided"]["classes"] == [(EX + "x", EX + "Bookshop"), (EX + "x", EX + "Publisher")]
+    assert b["lower"]["contradiction"] is None
+
+
+def test_owl_bounds_answers_a_query_over_both_bounds(tmp_path):
+    path = tmp_path / "o.ttl"
+    path.write_text(BOUNDS_UNION)
+    b = holosdb.owl_bounds(
+        path,
+        query="PREFIX : <http://example.com/> SELECT ?x ?c WHERE { ?x a ?c ; :locatedIn :town }",
+    )
+    certain = [(r["x"], r["c"]) for r in b["query"]["certain"]]
+    undecided = [(r["x"], r["c"]) for r in b["query"]["undecided"]]
+    assert certain == [(EX + "y", EX + "Bookshop")]
+    assert undecided == [(EX + "x", EX + "Bookshop"), (EX + "x", EX + "Publisher")]
+    ask = holosdb.owl_bounds_text(
+        BOUNDS_UNION,
+        query='PREFIX : <http://example.com/> '
+        'PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> '
+        'ASK { ?s a :Publisher ; rdfs:label "Inkwell" }',
+    )
+    assert ask["query"] == {"certain": False, "possible": True}
+
+
+def test_owl_bounds_refuses_a_query_that_is_not_monotone():
+    with pytest.raises(holosdb.QueryRefusedError, match="OPTIONAL"):
+        holosdb.owl_bounds_text(
+            BOUNDS_UNION, query="SELECT ?x WHERE { ?x a ?c OPTIONAL { ?x ?p ?o } }"
+        )
+    with pytest.raises(holosdb.SyntaxError):
+        holosdb.owl_bounds_text(BOUNDS_UNION, query="SELECT WHERE")
+
+
+def test_owl_bounds_finds_an_inconsistency():
+    b = holosdb.owl_bounds_text(
+        OWL_PREFIXES
+        + ":d a owl:DatatypeProperty , owl:FunctionalProperty . :x :d 1921 , 1923 .",
+        query="SELECT ?x WHERE { ?x ?p ?o }",
+    )
+    assert b["consistency"] == "inconsistent"
+    assert "functional data property" in b["lower"]["contradiction"]
+    assert "query" not in b

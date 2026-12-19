@@ -54,6 +54,36 @@ and `tarka/`, for their history before the workspace.
   - Ranges are put on the filler an existential reaches, not on a shared context, so a
     range never leaks to other classes; chains rely on OWL 2 EL's restriction on ranges and
     chains, and an ontology that breaks it is reported as possibly incomplete.
+- `semops bounds` (`holos bounds`): lower and upper bounds on what an OWL 2 DL ontology
+  entails about its individuals, from two Datalog programs, as PAGOdA computes them. The
+  lower bound runs the axioms that are Horn rules and certainly follows. The upper bound runs
+  every axiom strengthened into rules (every disjunct asserted, existentials met by fresh
+  individuals, at-most restrictions merging all they count), and nothing outside it follows
+  if the ontology is consistent. What only the upper bound has is reported as undecided.
+  Consistency is proved when the upper bound builds a model, and inconsistency found when the
+  lower bound derives a contradiction, which names the axiom it contradicts. `--query` answers
+  a monotone SPARQL `SELECT` or `ASK` over both bounds, with certain and undecided answers.
+  `--format json` gives both bounds, `--format ttl` what certainly follows, and
+  `--fail-on-inconsistency` exits 1 on an inconsistency. In Python, `owl_bounds(paths,
+  query=None)` and `owl_bounds_text(text)`; in `semops-wasm`, `owlBounds(text)`.
+  - Against HermiT's realisation on 245 files from the courses and the modularisation
+    workbook: on all 234 consistent files the lower bound holds nothing HermiT lacks and the
+    upper bound lacks nothing HermiT has. The lower bound is exactly HermiT's answer on 232.
+    The bounds prove 220 consistent, and find all 9 inconsistent files inconsistent. The
+    bookshop trail's OWL 2 DL file (7,700 facts) is decided in full in under half a second.
+  - Data: an ill-typed literal, a value outside a data property's range, and more values than
+    a functional data property or a data maximum cardinality allows are inconsistencies. Values
+    are compared by value, so `1` and `"01"^^xsd:integer` are one value (#118's case). Keys
+    over object and data properties merge individuals in both bounds.
+  - An assertion that would contradict what the lower bound has is taken out of the upper
+    bound: with `Bookshop ⊔ Publisher` as a domain and the two disjoint, a known bookshop is not
+    a possible publisher.
+  - Not modelled: facets, enumerations, unions and complements of data ranges, and datatype
+    definitions, which are noted. A key on a class expression and `owl:topObjectProperty` and
+    `owl:bottomObjectProperty` are also not modelled; when an ontology uses one, consistency is
+    left undecided.
+  - `holos-engine` gains `owl_bounds`, which answers a query over the two bounds, and so
+    depends on `holos-owl`.
 - `semops check` runs REA-010, REA-011 and REA-012 from the profile report: one Info finding
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need

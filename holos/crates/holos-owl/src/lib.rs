@@ -1,10 +1,14 @@
-//! OWL 2 for HOLOS: the axioms of an ontology read from RDF, and the OWL 2 profile report.
+//! OWL 2 for HOLOS: the axioms of an ontology read from RDF, the OWL 2 profile report, OWL 2
+//! EL classification, and bounds on what an OWL 2 DL ontology entails about its individuals.
 //!
 //! [`read`] groups a graph's triples into OWL 2 axioms by the reverse of the OWL 2 mapping to
 //! RDF graphs, keeping for each axiom the triples it came from and setting aside the triples
 //! that belong to none. [`check`] then says which of OWL 2 DL, EL, QL and RL the ontology is
 //! in, and for each one it is not in, which axiom breaks which rule — what ROBOT's
-//! `validate-profile` reports, without a JVM.
+//! `validate-profile` reports, without a JVM. [`classify`] classifies an ontology as OWL 2 EL,
+//! as ELK does. [`bounds()`] computes a lower bound, which certainly follows, and an upper
+//! bound, outside which nothing follows, on the class and property assertions about the
+//! ontology's individuals, as PAGOdA does.
 //!
 //! ```
 //! use holos_owl::{check, read, Profile};
@@ -35,6 +39,7 @@
 // naming each import would list the specification's vocabulary twice.
 #![allow(clippy::wildcard_imports)]
 
+pub mod bounds;
 pub mod el;
 pub mod expressivity;
 pub mod model;
@@ -43,6 +48,7 @@ mod read;
 pub mod vocab;
 mod walk;
 
+pub use bounds::{bounds, Bounds, Consistency};
 pub use el::{classify, Classification};
 pub use model::{Axiom, AxiomRecord, ClassExpression, DataRange, Ontology};
 pub use profile::{check, Profile, ProfileReport, Report, Violation};

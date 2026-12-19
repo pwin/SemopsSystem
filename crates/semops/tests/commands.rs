@@ -57,7 +57,7 @@ fn the_help_lists_every_command() {
     assert_eq!(r.code, 0);
     for command in [
         "serve", "load", "query", "update", "validate", "map", "stats", "dump", "backup",
-        "compact", "entail", "rules", "profile", "classify", "check", "diff", "repair",
+        "compact", "entail", "rules", "profile", "classify", "bounds", "check", "diff", "repair",
     ] {
         assert!(
             r.stdout.contains(&format!("  {command} ")),
@@ -93,6 +93,38 @@ fn profile_reports_the_owl_2_profiles() {
         semops(&["profile", "--data", file, "--require", "RL"]).code,
         1
     );
+}
+
+/// `semops bounds` is `holos bounds`: the two bounds, and a query's answers over them.
+#[test]
+fn bounds_answers_a_query_over_both_bounds() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join("o.ttl");
+    std::fs::write(
+        &file,
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+         :p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class .
+         :p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] . :x :p :y .",
+    )
+    .expect("write");
+    let file = file.to_str().expect("path");
+    let r = semops(&[
+        "bounds",
+        "--data",
+        file,
+        "--query",
+        "SELECT ?c WHERE { <https://example.org/x> a ?c }",
+        "--fail-on-inconsistency",
+    ]);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    assert!(
+        r.stdout.contains("OWL 2 bounds: consistent"),
+        "{}",
+        r.stdout
+    );
+    assert!(r.stdout.contains("certain answers: 0"), "{}", r.stdout);
+    assert!(r.stdout.contains("undecided answers: 2"), "{}", r.stdout);
 }
 
 #[test]
