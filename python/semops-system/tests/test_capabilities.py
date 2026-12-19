@@ -164,6 +164,22 @@ def test_owl_profile_text_gives_the_four_verdicts():
     assert verdicts == {"DL": True, "EL": False, "QL": False, "RL": False}
 
 
+def test_owl_bounds_text_leaves_a_union_undecided():
+    b = so.holos.owl_bounds_text(
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> ."
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ."
+        ":p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class ."
+        ":p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] . :x :p :y .",
+        query="SELECT ?c WHERE { <https://example.org/x> a ?c }",
+    )
+    assert b["consistency"] == "consistent"
+    assert b["query"]["certain"] == []
+    assert sorted(r["c"] for r in b["query"]["undecided"]) == [
+        "https://example.org/A",
+        "https://example.org/B",
+    ]
+
+
 # ---------------------------------------------------------------- extension functions
 
 

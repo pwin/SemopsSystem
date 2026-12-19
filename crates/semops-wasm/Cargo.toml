@@ -24,6 +24,8 @@ shacl-wasm = { path = "../../shacl/crates/shacl-wasm", default-features = false,
 semops-checks.workspace = true
 # The OWL 2 axiom reader and profile report, for owlProfile().
 holos-owl.workspace = true
+# Queries over the OWL 2 bounds, for owlBounds(); holos-wasm links the engine in already.
+holos-engine.workspace = true
 oxrdf.workspace = true
 oxrdfio.workspace = true
 wasm-bindgen = "0.2"

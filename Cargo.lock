@@ -1472,6 +1472,7 @@ dependencies = [
  "geojson",
  "getrandom 0.3.4",
  "holos-core",
+ "holos-owl",
  "holos-security",
  "holos-shacl",
  "holos-stats",
@@ -4166,6 +4167,7 @@ version = "0.35.0"
 dependencies = [
  "console_error_panic_hook",
  "getrandom 0.3.4",
+ "holos-engine",
  "holos-owl",
  "holos-wasm",
  "oxrdf",

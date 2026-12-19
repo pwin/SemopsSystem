@@ -268,5 +268,16 @@ def owl_classify(
 def owl_classify_text(
     text: str, format: str = "turtle", base: str | None = None
 ) -> dict[str, Any]: ...
+def owl_bounds(
+    paths: str | os.PathLike[str] | list[str | os.PathLike[str]],
+    query: str | None = None,
+    base: str | None = None,
+) -> dict[str, Any]: ...
+def owl_bounds_text(
+    text: str,
+    format: str = "turtle",
+    query: str | None = None,
+    base: str | None = None,
+) -> dict[str, Any]: ...
 def has_rocksdb() -> bool: ...
 def geosparql_functions() -> list[str]: ...

@@ -41,6 +41,8 @@ USAGE
                    [--max-rounds <N>]
     holos profile  --data <FILE>... [--require <DL|EL|QL|RL>]... [--format json]
     holos classify --data <FILE>... [--format text|json|tsv|ttl] [--fail-on-unsatisfiable]
+    holos bounds   --data <FILE>... [--query <SPARQL> | --query-file <FILE>]
+                   [--format text|json|ttl] [--fail-on-inconsistency]
 
 DATA
     --data <FILE>            Load a file. Repeatable. Format is taken from the extension:
@@ -182,6 +184,23 @@ CLASSIFY
                              (rdfs:subClassOf, owl:equivalentClass, rdf:type), to load.
     --fail-on-unsatisfiable  Exit 1 when the ontology is inconsistent or a class is
                              unsatisfiable, and 2 when it cannot run.
+BOUNDS
+    `bounds` reads the --data files as one graph of OWL 2 axioms and computes two bounds on
+    what they entail about their individuals, as PAGOdA does: a lower bound, from the
+    axioms that are Horn rules, which certainly follows, and an upper bound, from every
+    axiom strengthened into rules, outside which nothing follows if the ontology is
+    consistent. What only the upper bound has is undecided, and only an OWL 2 DL reasoner
+    can settle it; for an ontology in OWL 2 RL there is usually nothing undecided. The
+    ontology is proved consistent when the upper bound builds a model, and inconsistent
+    when the lower bound derives a contradiction; otherwise consistency is undecided.
+    --query <SPARQL>         Answer a SELECT or ASK query over both bounds: certain answers
+    --query-file <FILE>      and undecided ones. The query has to be monotone (no OPTIONAL,
+                             MINUS, EXISTS, aggregates, LIMIT, GRAPH or SERVICE), and is
+                             refused otherwise.
+    --format <F>             text (the default): a summary and the undecided assertions.
+                             json: both bounds in full. ttl: what certainly follows, as RDF.
+    --fail-on-inconsistency  Exit 1 when the ontology is inconsistent, and 2 when it cannot
+                             run.
 VALIDATE
     --shapes <FILE>          Read shapes from a separate file. They are read alongside the
                              data but not kept: nothing of them is in the store afterwards.
@@ -226,6 +245,7 @@ pub fn main_with(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode
         Some("entail") => args.iter().any(|a| a == "--fail-on-inconsistency"),
         Some("profile") => args.iter().any(|a| a == "--require"),
         Some("classify") => args.iter().any(|a| a == "--fail-on-unsatisfiable"),
+        Some("bounds") => args.iter().any(|a| a == "--fail-on-inconsistency"),
         _ => false,
     };
     match run(&args) {
@@ -264,6 +284,9 @@ fn run(args: &[String]) -> Result<Option<bool>> {
     }
     if command == "classify" {
         return classify(&opts).map(Some);
+    }
+    if command == "bounds" {
+        return bounds(&opts).map(Some);
     }
     if command == "load" && (opts.store.is_none() || opts.data.is_empty()) {
         bail!("`load` puts --data into a persistent --store, and needs both\n\n{USAGE}");
@@ -1230,7 +1253,7 @@ fn profile(opts: &Options) -> Result<bool> {
     Ok(met)
 }
 
-/// The `--data` files, read as one graph: what `profile` and `classify` work on.
+/// The `--data` files, read as one graph: what `profile`, `classify` and `bounds` work on.
 fn read_triples(opts: &Options, command: &str) -> Result<Vec<oxrdf::Triple>> {
     if opts.data.is_empty() {
         bail!("`{command}` reads the --data files, and needs at least one\n\n{USAGE}");
@@ -1427,6 +1450,300 @@ fn classify(opts: &Options) -> Result<bool> {
         } else {
             eprintln!("the ontology is inconsistent");
         }
+    }
+    Ok(ok)
+}
+
+/// An individual as the reports write it: its IRI, or its blank node label.
+fn individual_name(i: &holos_owl::model::Individual) -> String {
+    match i {
+        holos_owl::model::Individual::Named(n) => n.as_str().to_owned(),
+        holos_owl::model::Individual::Anonymous(b) => b.to_string(),
+    }
+}
+
+/// An individual, short, for text output.
+fn individual_short(i: &holos_owl::model::Individual) -> String {
+    match i {
+        holos_owl::model::Individual::Named(n) => holos_owl::model::Iri(n.as_str()).to_string(),
+        holos_owl::model::Individual::Anonymous(b) => b.to_string(),
+    }
+}
+
+/// A query answer's term, short, for text output.
+fn term_short(t: Option<&oxrdf::Term>) -> String {
+    match t {
+        Some(oxrdf::Term::NamedNode(n)) => holos_owl::model::Iri(n.as_str()).to_string(),
+        Some(t) => t.to_string(),
+        None => "-".to_owned(),
+    }
+}
+
+/// `holos bounds`: the lower and upper bounds on what the `--data` files entail about their
+/// individuals, and a query's answers over them. `Ok(false)` under `--fail-on-inconsistency`
+/// when the ontology is inconsistent.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one report in three formats, each written out where it is chosen"
+)]
+fn bounds(opts: &Options) -> Result<bool> {
+    use holos_engine::owl_bounds::{answer, Answers};
+    use holos_owl::Consistency;
+    let query = match (&opts.query, &opts.query_file) {
+        (Some(q), _) => Some(q.clone()),
+        (None, Some(path)) => {
+            Some(std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?)
+        }
+        (None, None) => None,
+    };
+    let format = opts.format_name.as_deref().unwrap_or("text");
+    if query.is_some() && !matches!(format, "text" | "json") {
+        bail!("a query's answers are written as text or json, not `{format}`");
+    }
+    let ontology = holos_owl::read(read_triples(opts, "bounds")?);
+    let b = holos_owl::bounds(&ontology);
+    let inconsistent = b.consistency == Consistency::Inconsistent;
+    let ok = !opts.fail_on_inconsistency || !inconsistent;
+    // An inconsistent ontology entails everything: no answer would mean anything.
+    let answers = match &query {
+        Some(q) if !inconsistent => Some(
+            answer(&ontology, &b, q, opts.base.as_deref())
+                .map_err(|e| anyhow::anyhow!("the query: {e}"))?,
+        ),
+        _ => None,
+    };
+    let class_gap = b.class_gap();
+    let property_gap = b.property_gap();
+    let consistency = match b.consistency {
+        Consistency::Consistent => "consistent",
+        Consistency::Inconsistent => "inconsistent",
+        Consistency::Unknown => "unknown",
+    };
+    let mut out = stdout().lock();
+    match format {
+        "json" => {
+            let classes = |v: &[(holos_owl::model::Individual, NamedNode)]| {
+                v.iter()
+                    .map(|(i, c)| serde_json::json!([individual_name(i), c.as_str()]))
+                    .collect::<Vec<_>>()
+            };
+            type Assertion = (
+                holos_owl::model::Individual,
+                NamedNode,
+                holos_owl::model::Individual,
+            );
+            let properties = |v: &[Assertion]| {
+                v.iter()
+                    .map(|(s, p, o)| {
+                        serde_json::json!([individual_name(s), p.as_str(), individual_name(o)])
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let model = |m: &holos_owl::bounds::Model| {
+                serde_json::json!({
+                    "facts": m.facts,
+                    "classes": classes(&m.classes),
+                    "properties": properties(&m.properties),
+                    "same": m
+                        .same
+                        .iter()
+                        .map(|s| s.iter().map(individual_name).collect::<Vec<_>>())
+                        .collect::<Vec<_>>(),
+                    "contradiction": m.clash,
+                })
+            };
+            let mut json = serde_json::json!({
+                "consistency": consistency,
+                "exact": b.exact(),
+                "upperComplete": b.upper_complete,
+                "lower": model(&b.lower),
+                "upper": model(&b.upper),
+                "undecided": {
+                    "classes": classes(&class_gap),
+                    "properties": properties(&property_gap),
+                },
+                "notes": b.notes,
+                "rules": { "lower": b.rules.0, "upper": b.rules.1 },
+            });
+            match &answers {
+                Some(Answers::Solutions {
+                    variables,
+                    certain,
+                    possible,
+                }) => {
+                    let rows = |rows: &[Vec<Option<oxrdf::Term>>]| {
+                        rows.iter()
+                            .map(|row| {
+                                variables
+                                    .iter()
+                                    .zip(row)
+                                    .filter_map(|(v, t)| {
+                                        t.as_ref().map(|t| {
+                                            (
+                                                v.as_str().to_owned(),
+                                                serde_json::Value::from(t.to_string()),
+                                            )
+                                        })
+                                    })
+                                    .collect::<serde_json::Map<_, _>>()
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    json["query"] = serde_json::json!({
+                        "variables": variables.iter().map(|v| v.as_str()).collect::<Vec<_>>(),
+                        "certain": rows(certain),
+                        "undecided": rows(possible),
+                    });
+                }
+                Some(Answers::Boolean { certain, possible }) => {
+                    json["query"] = serde_json::json!({ "certain": certain, "possible": possible });
+                }
+                None => {}
+            }
+            writeln!(out, "{}", serde_json::to_string_pretty(&json)?)?;
+        }
+        format @ ("ttl" | "turtle" | "nt" | "ntriples") => {
+            if inconsistent {
+                eprintln!(
+                    "the ontology is inconsistent, so everything follows: {}",
+                    b.lower.clash.as_deref().unwrap_or_default()
+                );
+            } else {
+                let turtle = matches!(format, "ttl" | "turtle");
+                let mut serializer = oxrdfio::RdfSerializer::from_format(if turtle {
+                    RdfFormat::Turtle
+                } else {
+                    RdfFormat::NTriples
+                });
+                if turtle {
+                    for (prefix, ns) in holos_owl::vocab::PREFIXES {
+                        serializer = serializer.with_prefix(*prefix, *ns)?;
+                    }
+                }
+                let mut writer = serializer.for_writer(&mut out);
+                for t in &b.lower.triples {
+                    writer.serialize_triple(t)?;
+                }
+                writer.finish()?;
+            }
+        }
+        "text" => {
+            let summary = match b.consistency {
+                Consistency::Consistent => "consistent: the upper bound built a model",
+                Consistency::Inconsistent => "INCONSISTENT",
+                Consistency::Unknown => "consistency undecided: only an OWL 2 DL reasoner can say",
+            };
+            writeln!(out, "OWL 2 bounds: {summary}")?;
+            if inconsistent {
+                writeln!(
+                    out,
+                    "  contradiction: {}",
+                    b.lower.clash.as_deref().unwrap_or_default()
+                )?;
+            } else {
+                for (name, m, rules) in [
+                    ("lower bound, what follows:   ", &b.lower, b.rules.0),
+                    ("upper bound, what may follow:", &b.upper, b.rules.1),
+                ] {
+                    writeln!(
+                        out,
+                        "  {name} {} class and {} property assertions ({} from {rules} {})",
+                        m.classes.len(),
+                        m.properties.len(),
+                        if m.facts == 1 {
+                            "1 fact".to_owned()
+                        } else {
+                            format!("{} facts", m.facts)
+                        },
+                        if rules == 1 { "rule" } else { "rules" },
+                    )?;
+                }
+                if b.exact() {
+                    writeln!(
+                        out,
+                        "  undecided: none, so the lower bound is everything that follows"
+                    )?;
+                } else {
+                    writeln!(
+                        out,
+                        "  undecided: {} class and {} property assertions",
+                        class_gap.len(),
+                        property_gap.len()
+                    )?;
+                }
+                if !b.upper_complete {
+                    writeln!(
+                        out,
+                        "  the upper bound may lack assertions: an axiom it needs is not modelled"
+                    )?;
+                }
+            }
+            for note in &b.notes {
+                writeln!(out, "  note: {note}")?;
+            }
+            if !inconsistent && (!class_gap.is_empty() || !property_gap.is_empty()) {
+                writeln!(out, "undecided assertions:")?;
+                for (i, c) in &class_gap {
+                    let c = holos_owl::model::Iri(c.as_str());
+                    writeln!(out, "  {} a {c}", individual_short(i))?;
+                }
+                for (s, p, o) in &property_gap {
+                    let p = holos_owl::model::Iri(p.as_str());
+                    writeln!(out, "  {} {p} {}", individual_short(s), individual_short(o))?;
+                }
+            }
+            match &answers {
+                Some(Answers::Solutions {
+                    variables,
+                    certain,
+                    possible,
+                }) => {
+                    let header = variables
+                        .iter()
+                        .map(|v| format!("?{}", v.as_str()))
+                        .collect::<Vec<_>>()
+                        .join("\t");
+                    for (name, rows) in [("certain", certain), ("undecided", possible)] {
+                        writeln!(out, "{name} answers: {}", rows.len())?;
+                        if !rows.is_empty() {
+                            writeln!(out, "  {header}")?;
+                        }
+                        for row in rows {
+                            let row = row
+                                .iter()
+                                .map(|t| term_short(t.as_ref()))
+                                .collect::<Vec<_>>()
+                                .join("\t");
+                            writeln!(out, "  {row}")?;
+                        }
+                    }
+                }
+                Some(Answers::Boolean { certain, possible }) => {
+                    let verdict = if *certain {
+                        "true"
+                    } else if *possible {
+                        "undecided"
+                    } else {
+                        "false"
+                    };
+                    writeln!(out, "answer: {verdict}")?;
+                }
+                None if query.is_some() => {
+                    writeln!(
+                        out,
+                        "the query is not answered: an inconsistent ontology entails every answer"
+                    )?;
+                }
+                None => {}
+            }
+        }
+        other => bail!("unknown --format `{other}` for bounds; expected text, json or ttl"),
+    }
+    if answers.is_some() && b.consistency == Consistency::Unknown {
+        eprintln!("note: the answers hold only if the ontology is consistent, which is undecided");
+    }
+    if !ok {
+        eprintln!("the ontology is inconsistent");
     }
     Ok(ok)
 }
@@ -1644,7 +1961,8 @@ impl Options {
                             },
                             other => bail!(
                                 "unknown --format `{other}`; expected nq, nt, trig, ttl, rdf, \
-                                 jsonld, json for a report, or text or tsv for `classify`"
+                                 jsonld, json for a report, text for `classify` and \
+                                 `bounds`, or tsv for `classify`"
                             ),
                         });
                     }
