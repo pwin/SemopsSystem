@@ -86,6 +86,9 @@ enum Command {
     /// Run SHACL-AF or SPARQL rules over a store (holos rules).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Rules(Forward),
+    /// Say which OWL 2 profiles RDF files are in: DL, EL, QL and RL (holos profile).
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Profile(Forward),
     /// Upload a file or a directory, such as a checkpoint, to Azure Blob Storage.
     ///
     /// Under a URL ending in `/` the source keeps its own name, as `cp -r` would; otherwise
@@ -407,6 +410,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
         Command::Compact(f) => ("compact", f),
         Command::Entail(f) => ("entail", f),
         Command::Rules(f) => ("rules", f),
+        Command::Profile(f) => ("profile", f),
         Command::Diff {
             old,
             new,

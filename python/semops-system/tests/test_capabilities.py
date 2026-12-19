@@ -74,7 +74,8 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
     assert by_id["VOC-001"]["native"] == "vocabulary" and by_id["VOC-001"]["runs"]
     assert not by_id["TQL-004"]["runs"] and "BIND facts graph" in by_id["TQL-004"]["not_run"]
     assert all((c["not_run"] is None) == c["runs"] for c in checks)
-    assert sum(c["runs"] for c in checks) == 50
+    assert sum(c["runs"] for c in checks) == 53
+    assert by_id["REA-012"]["native"] == "owl-profile" and by_id["REA-012"]["runs"]
     assert [c["id"] for c in checks if c["with_data"]] == [f"CNF-00{i}" for i in range(1, 6)]
     run = so.check_text(ONTOLOGY, "ttl")
     assert run["complete"], run["failed"]
@@ -147,6 +148,20 @@ def test_geosparql_topology_and_distance():
     store = Store()
     assert ask(store, 'FILTER(geof:sfWithin("POINT(1 1)"^^geo:wktLiteral, "POLYGON((0 0, 0 2, 2 2, 2 0, 0 0))"^^geo:wktLiteral))')
     assert not ask(store, 'FILTER(geof:sfWithin("POINT(3 3)"^^geo:wktLiteral, "POLYGON((0 0, 0 2, 2 2, 2 0, 0 0))"^^geo:wktLiteral))')
+
+
+# ---------------------------------------------------------------- OWL 2 profiles
+
+
+def test_owl_profile_text_gives_the_four_verdicts():
+    report = so.holos.owl_profile_text(
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> ."
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ."
+        ":p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class ."
+        ":p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] ."
+    )
+    verdicts = {name: p["inProfile"] for name, p in report["profiles"].items()}
+    assert verdicts == {"DL": True, "EL": False, "QL": False, "RL": False}
 
 
 # ---------------------------------------------------------------- extension functions
@@ -391,7 +406,7 @@ def test_a_severity_policy_as_the_suite_reads_it(tmp_path):
 
 def test_a_run_says_which_checks_it_did_not_run():
     without = {c["check_id"] for c in so.check_text(ONTOLOGY_TEXT)["not_run"]}
-    assert len(without) == 16 and "CNF-001" in without
+    assert len(without) == 13 and "CNF-001" in without
     data = "@prefix ex: <https://example.org/> .\nex:a a ex:Person .\n"
     with_data = so.check_text(ONTOLOGY_TEXT, data=data)["not_run"]
-    assert len(with_data) == 11 and all(c["reason"] for c in with_data)
+    assert len(with_data) == 8 and all(c["reason"] for c in with_data)

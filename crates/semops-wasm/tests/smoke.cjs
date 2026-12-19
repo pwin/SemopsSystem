@@ -89,7 +89,7 @@ test('the quality checks run', () => {
   assert.strictEqual(byId['VOC-001'].native, 'vocabulary');
   assert.strictEqual(byId['TQL-004'].runs, false);
   assert.ok(byId['TQL-004'].notRun.includes('BIND facts graph'));
-  assert.strictEqual(checks.filter((c) => c.runs).length, 50);
+  assert.strictEqual(checks.filter((c) => c.runs).length, 53);
   assert.strictEqual(checks.filter((c) => c.withData).length, 5);
   const run = semops.check(ONTOLOGY, 'turtle', 'both', undefined);
   assert.strictEqual(run.complete, true, JSON.stringify(run.failed));
@@ -156,6 +156,21 @@ test('GeoSPARQL runs, with the engine\'s corrections', () => {
   assert.strictEqual(value(`geof:isSimple(${wkt('LINESTRING(0 0, 1 1, 1 0, 0 1)')})`), 'false');
   assert.strictEqual(value(`geof:coordinateDimension(${wkt('POINT Z(1 2 3)')})`), '3');
   store.free();
+});
+
+test('owlProfile() says which OWL 2 profiles a graph is in', () => {
+  const report = semops.owlProfile(`@prefix : <http://example.com/> .
+    @prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    :p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class .
+    :p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] .`);
+  assert.strictEqual(report.profiles.DL.inProfile, true);
+  for (const name of ['EL', 'QL', 'RL']) {
+    assert.strictEqual(report.profiles[name].inProfile, false);
+    assert.strictEqual(report.profiles[name].violations.length, 1);
+    assert.match(report.profiles[name].violations[0].axiom, /^ObjectPropertyDomain\(/);
+  }
+  assert.strictEqual(report.unparsed, 0);
+  assert.throws(() => semops.owlProfile(':a :b'), /./);
 });
 
 test('a bad name is an error, not a silent default', () => {

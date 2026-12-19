@@ -14,7 +14,8 @@ gap from a mistake, and says what to use meanwhile.
 
 | Not yet | Meanwhile |
 |---|---|
-| 11 of the 61 checks in `semops check`, which `semops check --list` names: six check an OWL 2 profile or need a DL reasoner, five read TARQL queries | The Ontology Quality Suite, `pip install ontology-quality-suite` |
+| 8 of the 61 checks in `semops check`, which `semops check --list` names: three need an OWL 2 DL reasoner, five read TARQL queries | The Ontology Quality Suite, `pip install ontology-quality-suite` |
+| OWL 2 DL reasoning beyond the OWL 2 RL rules: a class hierarchy a DL reasoner infers, inconsistency RL cannot see | ROBOT's `reason` (HermiT or ELK). `semops profile` says whether OWL 2 RL is complete for an ontology: it is when the ontology is in OWL 2 RL |
 | `semops check --inference rdfs`, repairs, HTML reports | The suite |
 | One SHACL validator: HOLOS still carries two, beside the `shacl` command | Each works, and they agree on the W3C suites |
 | User-defined SHACL-AF functions (`sh:SPARQLFunction`) | Write the logic into the constraint's query |

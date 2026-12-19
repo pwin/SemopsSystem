@@ -27,7 +27,7 @@ fn findings_at_the_threshold_fail_the_run() {
     let domain = domain.to_str().expect("path");
     let (code, stdout, _) = semops(&["check", domain]);
     assert_eq!(code, 1, "domain.ttl has violations");
-    assert!(stdout.contains("64 findings:"), "{stdout}");
+    assert!(stdout.contains("68 findings:"), "{stdout}");
     let (code, _, _) = semops(&["check", domain, "--fail-on", "never"]);
     assert_eq!(code, 0);
 }
@@ -154,9 +154,9 @@ fn each_engine_finds_what_the_suite_finds_with_it() {
         let (code, stdout, stderr) = semops(&["check", domain, "--engine", engine]);
         assert_eq!(code, 1, "{engine}: {stderr}");
         let expected = if engine == "shacl" {
-            "54 findings:"
+            "58 findings:"
         } else {
-            "64 findings:"
+            "68 findings:"
         };
         assert!(stdout.contains(expected), "{engine}: {stdout}");
     }
@@ -196,7 +196,7 @@ fn the_registry_can_be_listed() {
         row("CNF-003")
     );
     assert!(
-        stdout.contains("50 run (5 of them only with --data), 11 do not:"),
+        stdout.contains("53 run (5 of them only with --data), 8 do not:"),
         "{stdout}"
     );
     assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
@@ -213,11 +213,11 @@ fn junit_skips_the_checks_that_do_not_run() {
     };
     let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
     assert!(
-        xml.contains("skipped=\"16\""),
-        "the 11 nothing runs, and the 5 that need --data"
+        xml.contains("skipped=\"13\""),
+        "the 8 nothing runs, and the 5 that need --data"
     );
     assert!(case(&xml, "CNF-003").contains("<skipped message=\"compares a data graph"));
-    // With the data given apart, CNF runs and only the 11 are skipped.
+    // With the data given apart, CNF runs and only the 8 are skipped.
     let ontology = fixture("conformance/ontology.ttl");
     let data = fixture("conformance/data.ttl");
     let (_, with_data, _) = semops(&[
@@ -228,7 +228,7 @@ fn junit_skips_the_checks_that_do_not_run() {
         "--format",
         "junit",
     ]);
-    assert!(with_data.contains("skipped=\"11\""), "{with_data}");
+    assert!(with_data.contains("skipped=\"8\""), "{with_data}");
     assert!(!case(&with_data, "CNF-003").contains("<skipped"));
     assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
     assert!(
@@ -514,7 +514,7 @@ fn a_run_says_which_checks_it_did_not_run() {
     let domain = domain.to_str().expect("path");
     let (_, _, stderr) = semops(&["check", domain, "--fail-on", "never"]);
     assert!(
-        stderr.contains("45 of the registry's 61 checks ran"),
+        stderr.contains("48 of the registry's 61 checks ran"),
         "{stderr}"
     );
     assert!(
@@ -532,7 +532,7 @@ fn a_run_says_which_checks_it_did_not_run() {
         "never",
     ]);
     assert!(
-        stderr.contains("50 of the registry's 61 checks ran"),
+        stderr.contains("53 of the registry's 61 checks ran"),
         "{stderr}"
     );
 }

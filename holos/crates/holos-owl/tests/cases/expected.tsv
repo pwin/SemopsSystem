@@ -1,0 +1,42 @@
+# case	DL	EL	QL	RL	note
+annotated-axiom.ttl	in	in	in	in	
+anonymous-cycle.ttl	out	out	out	out	the OWL API says DL=in: it does not check this rule
+anonymous-same.ttl	out	out	out	out	the OWL API says DL=in: it does not check this rule
+anonymous-tree.ttl	in	out	out	in	
+anonymous-two-named.ttl	in	out	out	in	the third condition of section 11.2 is not checked: see profile.rs
+blank-node-axioms.ttl	in	in	out	in	
+chain-cyclic.ttl	out	out	out	out	
+chain-regular.ttl	in	in	out	in	
+chain-subproperty.ttl	in	in	out	in	
+class-assertion-complex.ttl	in	in	out	out	
+data-one-of.ttl	in	out	out	out	
+datatype-cycle.ttl	out	out	out	out	
+datatype-defined.ttl	in	out	out	out	
+datatype-restriction.ttl	in	out	out	out	
+disjoint-union.ttl	in	out	out	out	
+el-range-chain-ok.ttl	in	in	out	in	
+el-range-chain.ttl	in	out	out	in	
+has-key.ttl	in	in	out	in	
+inverse-expression.ttl	in	out	in	out	
+inverse.ttl	in	out	in	in	
+malformed-list.ttl	out	out	out	out	
+punning.ttl	in	in	in	in	
+ql-existential-sub.ttl	in	in	out	in	
+qualified-cardinality.ttl	in	out	out	out	
+rdf-property.ttl	in	in	in	in	
+reflexive.ttl	in	in	in	out	
+reserved-class.ttl	out	out	out	out	
+restriction-untyped.ttl	in	in	in	out	
+rl-equivalent-union.ttl	in	out	out	out	
+rl-thing-super.ttl	in	in	in	out	
+self-restriction.ttl	in	in	out	out	
+simple-role-cardinality.ttl	out	out	out	out	
+simple-role-functional.ttl	out	out	out	out	
+top-data-property.ttl	out	out	out	out	the OWL API says DL=in: it does not check this rule
+two-headers.ttl	in	in	in	in	
+typing-object-data.ttl	out	out	out	out	
+undeclared-class.ttl	out	out	out	out	
+undeclared-property.ttl	out	out	out	out	
+xsd-date-declared.ttl	out	out	out	out	the OWL API accepts a declared xsd:date; the specification does not, and HermiT refuses it
+dir-lang-string-assertion.ttl	out	out	out	out	RDF 1.2: rdf:dirLangString is not in the OWL 2 datatype map; the OWL API cannot read the file
+dir-lang-string-annotation.ttl	in	in	in	in	RDF 1.2: an annotation value may be any literal

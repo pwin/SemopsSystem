@@ -237,8 +237,7 @@ fn coverage_says_which_checks_run() {
     assert_eq!(
         not_run,
         [
-            "REA-010", "REA-011", "REA-012", "REA-020", "REA-021", "REA-022", "TQL-001", "TQL-002",
-            "TQL-003", "TQL-004", "TQL-005",
+            "REA-020", "REA-021", "REA-022", "TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005",
         ]
     );
     assert!(
@@ -263,11 +262,14 @@ fn coverage_says_which_checks_run() {
             .unwrap()
             .contains("--data")
     );
-    assert!(get("REA-010").not_run.unwrap().contains("profile checker"));
+    assert!(get("REA-020").not_run.unwrap().contains("DL reasoner"));
+    // REA-010 to REA-012, from the OWL 2 profile report, under every engine.
+    assert_eq!(get("REA-010").summary(), "native");
+    assert_eq!(get("REA-012").native, Some("owl-profile"));
     // REA-005 and REA-006, from the OWL 2 RL closure, under every engine.
     assert_eq!(get("REA-005").summary(), "native");
     assert_eq!(get("REA-006").native, Some("owl-rl"));
-    assert_eq!(all.iter().filter(|c| c.runs()).count(), 50);
+    assert_eq!(all.iter().filter(|c| c.runs()).count(), 53);
     assert_eq!(all.iter().filter(|c| c.with_data).count(), 5);
 }
 
@@ -284,14 +286,14 @@ fn not_run_names_what_a_run_leaves_out() {
             .map(|(id, _)| id)
             .collect()
     };
-    // The 11 nothing runs, and without --data the five CNF checks too.
-    assert_eq!(ids(Engine::Both, true).len(), 11);
+    // The 8 nothing runs, and without --data the five CNF checks too.
+    assert_eq!(ids(Engine::Both, true).len(), 8);
     let without = ids(Engine::Both, false);
-    assert_eq!(without.len(), 16);
+    assert_eq!(without.len(), 13);
     assert!(without.iter().any(|id| id == "CNF-001"));
     // --engine shacl leaves out the checks that have only a query.
     let shacl = not_run(registry, Engine::Shacl, true).expect("coverage");
-    assert!(shacl.len() > 13);
+    assert!(shacl.len() > 10);
     let (_, why) = shacl
         .iter()
         .find(|(id, _)| id == "STR-005")

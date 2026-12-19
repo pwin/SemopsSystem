@@ -189,7 +189,7 @@ fn check_runs_on_a_blob() {
     let url = "https://devstoreaccount1.blob.core.windows.net/onto/domain.ttl";
     let (code, stdout, stderr) = semops(&service, &["check", url]);
     assert_eq!(code, 1, "domain.ttl has violations\n{stdout}\n{stderr}");
-    assert!(stdout.contains("64 findings:"), "{stdout}");
+    assert!(stdout.contains("68 findings:"), "{stdout}");
     let seen = seen.lock().expect("log").clone();
     assert!(
         seen[0]

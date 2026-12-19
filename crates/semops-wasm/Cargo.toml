@@ -22,6 +22,8 @@ shacl-wasm = { path = "../../shacl/crates/shacl-wasm", default-features = false,
 # The quality checks: the registry, its queries and shapes compiled in, and the runner,
 # which works on triples in memory and needs nothing a browser lacks.
 semops-checks.workspace = true
+# The OWL 2 axiom reader and profile report, for owlProfile().
+holos-owl.workspace = true
 oxrdf.workspace = true
 oxrdfio.workspace = true
 wasm-bindgen = "0.2"

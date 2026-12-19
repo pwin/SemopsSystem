@@ -9,7 +9,7 @@ names is that command.
 | `semops` | Is | Its own help |
 |---|---|---|
 | `semops serve` | `holos-server` | `semops serve --help` |
-| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules` | `holos load`, `holos query` and the rest | `semops query --help` |
+| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules`, `profile` | `holos load`, `holos query` and the rest | `semops query --help` |
 | `semops validate` | `shacl` | `semops validate --help` |
 | `semops map` | `tarka` | `semops map --help`, `semops map run --help` |
 | `semops check` | The ontology quality checks, `semops` only | `semops check --help` |
@@ -32,6 +32,8 @@ names is that command.
 | `semops check` | Nothing at or above `--fail-on` | Something was | The run could not be made, or a check did not execute |
 | `semops entail --fail-on-inconsistency` (`holos entail`), under `--entail-profile owl-rl` | No inconsistency | OWL 2 RL found one | The command could not run, or the profile is RDFS, which cannot find one |
 | `semops entail` without `--fail-on-inconsistency` | It ran, whatever it found | It could not run | |
+| `semops profile --require P` (`holos profile`) | The files are in every required OWL 2 profile | They are not in one | A file could not be read, or P is not DL, EL, QL or RL |
+| `semops profile` without `--require` | It ran, whatever it found | It could not run | |
 | `shacl` | The data conforms | It does not | The command could not run |
 | `holos-server` | Stopped cleanly | Could not start: a bad flag, a store it cannot open | |
 

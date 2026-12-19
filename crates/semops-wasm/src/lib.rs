@@ -7,6 +7,7 @@
 //!   shacl-wasm.
 //! - The 61 ontology quality checks: [`check`] and [`list_checks`] (`listChecks`), which run
 //!   on both engines, as `semops check` does.
+//! - The OWL 2 profile report: [`owl_profile`] (`owlProfile`), as `semops profile` gives it.
 //!
 //! The classes and functions of holos-wasm and shacl-wasm keep their names and signatures,
 //! so code written against either moves here by changing its import. The two engines share
@@ -253,4 +254,112 @@ pub fn list_checks() -> Result<JsValue, JsValue> {
         })
         .collect();
     serde_wasm_bindgen::to_value(&checks).map_err(error)
+}
+
+/// A profile violation, or a note, as JavaScript sees it.
+#[derive(Serialize)]
+struct JsViolation {
+    rule: &'static str,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    axiom: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    triples: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsProfile {
+    in_profile: bool,
+    violations: Vec<JsViolation>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsProfileReport {
+    profiles: std::collections::BTreeMap<&'static str, JsProfile>,
+    expressivity: String,
+    notes: Vec<JsViolation>,
+    triples: usize,
+    axioms: usize,
+    logical_axioms: usize,
+    unparsed: usize,
+}
+
+/// The OWL 2 profile report for RDF text: which of OWL 2 DL, EL, QL and RL it is in, and for
+/// each it is not in, which axiom breaks which rule, as `semops profile` reports it.
+///
+/// `format` defaults to `turtle`; `base` resolves relative IRIs. Returns `{ profiles,
+/// expressivity, notes, triples, axioms, logicalAxioms, unparsed }`, where `profiles` maps
+/// `DL`, `EL`, `QL` and `RL` to `{ inProfile, violations }` and each violation has `rule`,
+/// `message` and, where there is one, the `axiom` in the functional-style syntax (or the
+/// `triples` it concerns). EL's, QL's and RL's lists hold only their own rules' violations;
+/// their verdicts also need OWL 2 DL. `notes` lists RDF read the way the OWL API reads it,
+/// which changes no verdict.
+///
+/// # Errors
+///
+/// If the text does not parse, or `format` is not one of the names [`check`] takes.
+#[wasm_bindgen(js_name = owlProfile)]
+pub fn owl_profile(
+    text: &str,
+    format: Option<String>,
+    base: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
+    let mut parser = RdfParser::from_format(format);
+    if let Some(base) = base {
+        parser = parser.with_base_iri(&base).map_err(error)?;
+    }
+    let triples = parser
+        .for_slice(text.as_bytes())
+        .map(|quad| quad.map(Triple::from))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(error)?;
+    let ontology = holos_owl::read(triples);
+    let report = holos_owl::check(&ontology);
+    let violation = |v: &holos_owl::Violation| JsViolation {
+        rule: v.rule,
+        message: v.message.clone(),
+        axiom: v.axiom.map(|ix| ontology.axioms[ix].to_string()),
+        triples: v
+            .triples
+            .iter()
+            .map(|&i| format!("{} .", ontology.triples[i]))
+            .collect(),
+    };
+    let result = JsProfileReport {
+        profiles: holos_owl::Profile::ALL
+            .iter()
+            .map(|&p| {
+                let r = report.get(p);
+                (
+                    p.short(),
+                    JsProfile {
+                        in_profile: r.in_profile,
+                        violations: r.violations.iter().map(violation).collect(),
+                    },
+                )
+            })
+            .collect(),
+        expressivity: report.expressivity.clone(),
+        notes: report.notes.iter().map(violation).collect(),
+        triples: ontology.triples.len(),
+        axioms: ontology.axioms.len(),
+        logical_axioms: ontology
+            .axioms
+            .iter()
+            .filter(|a| a.axiom.is_logical())
+            .count(),
+        unparsed: ontology.unparsed.len(),
+    };
+    to_object(&result)
+}
+
+/// A value as a plain JavaScript object: maps become objects, not `Map`s, so that
+/// `report.profiles.DL` reads as it does in JSON.
+fn to_object(value: &impl Serialize) -> Result<JsValue, JsValue> {
+    value
+        .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))
+        .map_err(error)
 }

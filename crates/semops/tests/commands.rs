@@ -57,7 +57,7 @@ fn the_help_lists_every_command() {
     assert_eq!(r.code, 0);
     for command in [
         "serve", "load", "query", "update", "validate", "map", "stats", "dump", "backup",
-        "compact", "entail", "rules", "check", "diff", "repair",
+        "compact", "entail", "rules", "profile", "check", "diff", "repair",
     ] {
         assert!(
             r.stdout.contains(&format!("  {command} ")),
@@ -65,6 +65,34 @@ fn the_help_lists_every_command() {
             r.stdout
         );
     }
+}
+
+/// `semops profile` is `holos profile`: the OWL 2 profile report, with `--require` gating.
+#[test]
+fn profile_reports_the_owl_2_profiles() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join("o.ttl");
+    std::fs::write(
+        &file,
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+         :p a owl:ObjectProperty . :A a owl:Class . :B a owl:Class .
+         :p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] .",
+    )
+    .expect("write");
+    let file = file.to_str().expect("path");
+    let r = semops(&["profile", "--data", file, "--require", "DL"]);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    assert!(r.stdout.contains("OWL 2 DL: in profile"), "{}", r.stdout);
+    assert!(
+        r.stdout.contains("OWL 2 RL: not in profile"),
+        "{}",
+        r.stdout
+    );
+    assert_eq!(
+        semops(&["profile", "--data", file, "--require", "RL"]).code,
+        1
+    );
 }
 
 #[test]

@@ -97,5 +97,7 @@ Three differences were found, and none is a different finding:
   data stage (`dataquality/data_quality.py`), and they run when the data is given with
   `semops check --data`, held to the suite's output by `tests/conformance.rs`.
 - `REA-005` and `REA-006`, which only the extension ran, off its EYE ruleset, come from the
-  inconsistencies the OWL 2 RL closure finds (`src/run/reasoning.rs`). So `semops check`
-  runs 50 checks, five of them only with `--data`.
+  inconsistencies the OWL 2 RL closure finds (`src/run/reasoning.rs`).
+- `REA-010` to `REA-012`, which the suite approximated heuristically, come from the OWL 2
+  profile report of `holos-owl` (`src/run/profile.rs`). So `semops check` runs 53 checks,
+  five of them only with `--data`.
