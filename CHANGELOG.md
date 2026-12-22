@@ -88,6 +88,9 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- tarka in Python: `Mapping.run_csv(..., normalize=False, test=None)` takes the command's
+  `-n/--normalize` (upper-case the column names) and `--test N` (map only the first N rows),
+  so a caller no longer needs `semops map run` as a subprocess for them (#40).
 
 ## 0.35.0, 10 December 2026
 

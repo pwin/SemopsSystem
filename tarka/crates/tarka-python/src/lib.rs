@@ -127,10 +127,13 @@ impl Mapping {
 
     /// Maps a CSV file (read the way oxi-gen reads it) and writes the RDF to `output`,
     /// or returns it as text when `output` is None. Each `split` (column, new column,
-    /// separator) repeats a row once per part of the column, as `--split` does. Rows left
-    /// out are listed in a ValueError once the rest is written, unless `strict` is False.
+    /// separator) repeats a row once per part of the column, as `--split` does. `normalize`
+    /// upper-cases the column names, as `-n/--normalize` does, and `test` maps only the first
+    /// that many rows, as `--test N` does. Rows left out are listed in a ValueError once the
+    /// rest is written, unless `strict` is False.
     #[pyo3(signature = (input, output = None, format = "turtle", graph = None, dedup = 0, delimiter = ",", quote = "\"",
-                        escape = "\\", has_header = true, bind_empty_strings = false, split = None, strict = true))]
+                        escape = "\\", has_header = true, bind_empty_strings = false, split = None, strict = true,
+                        normalize = false, test = None))]
     #[allow(clippy::too_many_arguments)]
     fn run_csv(
         &self,
@@ -147,6 +150,8 @@ impl Mapping {
         bind_empty_strings: bool,
         split: Option<Vec<(String, String, String)>>,
         strict: bool,
+        normalize: bool,
+        test: Option<u64>,
     ) -> PyResult<Option<String>> {
         let byte = |s: &str, what: &str| match s.as_bytes() {
             [b] => Ok(*b),
@@ -157,9 +162,10 @@ impl Mapping {
             quote: byte(quote, "quote")?,
             escape: Some(byte(escape, "escape character")?),
             has_headers: has_header,
+            normalize_headers: normalize,
             bind_empty_strings,
             splits: split.unwrap_or_default().into_iter().map(|(column, name, separator)| Split { column, name, separator }).collect(),
-            ..CsvOptions::default()
+            limit: test,
         };
         let output_opts = output_options(format, graph, dedup)?;
         let plan = &self.plan;
