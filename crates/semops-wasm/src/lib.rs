@@ -74,6 +74,125 @@ fn engine_by_name(name: &str) -> Result<Engine, JsValue> {
     }
 }
 
+/// The shapes [`check`], [`list_checks`] and the OWL functions return, for TypeScript
+/// (pwin/SemopsSystem#117). wasm-bindgen can only call a `JsValue` `any`; the functions name
+/// these with `unchecked_return_type`, and the JavaScript is unchanged.
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** A check's severity. */
+export type Severity = "Violation" | "Warning" | "Info";
+
+/** One finding of `check()`. */
+export interface Finding {
+  checkId: string | undefined;
+  category: string | undefined;
+  title: string | undefined;
+  severity: Severity;
+  /** What the check declared, when `check()`'s `severity` moved it; absent otherwise. */
+  declaredSeverity?: Severity;
+  focusNode: string;
+  focusIsBlank: boolean;
+  path: string | undefined;
+  value: string | undefined;
+  message: string;
+  remediation: string | undefined;
+  sources: string[];
+}
+
+/** A portable query that did not run: its check found nothing, which is not passing. */
+export interface FailedQuery {
+  checkId: string;
+  error: string;
+}
+
+/** What `check()` returns. `complete` is false when any query is in `failed`. */
+export interface CheckReport {
+  findings: Finding[];
+  failed: FailedQuery[];
+  complete: boolean;
+}
+
+/** A check in the registry, as `listChecks()` gives it. */
+export interface CheckInfo {
+  id: string;
+  category: string;
+  metric: string;
+  defaultSeverity: Severity;
+  title: string;
+  description: string;
+  remediation: string;
+  sparql: boolean;
+  shacl: boolean;
+  /** The source name of the native code that runs the check; undefined when none does. */
+  native: string | undefined;
+  withData: boolean;
+  runs: boolean;
+  /** Why nothing runs the check; undefined when something does. */
+  notRun: string | undefined;
+}
+
+/** One violation of an OWL 2 profile, or a note, in `owlProfile()`'s report. */
+export interface ProfileViolation {
+  rule: string;
+  message: string;
+  /** The axiom, in the functional-style syntax. */
+  axiom?: string;
+  /** The triples concerned, as N-Triples, when there is no axiom to name. */
+  triples?: string[];
+}
+
+/** What `owlProfile()` returns. */
+export interface ProfileReport {
+  profiles: Record<"DL" | "EL" | "QL" | "RL", { inProfile: boolean; violations: ProfileViolation[] }>;
+  expressivity: string;
+  notes: ProfileViolation[];
+  triples: number;
+  axioms: number;
+  logicalAxioms: number;
+  unparsed: number;
+}
+
+/** What `owlClassify()` returns. */
+export interface Classification {
+  consistent: boolean;
+  complete: boolean;
+  incomplete: string[];
+  ignoredAxioms: string[];
+  /** Each class's direct named superclasses. */
+  superclasses: Record<string, string[]>;
+  equivalents: string[][];
+  unsatisfiable: string[];
+  /** Each named individual's direct types. */
+  types: Record<string, string[]>;
+}
+
+/** One bound's model in `owlBounds()`'s report. */
+export interface BoundModel {
+  facts: number;
+  /** `[individual, class]` pairs. */
+  classes: [string, string][];
+  /** `[subject, property, object]` triples. */
+  properties: [string, string, string][];
+  same: string[][];
+  contradiction: string | undefined;
+}
+
+/** What `owlBounds()` returns. */
+export interface BoundsReport {
+  consistency: "consistent" | "inconsistent" | "unknown";
+  exact: boolean;
+  upperComplete: boolean;
+  lower: BoundModel;
+  upper: BoundModel;
+  undecided: { classes: [string, string][]; properties: [string, string, string][] };
+  notes: string[];
+  /** A query's answers: rows of N-Triples terms for a SELECT, or booleans for an ASK. */
+  query?:
+    | { variables: string[]; certain: Record<string, string>[]; undecided: Record<string, string>[] }
+    | { certain: boolean; possible: boolean };
+}
+"#;
+
 /// A finding, as JavaScript sees it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,12 +249,13 @@ struct JsRun {
 /// If the text does not parse, `format` or `engine` is not one of the names above, or
 /// `severity` names a check the registry does not have or a severity other than
 /// `Violation`, `Warning` or `Info`.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "CheckReport")]
 pub fn check(
     text: &str,
     format: Option<String>,
     engine: Option<String>,
     base: Option<String>,
+    #[wasm_bindgen(unchecked_param_type = "Record<string, Severity> | null | undefined")]
     severity: JsValue,
 ) -> Result<JsValue, JsValue> {
     let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
@@ -224,15 +344,15 @@ struct JsCheck<'a> {
 /// which [`check`], reading one text, cannot do: `semops check --data` and the Python
 /// `check(data=...)` run them. The last five say
 /// how [`check`] runs it: whether it has a SPARQL and a SHACL formulation, the source name of
-/// the native code that runs it under every engine (or `null`), and why nothing runs it (or
-/// `null`). The registry also lists checks that only the Python suite or the VS Code
+/// the native code that runs it under every engine (or `undefined`), and why nothing runs it
+/// (or `undefined`). The registry also lists checks that only the Python suite or the VS Code
 /// extension runs; `runs` is `false` for those.
 ///
 /// # Errors
 ///
 /// Never in practice: only if the registry or its shapes cannot be read, or turned into
 /// JavaScript values.
-#[wasm_bindgen(js_name = listChecks)]
+#[wasm_bindgen(js_name = listChecks, unchecked_return_type = "CheckInfo[]")]
 pub fn list_checks() -> Result<JsValue, JsValue> {
     let registry = semops_checks::Registry::builtin();
     let coverage = run::coverage(registry).map_err(error)?;
@@ -303,7 +423,7 @@ struct JsProfileReport {
 /// # Errors
 ///
 /// If the text does not parse, or `format` is not one of the names [`check`] takes.
-#[wasm_bindgen(js_name = owlProfile)]
+#[wasm_bindgen(js_name = owlProfile, unchecked_return_type = "ProfileReport")]
 pub fn owl_profile(
     text: &str,
     format: Option<String>,
@@ -392,7 +512,7 @@ struct JsClassification {
 /// # Errors
 ///
 /// If the text does not parse, or `format` is not one of the names [`check`] takes.
-#[wasm_bindgen(js_name = owlClassify)]
+#[wasm_bindgen(js_name = owlClassify, unchecked_return_type = "Classification")]
 pub fn owl_classify(
     text: &str,
     format: Option<String>,
@@ -495,7 +615,7 @@ struct JsBounds {
 ///
 /// If the text or the query does not parse, the query is not monotone, or `format` is not one
 /// of the names [`check`] takes.
-#[wasm_bindgen(js_name = owlBounds)]
+#[wasm_bindgen(js_name = owlBounds, unchecked_return_type = "BoundsReport")]
 pub fn owl_bounds(
     text: &str,
     format: Option<String>,

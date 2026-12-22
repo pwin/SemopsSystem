@@ -88,6 +88,11 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- semops-wasm's TypeScript declarations type what were the last `any`s (#117):
+  `Report.results` is `ValidationResult[]`, `check()` returns a `CheckReport` (with `Finding`,
+  and its `severity` parameter is `Record<string, Severity>`), and `listChecks()` returns
+  `CheckInfo[]`. `owlProfile()`, `owlClassify()` and `owlBounds()` return `ProfileReport`,
+  `Classification` and `BoundsReport`. CI's TypeScript host compile uses them all.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
