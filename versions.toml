@@ -7,7 +7,8 @@
 # file says which releases belong together; `scripts/check_pins.py` reads each consumer's
 # lockfile and reports any that disagree. Phase 1's gate is that it reports none.
 #
-# When a component releases, change its version here first, then bring the consumers up to it.
+# When the workspace releases, change [platform] version here as Cargo.toml's changes (CI's
+# `check_pins.py --self-check` fails until they agree), then bring the consumers up to it.
 
 [platform]
 # The workspace version (Cargo.toml). semops-system 0.29.0 was the first release published
@@ -18,20 +19,22 @@ version = "0.35.0"
 pypi = ["semops-system"]
 npm = ["semops-wasm", "semops-wasm-node"]
 
+# Each engine's packages are built from this workspace at its version, so an engine takes
+# [platform] version and has none of its own. Giving each engine its own copy of the number
+# meant a release that bumped the platform left them behind, and a consumer on the new engine
+# packages was reported as drift (#38). An engine that ever releases on its own can say
+# `version = "..."` again, and check_pins.py will use it.
 [engines.holos]
-version = "0.35.0"
 source = "holos/"
 pypi = ["holosdb"]
 npm = ["holos-wasm", "holos-wasm-node"]
 
 [engines.shacl]
-version = "0.35.0"
 source = "shacl/"
 pypi = ["shacl"]
 npm = ["shacl-wasm", "shacl-wasm-node"]
 
 [engines.tarka]
-version = "0.35.0"
 source = "tarka/"
 pypi = ["tarka-rdf"]
 
