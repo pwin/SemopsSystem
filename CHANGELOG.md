@@ -88,6 +88,10 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- `semops serve`: `default-graph-uri` and `named-graph-uri` in the form body of a URL-encoded
+  `POST /query` scope the query, as SPARQL 1.1 Protocol 2.1.2 puts them there. They were read
+  only from the query string, so a form's dataset was dropped and the query ran over the whole
+  store with no error (#37). Updates already read `using-graph-uri` from the body.
 
 ## 0.35.0, 10 December 2026
 
