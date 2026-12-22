@@ -88,6 +88,17 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- Turtle and TriG (#120):
+  - A `.` after a SPARQL-style `PREFIX`, `BASE` or `VERSION` is reported as `PREFIX takes no
+    closing dot; @prefix ex: <...> . is the form that has one`, rather than `. is not a valid
+    subject or graph name`. The statement after it is read.
+  - An error inside one of those directives no longer takes the next line: after `VERSION
+    1.2`, unquoted, or a bare `VERSION`, the `@prefix` line below is read, and no spurious
+    "prefix not declared" follows.
+  - A Turtle or TriG document written from a graph with a triple term starts with `VERSION
+    "1.2"`: `holos dump`, `Store.dump()` and `serialize()` in Python, and `serialize()` and
+    `dump()` in the wasm packages. A 1.1 parser then fails on the version rather than at the
+    first `<<(`. A graph RDF 1.1 can hold is written without it.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
