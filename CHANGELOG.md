@@ -88,6 +88,11 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
+  since every engine package is built at the workspace version. Bumping the platform without
+  them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
+  `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
+  workspace version, and CI's lint job runs it, so a release cannot move one without the other.
 
 ## 0.35.0, 10 December 2026
 
