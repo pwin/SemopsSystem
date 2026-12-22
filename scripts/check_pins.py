@@ -2,6 +2,7 @@
 """Check that every consumer of the toolchain runs the releases in versions.toml.
 
     python scripts/check_pins.py --repos DIR
+    python scripts/check_pins.py --self-check
 
 DIR holds a checkout of each consumer repository: DIR/NAME, NAME as in versions.toml, or else
 any directory directly under DIR whose git remote is that repository, so a checkout cloned
@@ -10,6 +11,11 @@ under another name is found too. A consumer whose checkout is absent is reported
 name none of them is reported as unchecked, since it cannot be said to be in line. The exit
 status is 1 if any locked version differs from versions.toml or a consumer is unchecked, 2 if
 nothing could be checked, and 0 otherwise.
+
+Each engine is pinned at [platform] version unless it names a version of its own, since every
+engine package is built from the workspace at its version. --self-check reads no consumer: it
+checks that [platform] version is the workspace version in Cargo.toml, so a release cannot move
+one and not the other, and exits 1 if they differ.
 
 Standard library only, so it runs anywhere Python 3.11+ does.
 """
@@ -72,13 +78,37 @@ def expected_versions(pins: dict) -> dict[tuple[str, str], str]:
     had moved to semops-wasm invisible: its lockfile named no package this looked for, so it
     was neither in line nor out of it, and the report said nothing about it.
     """
+    platform = pins["platform"]["version"]
     out: dict[tuple[str, str], str] = {}
     for component in [pins["platform"], *pins["engines"].values()]:
         for ecosystem in ("pypi", "npm"):
             names = component.get(ecosystem, [])
             for name in [names] if isinstance(names, str) else names:
-                out[(ecosystem, name)] = component["version"]
+                out[(ecosystem, name)] = component.get("version", platform)
     return out
+
+
+def workspace_version(cargo: Path) -> str:
+    """The `version` of Cargo.toml's [workspace.package]."""
+    return tomllib.loads(cargo.read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+
+
+def self_check(pins: dict, cargo: Path) -> int:
+    """0 when versions.toml pins the workspace version: [platform], and every engine that names
+    one of its own. 1, with each difference printed, when not."""
+    want = workspace_version(cargo)
+    stale = []
+    platform = pins["platform"]["version"]
+    if platform != want:
+        stale.append(f"[platform] version is {platform}")
+    for name, engine in pins["engines"].items():
+        if "version" in engine and engine["version"] != want:
+            stale.append(f"[engines.{name}] version is {engine['version']}")
+    for line in stale:
+        print(f"STALE versions.toml: {line}, Cargo.toml's workspace version is {want}")
+    if not stale:
+        print(f"ok    versions.toml pins the workspace version, {want}")
+    return 1 if stale else 0
 
 
 def locked_npm(path: Path) -> dict[str, str]:
@@ -108,11 +138,20 @@ READERS = {"package-lock.json": ("npm", locked_npm), "uv.lock": ("pypi", locked_
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repos", type=Path, required=True, help="directory of consumer checkouts")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--repos", type=Path, help="directory of consumer checkouts")
+    mode.add_argument(
+        "--self-check",
+        action="store_true",
+        help="check versions.toml against Cargo.toml's workspace version, and no consumer",
+    )
     parser.add_argument("--pins", type=Path, default=ROOT / "versions.toml")
+    parser.add_argument("--cargo", type=Path, default=ROOT / "Cargo.toml")
     args = parser.parse_args()
 
     pins = tomllib.loads(args.pins.read_text(encoding="utf-8"))
+    if args.self_check:
+        return self_check(pins, args.cargo)
     want = expected_versions(pins)
     checked = 0
     mismatches = 0
