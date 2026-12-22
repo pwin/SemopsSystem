@@ -9,6 +9,8 @@ repository.workspace = true
 
 [dependencies]
 oxrdf.workspace = true
+# Date-times compared by value: one instant written in two time zones is one value.
+oxsdatatypes.workspace = true
 rustc-hash.workspace = true
 
 [dev-dependencies]

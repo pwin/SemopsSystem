@@ -88,6 +88,20 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- `entail --entail-profile owl-rl` (and `Store.entail("owl-rl")` in Python and the wasm
+  packages) reports three data contradictions it missed (#118):
+  - two different values for a functional data property (`prp-fp`), such as `1921` and `1923`,
+    or `"a"` and `"b"`;
+  - more values than a data property's maximum cardinality of 1 allows (`cls-maxc2`);
+  - an ill-typed literal such as `"abc"^^xsd:integer` (`dt-not-type`).
+
+  OWL 2 RL's rules would conclude `owl:sameAs` and `owl:differentFrom` between literals, which
+  RDF cannot hold, so the values are compared directly, by value: `1` and `"01"^^xsd:integer`
+  are one value, and so is one instant written in two time zones. HermiT and JFact find the
+  same ontologies inconsistent. `semops check` reports a maximum cardinality broken by data as
+  `REA-006`, and leaves the other two to `LOG-002` and `DAT-001`, which already report them.
+  `holos-owl` gains a public `literal` module, `ill_typed` and `value_key`, which the bounds
+  and the closure share.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
