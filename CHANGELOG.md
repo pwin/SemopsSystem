@@ -88,6 +88,12 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
+  `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
+  ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,
+  `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
+  no longer loses the types. CI checks the copies against the engines' own stubs, and
+  type-checks a program against the installed wheel.
 
 ## 0.35.0, 10 December 2026
 

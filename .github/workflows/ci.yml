@@ -83,6 +83,13 @@ jobs:
       # pulls from it ended.
       - name: rustfmt
         run: cargo fmt --check --all
+      # semops-system ships the engines' type stubs as its own (#39). They are copies, so a
+      # change to an engine's stub has to reach the package's too.
+      - name: semops-system's type stubs are the engines'
+        run: |
+          cmp holos/crates/holos-python/python/holosdb/_holosdb.pyi python/semops-system/src/semops_system/holos.pyi
+          cmp shacl/crates/shacl-python/shacl.pyi python/semops-system/src/semops_system/shacl.pyi
+          cmp tarka/crates/tarka-python/tarka_rdf.pyi python/semops-system/src/semops_system/tarka.pyi
       # No warning anywhere in the workspace. The warnings are listed, all of them, before
       # the step fails, which `-D warnings` would not do: it stops at the first crate. The
       # Python modules are left to the python job, which builds them as maturin does.
