@@ -83,6 +83,10 @@ jobs:
       # pulls from it ended.
       - name: rustfmt
         run: cargo fmt --check --all
+      # versions.toml pins the consumers to the workspace version; a release that moves one
+      # and not the other reports every consumer as drift (#38).
+      - name: versions.toml pins the workspace version
+        run: python3 scripts/check_pins.py --self-check
       # semops-system ships the engines' type stubs as its own (#39). They are copies, so a
       # change to an engine's stub has to reach the package's too.
       - name: semops-system's type stubs are the engines'

@@ -88,6 +88,11 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
+  since every engine package is built at the workspace version. Bumping the platform without
+  them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
+  `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
+  workspace version, and CI's lint job runs it, so a release cannot move one without the other.
 - The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
   `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
   ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,

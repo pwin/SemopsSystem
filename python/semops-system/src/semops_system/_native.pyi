@@ -61,7 +61,7 @@ class CheckInfo(TypedDict):
     remediation: str
     sparql: bool
     shacl: bool
-    native: bool
+    native: str | None
     with_data: bool
     runs: bool
     not_run: str | None
