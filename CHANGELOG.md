@@ -88,6 +88,12 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- Python: the graph reads (`triples`, `subjects`, `predicates`, `objects`, `value`, `items`)
+  take a list of graphs as `graph`, read as their union, as `query(default_graph=[...])`
+  already did. `graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` is what was
+  asserted and what `entail()` concluded, without other named graphs. This was the last part
+  of #60; `prefixes()` in document order, `query(default_graph=...)` and the warning for an
+  object `str` that reads as an IRI came in 0.34.1 (#64).
 
 ## 0.35.0, 10 December 2026
 

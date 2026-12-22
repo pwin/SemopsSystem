@@ -79,6 +79,7 @@ store.subjects(RDF_TYPE, IRI(EX + "Person"))   # distinct, in the order first me
 store.value(EX + "alice", EX + "age")          # Literal('30', datatype=xsd:integer), or None
 store.items(head)                              # the members of an RDF list
 store.triples(predicate=EX + "name", graph=DEFAULT_GRAPH)  # or graph=EX + "g"; None is every graph
+store.subjects(RDF_TYPE, IRI(EX + "Person"), graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")])
 ```
 
 An `IRI` compares and hashes equal to its plain string, so either works as a set member or a
@@ -98,6 +99,8 @@ back, sorted by name, as the Turtle and TriG writers always write them.
 `store.entail()` writes its conclusions into a graph of their own. A query sees them with
 `default_graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]`, as the CLI's
 `--default-graph` does, so the asserted and the inferred stay apart: no `ADD ... TO DEFAULT`.
+The reads (`triples`, `subjects`, `objects`, `value`, `items`, ...) take the same list as
+`graph`.
 
 ## Memory as the store, a file as the backup
 
