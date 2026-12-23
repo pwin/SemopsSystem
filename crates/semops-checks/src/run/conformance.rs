@@ -397,6 +397,8 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
         remediation: Some(remediation.to_owned()),
         sources: vec![SOURCE.to_owned()],
         focus_is_blank: matches!(focus, Term::BlankNode(_)),
+        origins: Vec::new(),
+        basis: None,
     };
     let by_text = |a: &Term, b: &Term| text(a).cmp(&text(b));
     let mut out = Vec::new();

@@ -200,6 +200,19 @@ and `tarka/`, for their history before the workspace.
   - Not yet: SARIF output, and `so.closure` in Python. The tool's `reason`, `prefixes` and
     `dl` are `semops entail`, `bounds`, `profile` and `check`; its `extract` stays with
     ROBOT.
+- `semops check` says where each finding comes from, the first step of decision 0017
+  (#53).
+  - TriG and N-Quads keep their graph names. A triple's origins are the named graphs that
+    hold it, or, in a file's default graph, the file. The checks still run over everything
+    together.
+  - Each finding gains `origins` and `basis` in JSON. The basis is `triple`, the finding's
+    own triple (focus node, path and value), or else `focus`, where its focus node is
+    described. The text report has a `from` line; the CSV keeps the suite's columns.
+  - Over a closure from `semops closure check`, one graph per module version, that names the
+    module version. Over several files, it names the file.
+  - When everything comes from one place, findings have no origins.
+  - `so.check` and `so.check_text` in Python, and `check()` in the wasm packages, give the
+    same keys. Text has no file, so only its named graphs are origins.
 
 ## 0.35.0, 10 December 2026
 

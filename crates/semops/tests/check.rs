@@ -616,3 +616,80 @@ fn inference_lets_the_checks_see_what_follows() {
     );
     assert!(rea_001(&["--inference", "owl-rl"]));
 }
+
+/// Decision 0017: each finding says where what it rests on came from, a named graph or a file.
+#[test]
+fn findings_say_which_graph_or_file_they_come_from() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let trig = dir.path().join("closure.trig");
+    std::fs::write(
+        &trig,
+        "@prefix : <https://example.org/m#> .
+         @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+         <https://example.org/core/1.0> {
+           :Person a owl:Class ; rdfs:label \"Person\"@en ; rdfs:comment \"A human being.\"@en .
+         }
+         <https://example.org/hr/1.0> {
+           :Employee a owl:Class ; rdfs:subClassOf :Person ; rdfs:label \"employee \" .
+         }",
+    )
+    .expect("write");
+    let (_, stdout, stderr) = semops(&[
+        "check",
+        trig.to_str().unwrap(),
+        "--fail-on",
+        "never",
+        "--format",
+        "json",
+    ]);
+    let findings: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
+    let about = |id: &str, focus: &str| {
+        findings
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["check_id"] == id && f["focus_node"].as_str().unwrap().ends_with(focus))
+            .unwrap_or_else(|| panic!("{id} on {focus}: {stdout}"))
+            .clone()
+    };
+    // The label with a trailing space is the finding's own triple, in hr.
+    let sty = about("STY-003", "#Employee");
+    assert_eq!(
+        sty["origins"],
+        serde_json::json!(["https://example.org/hr/1.0"])
+    );
+    assert_eq!(sty["basis"], "triple");
+    // A missing definition rests on nothing that is there: where Employee is described.
+    let qua = about("QUA-010", "#Employee");
+    assert_eq!(
+        qua["origins"],
+        serde_json::json!(["https://example.org/hr/1.0"])
+    );
+    assert_eq!(qua["basis"], "focus");
+
+    // Two files: each finding names its file. One file: no origins, as each would name it.
+    let core = dir.path().join("core.ttl");
+    let hr = dir.path().join("hr.ttl");
+    std::fs::write(&core, "@prefix owl: <http://www.w3.org/2002/07/owl#> . <https://example.org/m#Person> a owl:Class .").expect("write");
+    std::fs::write(&hr, "@prefix owl: <http://www.w3.org/2002/07/owl#> . <https://example.org/m#Employee> a owl:Class .").expect("write");
+    let (_, stdout, _) = semops(&[
+        "check",
+        core.to_str().unwrap(),
+        hr.to_str().unwrap(),
+        "--fail-on",
+        "never",
+    ]);
+    let line = stdout
+        .lines()
+        .skip_while(|l| !l.contains("#Employee"))
+        .nth(1)
+        .unwrap_or_default();
+    assert!(
+        line.trim_start().starts_with("from ")
+            && line.ends_with("hr.ttl (where its focus node is described)"),
+        "{stdout}"
+    );
+    let (_, stdout, _) = semops(&["check", hr.to_str().unwrap(), "--fail-on", "never"]);
+    assert!(!stdout.contains(" from "), "{stdout}");
+}

@@ -1098,14 +1098,16 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency.as_deref(),
     )?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
-    let mut triples = run::load(&paths)?;
+    // Where each triple came from, a named graph or a file, for each finding's origins.
+    let (mut triples, mut origins) = run::load_with_origins(&paths)?;
     let mut report = if data.is_empty() {
         let entailed = run::infer(&triples, inference)?;
         triples.extend(entailed);
         run::check_with(&triples, registry, &semops_checks::queries(), engine)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
-        let mut data_triples = run::load(&data_paths)?;
+        let (mut data_triples, data_origins) = run::load_with_origins(&data_paths)?;
+        origins.extend(data_origins);
         // The closure of the two together goes with the data: what the ontology's axioms
         // entail about it is what CNF-001 to CNF-005 compare.
         let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
@@ -1118,6 +1120,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
+    run::attribute(&mut report.findings, &origins);
     let changes = report.set_severities(&severities);
     if let Some(applied_by) = &applied_by {
         // Printed, always, on the run that did it: a policy that changed what blocks a build
@@ -1244,6 +1247,14 @@ fn write_text(out: &mut impl Write, report: &Run) -> Result<()> {
             },
             f.message
         )?;
+        if !f.origins.is_empty() {
+            let described = if f.basis == Some("focus") {
+                " (where its focus node is described)"
+            } else {
+                ""
+            };
+            writeln!(out, "{:<18} from {}{described}", "", f.origins.join(", "))?;
+        }
     }
     let count = |s: &str| report.findings.iter().filter(|f| f.severity == s).count();
     writeln!(

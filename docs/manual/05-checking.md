@@ -202,14 +202,48 @@ the same whatever the format.
 In JUnit each of the 61 checks is a test. A check fails when it has findings at or above
 `--fail-on`, and its findings are the failure's text. Findings below the gate go in the
 test's output, and a check whose query failed is an error. A check that does not run under
-the chosen `--engine` is skipped, with the reason, rather than shown as passed: the 13 the
-command never runs, the five conformance checks when there is no `--data`, and with
-`--engine shacl` the checks that have only a query.
+the chosen `--engine` is skipped, with the reason, rather than shown as passed: the five
+TARQL checks the command never runs, the five conformance checks when there is no `--data`,
+and with `--engine shacl` the checks that have only a query.
 
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its
 local name after a prefix, and names the node itself as the result's logical location. A
 finding about a blank node points at the first file, with no line.
+
+## Where a finding comes from {#origins}
+
+Checked over several files, or over a dataset with named graphs, such as the closure
+`semops closure check` writes ([below](#closure)), each finding says where what it rests on
+came from. The checks still run over everything together; the origins come after:
+
+```sh
+semops check modules.trig
+```
+
+```{.output}
+Warning   QUA-010  https://example.org/m#Employee  Term must have at least one skos:definition.
+                   from https://example.org/hr/1.0 (where its focus node is described)
+Info      STY-003  https://example.org/m#Employee  A label on https://example.org/m#Employee has no language tag.
+                   from https://example.org/hr/1.0
+```
+
+An origin is a named graph, by its IRI, or, for a triple in a file's default graph, the file,
+as given on the command line. In a closure each module version is a named graph, so the
+origin is the module version. `--format json` gives each finding `origins`, a list, and
+`basis`, what they were taken from:
+
+- `triple`: the finding's own triple, its focus node, path and value, as for the label with
+  no language tag;
+- `focus`: otherwise, the triples that describe the focus node, as for the missing
+  definition, which no triple holds.
+
+When everything checked comes from one place, a single file, findings have no origins: each
+would name it. The CSV keeps the suite's columns, without origins. `so.check` and
+`so.check_text` in Python, and `check()` in the wasm packages, give the same keys; text has no
+file, so only its named graphs are origins. Decision 0017 sets out the rest, still to come:
+the premises of an OWL 2 RL contradiction, profile violations traced to their axioms, and
+SARIF locations in each module's own file.
 
 ## Engines
 

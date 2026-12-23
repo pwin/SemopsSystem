@@ -97,6 +97,13 @@ export interface Finding {
   message: string;
   remediation: string | undefined;
   sources: string[];
+  /**
+   * The named graphs what the finding rests on came from, in TriG or N-Quads input; absent
+   * when unknown, or when every triple came from one graph.
+   */
+  origins?: string[];
+  /** What `origins` were taken from: the finding's own triple, or its focus node's description. */
+  basis?: "triple" | "focus";
 }
 
 /** A portable query that did not run: its check found nothing, which is not passing. */
@@ -211,6 +218,12 @@ struct JsFinding {
     message: String,
     remediation: Option<String>,
     sources: Vec<String>,
+    /// The named graphs what the finding rests on came from; absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    origins: Vec<String>,
+    /// `triple` or `focus`; absent when there are no origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    basis: Option<&'static str>,
 }
 
 /// A portable query that did not run. Its check found nothing, which is not the same as
@@ -267,15 +280,10 @@ pub fn check(
             serde_wasm_bindgen::from_value(severity).map_err(error)?;
         run::Severities::new(semops_checks::Registry::builtin(), pairs).map_err(error)?
     };
-    let mut parser = RdfParser::from_format(format);
-    if let Some(base) = base {
-        parser = parser.with_base_iri(&base).map_err(error)?;
-    }
-    let triples = parser
-        .for_slice(text.as_bytes())
-        .map(|quad| quad.map(Triple::from))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(error)?;
+    // With the named graphs of TriG or N-Quads as each triple's origins.
+    let (triples, origins) =
+        run::origins::parse_with_origins(text.as_bytes(), format, base.as_deref())
+            .map_err(error)?;
     let mut outcome = run::check_with(
         &triples,
         semops_checks::Registry::builtin(),
@@ -283,6 +291,7 @@ pub fn check(
         engine,
     )
     .map_err(error)?;
+    run::attribute(&mut outcome.findings, &origins);
     outcome.set_severities(&severities);
     let complete = outcome.complete();
     let result = JsRun {
@@ -302,6 +311,8 @@ pub fn check(
                 message: f.message,
                 remediation: f.remediation,
                 sources: f.sources,
+                origins: f.origins,
+                basis: f.basis,
             })
             .collect(),
         failed: outcome

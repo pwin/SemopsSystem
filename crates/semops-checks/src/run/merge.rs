@@ -32,6 +32,15 @@ pub struct Finding {
     /// Whether the focus node is a blank node, whose label names nothing a reader can
     /// look up and differs between runs.
     pub focus_is_blank: bool,
+    /// Where what the finding rests on came from: named graphs, or files for triples in a
+    /// file's default graph ([`super::origins`]). Empty when unknown, or when everything
+    /// checked came from one place; left out of JSON then.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub origins: Vec<String>,
+    /// What `origins` were taken from: `triple`, the finding's own triple, or `focus`, the
+    /// triples describing its focus node. `None` when there are no origins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis: Option<&'static str>,
 }
 
 /// What a message calls a focus node with no name, as the portable queries do.
@@ -265,6 +274,8 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 value,
                 sources: vec![source.to_owned()],
                 focus_is_blank,
+                origins: Vec::new(),
+                basis: None,
             }
         })
         .collect()
