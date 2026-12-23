@@ -90,6 +90,35 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
         so.check(str(path), engine="owl")
 
 
+TWO_MODULES = """
+@prefix : <https://example.org/m#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<https://example.org/core/1.0> { :Person a owl:Class ; rdfs:label "Person"@en . }
+<https://example.org/hr/1.0> { :Employee a owl:Class ; rdfs:label "employee " . }
+"""
+
+
+def test_findings_say_which_graph_or_file_they_come_from(tmp_path):
+    # Named graphs in TriG are origins; decision 0017.
+    run = so.check_text(TWO_MODULES, "trig")
+    sty = [f for f in run["findings"] if f["check_id"] == "STY-003"]
+    assert sty and sty[0]["origins"] == ["https://example.org/hr/1.0"]
+    assert sty[0]["basis"] == "triple"
+    # So are files, for a triple in a file's default graph.
+    (tmp_path / "a.ttl").write_text(ONTOLOGY, encoding="utf-8")
+    (tmp_path / "b.ttl").write_text(
+        "<https://example.org/m#Employee> a <http://www.w3.org/2002/07/owl#Class> .",
+        encoding="utf-8",
+    )
+    run = so.check(str(tmp_path / "a.ttl"), str(tmp_path / "b.ttl"))
+    employee = [f for f in run["findings"] if f["focus_node"].endswith("#Employee")]
+    assert employee and all(f["origins"] == [str(tmp_path / "b.ttl").replace("\\", "/")] for f in employee)
+    # One file: nothing to tell apart.
+    one = so.check(str(tmp_path / "a.ttl"))["findings"]
+    assert one and all(f["origins"] == [] and f["basis"] is None for f in one)
+
+
 # ---------------------------------------------------------------- RDF 1.2 and SPARQL 1.2
 
 

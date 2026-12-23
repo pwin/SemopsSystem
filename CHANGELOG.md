@@ -200,6 +200,39 @@ and `tarka/`, for their history before the workspace.
   - Not yet: SARIF output, and `so.closure` in Python. The tool's `reason`, `prefixes` and
     `dl` are `semops entail`, `bounds`, `profile` and `check`; its `extract` stays with
     ROBOT.
+- `semops check` says where each finding comes from, the first step of decision 0017
+  (#53).
+  - TriG and N-Quads keep their graph names. A triple's origins are the named graphs that
+    hold it, or, in a file's default graph, the file. The checks still run over everything
+    together.
+  - Each finding gains `origins` and `basis` in JSON. The basis is `triple`, the finding's
+    own triple (focus node, path and value), or else `focus`, where its focus node is
+    described. The text report has a `from` line; the CSV keeps the suite's columns.
+  - Over a closure from `semops closure check`, one graph per module version, that names the
+    module version. Over several files, it names the file.
+  - When everything comes from one place, findings have no origins.
+  - `so.check` and `so.check_text` in Python, and `check()` in the wasm packages, give the
+    same keys. Text has no file, so only its named graphs are origins.
+- An OWL 2 RL contradiction names its premises, decision 0017's second step (#53).
+  - The premises are the triples that matched the rule, rebuilt from the rule and its terms
+    after the closure, so the closure itself costs nothing more.
+  - Each premise is asserted (with the graphs it is in), entailed, or implied by the schema,
+    such as a disjointness read from `owl:AllDisjointClasses`. An entailed premise is not
+    followed back to what entailed it; that is for a later `--explain`.
+  - `entail`'s text report lists them under each inconsistency. `entail --format json` gives
+    each inconsistency `terms` and `premises`. So does `Store.entail()` in Python and in the
+    wasm packages, with the terms as term objects; `holos_engine::entailment::Clash` gains
+    `premises`.
+  - In `semops check`, REA-005 and REA-006 take their origins from their premises, with
+    basis `premises`. A contradiction between two modules then names both.
+- REA-010 to REA-012 take their origins from the triples of the axiom outside the profile,
+  with basis `axiom`: decision 0017's third step (#53). A union in one module's domain names
+  that module, rather than every module that mentions the property.
+- `semops check --catalog FILE`, decision 0017's fourth step (#53). In SARIF, a finding whose
+  origin is a module version that the catalogue maps to a file points at that file, on the
+  line where its focus node is written there, rather than at the merged closure. That is the
+  file code scanning should annotate. Each SARIF result also carries `origins` and `basis`
+  among its properties.
 
 ## 0.35.0, 10 December 2026
 

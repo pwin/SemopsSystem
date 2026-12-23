@@ -1371,6 +1371,21 @@ impl PyStore {
                 terms.append(graph::to_object(py, term)?)?;
             }
             item.set_item("terms", terms)?;
+            // The triples the rule matched, each with its terms as objects, whether it was
+            // asserted (and in which graphs), entailed, or implied by the schema.
+            let premises = PyList::empty(py);
+            for p in &clash.premises {
+                let premise = PyDict::new(py);
+                let subject: oxrdf::Term = p.triple.subject.clone().into();
+                let predicate: oxrdf::Term = p.triple.predicate.clone().into();
+                premise.set_item("subject", graph::to_object(py, &subject)?)?;
+                premise.set_item("predicate", graph::to_object(py, &predicate)?)?;
+                premise.set_item("object", graph::to_object(py, &p.triple.object)?)?;
+                premise.set_item("status", p.status_name())?;
+                premise.set_item("graphs", p.graph_names())?;
+                premises.append(premise)?;
+            }
+            item.set_item("premises", premises)?;
             clashes.append(item)?;
         }
         dict.set_item("inconsistencies", clashes)?;

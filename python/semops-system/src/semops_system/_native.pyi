@@ -29,6 +29,8 @@ class Finding(TypedDict):
     message: str
     remediation: str | None
     sources: list[str]
+    origins: list[str]
+    basis: Literal["premises", "axiom", "triple", "focus"] | None
 
 class FailedQuery(TypedDict):
     check_id: str

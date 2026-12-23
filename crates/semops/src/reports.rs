@@ -260,9 +260,29 @@ fn fingerprint(f: &Finding) -> String {
     format!("{hash:016x}")
 }
 
-/// SARIF 2.1.0: the registry's checks as the tool's rules, each finding as a result.
+/// A module file as SARIF names it: relative to the working directory when it is under it,
+/// as a path given on the command line would be, else as it is.
+fn shown(path: &std::path::Path) -> PathBuf {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| {
+            path.strip_prefix(cwd)
+                .ok()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// SARIF 2.1.0: the registry's checks as the tool's rules, each finding as a result. A
+/// finding whose origin is a module version in `modules` (from a catalogue: version IRI to
+/// file) points at that file, where its focus node is written there (decision 0017).
 #[must_use]
-pub fn sarif(report: &Run, registry: &Registry, files: &[PathBuf]) -> Value {
+pub fn sarif(
+    report: &Run,
+    registry: &Registry,
+    files: &[PathBuf],
+    modules: &BTreeMap<String, PathBuf>,
+) -> Value {
     let rules: Vec<Value> = registry
         .checks()
         .iter()
@@ -285,11 +305,31 @@ pub fn sarif(report: &Run, registry: &Registry, files: &[PathBuf]) -> Value {
         .map(|(i, c)| (c.id.as_str(), i))
         .collect();
     let sources = Sources::read(files);
+    // Each module file a finding's origin names, read once.
+    let mut module_sources: BTreeMap<&str, Sources> = BTreeMap::new();
+    for f in &report.findings {
+        for origin in &f.origins {
+            if let Some(path) = modules.get(origin) {
+                module_sources
+                    .entry(origin.as_str())
+                    .or_insert_with(|| Sources::read(&[shown(path)]));
+            }
+        }
+    }
     let results: Vec<Value> = report
         .findings
         .iter()
         .map(|f| {
-            let (uri, line) = sources.locate(&f.focus_node, f.focus_is_blank);
+            // In the module's own file where its focus node is written there, else in the
+            // input.
+            let in_module = f
+                .origins
+                .iter()
+                .filter_map(|o| module_sources.get(o.as_str()))
+                .map(|s| s.locate(&f.focus_node, f.focus_is_blank))
+                .find(|(_, line)| line.is_some());
+            let (uri, line) =
+                in_module.unwrap_or_else(|| sources.locate(&f.focus_node, f.focus_is_blank));
             let mut physical = json!({ "artifactLocation": { "uri": uri.unwrap_or("") } });
             if let Some(line) = line {
                 physical["region"] = json!({ "startLine": line });
@@ -313,6 +353,10 @@ pub fn sarif(report: &Run, registry: &Registry, files: &[PathBuf]) -> Value {
                 "partialFingerprints": { "semopsFinding/v1": fingerprint(f) },
                 "properties": { "severity": f.severity, "sources": f.sources },
             });
+            if !f.origins.is_empty() {
+                result["properties"]["origins"] = json!(f.origins);
+                result["properties"]["basis"] = json!(f.basis);
+            }
             if let Some(i) = f.check_id.as_deref().and_then(|id| index.get(id)) {
                 result["ruleIndex"] = json!(i);
             }

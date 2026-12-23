@@ -170,6 +170,9 @@ pub fn check(data: &[Triple], registry: &crate::Registry) -> Result<Vec<Finding>
             value,
             sources: vec!["shacl".to_owned()],
             focus_is_blank,
+            origins: Vec::new(),
+            basis: None,
+            grounds: None,
         });
     }
     Ok(findings)

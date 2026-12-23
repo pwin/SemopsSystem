@@ -375,6 +375,24 @@ impl Store {
                 terms.push(&term_to_js(term));
             }
             set(&item, "terms", &terms.into());
+            // The triples the rule matched: asserted (with their graphs), entailed or implied.
+            let premises = js_sys::Array::new();
+            for p in &clash.premises {
+                let premise = js_sys::Object::new();
+                let subject: oxrdf::Term = p.triple.subject.clone().into();
+                let predicate: oxrdf::Term = p.triple.predicate.clone().into();
+                set(&premise, "subject", &term_to_js(&subject));
+                set(&premise, "predicate", &term_to_js(&predicate));
+                set(&premise, "object", &term_to_js(&p.triple.object));
+                set(&premise, "status", &JsValue::from_str(p.status_name()));
+                let graphs = js_sys::Array::new();
+                for g in p.graph_names() {
+                    graphs.push(&JsValue::from_str(&g));
+                }
+                set(&premise, "graphs", &graphs.into());
+                premises.push(&premise.into());
+            }
+            set(&item, "premises", &premises.into());
             clashes.push(&item.into());
         }
         set(&out, "inconsistencies", &clashes.into());
