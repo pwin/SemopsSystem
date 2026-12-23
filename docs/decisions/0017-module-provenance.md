@@ -2,8 +2,9 @@
 
 Status: **proposed**, 23 December 2026, for
 [#53](https://github.com/pwin/SemopsSystem/issues/53). The questions to settle are listed at
-the end. Three are agreed: an origin is a named graph or a file, a finding rests on its own
-triple or else its focus node, and the CSV stays the suite's.
+the end. Four are agreed: an origin is a named graph or a file, a finding rests on its own
+triple or else its focus node, the CSV stays the suite's, and an entailed premise says only
+"entailed" until `--explain` comes. One, the import path, is still open.
 
 ## Context
 
@@ -93,7 +94,8 @@ the Python suite's, shared with it (agreed, question 2).
   - **implied**: follows from the schema the rules compute but was never written as a
     triple, such as a disjointness inherited through `owl:equivalentClass`.
 - A first version follows no derivation back: an entailed premise says "entailed", and does
-  not say from what (question 4).
+  not say from what (agreed, question 4). Derivations come later, behind an opt-in
+  `--explain`.
 - The premises appear in `entail --format json`, in `Store.entail()`'s inconsistencies in
   Python, in the wasm packages, and through REA-005 and REA-006 in `check`. Take #53's own
   example: "an instance of two disjoint classes" then also says that `ex:p rdfs:domain ex:A`
@@ -107,8 +109,9 @@ the Python suite's, shared with it (agreed, question 2).
    packages; REA-005 and REA-006 attributed by them.
 3. REA-010 to REA-012 attributed by their axioms.
 4. SARIF locations in the modules' own files, with `--catalog`.
-5. Later, as the answers to questions 4 and 5 decide: derivations of entailed premises, and
-   the import path to a module.
+5. Later: `--explain`, which records each derived triple's rule and premises while closing, so
+   an entailed premise can be followed back to asserted ones; and the import path to a
+   module, as question 5 decides.
 
 `so.closure` (#56) can then be built as decision 0016 orders it, with its findings in the same
 shape.
@@ -126,12 +129,12 @@ Agreed on 23 December 2026:
    which would be exact but would change the registry the Python suite shares.
 3. **CSV.** The suite's columns, unchanged, so the CSV stays the suite's. Origins go in
    JSON, text and SARIF, not in a CSV column.
+4. **Entailed premises.** An entailed premise says only "entailed" for now. Derivations come
+   later, as an opt-in `--explain` that records each derived triple's rule and premises
+   while closing, so that the default run pays nothing for them.
 
 Still open:
 
-4. **Entailed premises.** Say only "entailed" for now, as proposed, and add derivations later,
-   as an opt-in `--explain` that records each derived triple's rule and premises while
-   closing? Or follow derivations back from the first version?
 5. **Which import pulled a module in.** Add it now: `semops check --closure-report FILE` would
    give each finding a `via`, the import path from the entry to the module, taken from the
    `semops closure check` report. Or leave it for later, as proposed?
