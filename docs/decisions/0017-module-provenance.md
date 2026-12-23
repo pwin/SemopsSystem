@@ -2,8 +2,8 @@
 
 Status: **proposed**, 23 December 2026, for
 [#53](https://github.com/pwin/SemopsSystem/issues/53). The questions to settle are listed at
-the end. Two are agreed: an origin is a named graph or a file, and a finding rests on its own
-triple, or else its focus node.
+the end. Three are agreed: an origin is a named graph or a file, a finding rests on its own
+triple or else its focus node, and the CSV stays the suite's.
 
 ## Context
 
@@ -77,7 +77,7 @@ the Python suite's, shared with it (agreed, question 2).
 - **JSON**, from `check`, `so.check` and `check()`: `origins` and `basis` on each finding.
   These are new keys, so existing readers are not affected.
 - **Text**: a `from` line under a finding whose origins are known.
-- **CSV**: the suite's columns, unchanged (question 3).
+- **CSV**: the suite's columns, unchanged (agreed, question 3).
 - **SARIF**: with `--catalog`, a finding's location is the line in the module's own file
   where its focus node first appears, the file the catalogue maps its graph's version IRI to.
   Without `--catalog`, the location is chosen as it is now.
@@ -124,11 +124,11 @@ Agreed on 23 December 2026:
    focus node's description, with `premises` and `axiom` where those are known, as the table
    above sets out. The 61 queries are not rewritten to return the triples they matched,
    which would be exact but would change the registry the Python suite shares.
+3. **CSV.** The suite's columns, unchanged, so the CSV stays the suite's. Origins go in
+   JSON, text and SARIF, not in a CSV column.
 
 Still open:
 
-3. **CSV.** Leave the suite's columns as they are, so the CSV stays the suite's, and keep
-   origins to JSON, text and SARIF, as proposed? Or add an `origins` column?
 4. **Entailed premises.** Say only "entailed" for now, as proposed, and add derivations later,
    as an opt-in `--explain` that records each derived triple's rule and premises while
    closing? Or follow derivations back from the first version?
