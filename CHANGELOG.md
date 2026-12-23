@@ -99,9 +99,6 @@ and `tarka/`, for their history before the workspace.
   `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
   no longer loses the types. CI checks the copies against the engines' own stubs, and
   type-checks a program against the installed wheel.
-- tarka in Python: `Mapping.run_csv(..., normalize=False, test=None)` takes the command's
-  `-n/--normalize` (upper-case the column names) and `--test N` (map only the first N rows),
-  so a caller no longer needs `semops map run` as a subprocess for them (#40).
 
 ## 0.35.0, 10 December 2026
 
