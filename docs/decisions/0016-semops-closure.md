@@ -2,8 +2,9 @@
 
 Status: **proposed**, 23 December 2026, for
 [#56](https://github.com/pwin/SemopsSystem/issues/56). The issue asks for the command's shape
-to be agreed here before it is built. Two of the questions at the end are agreed: the names
-and the policy format. Three are still open.
+to be agreed here before it is built. Three of the questions at the end are agreed: the
+names, the policy format, and folding `reason`, `prefixes` and `dl` into existing commands.
+Two are still open.
 
 ## Context
 
@@ -120,12 +121,14 @@ Agreed on 23 December 2026:
    `semops imports ...`.
 2. **The policy format.** TOML, with the tool's `import-policy.json` still read, as set out
    under the decision above.
+3. **`reason`, `prefixes` and `dl`.** Folded into `entail`, `bounds`, `profile` and
+   `check --queries`, as the table above has them, rather than kept as `closure`
+   subcommands. `closure` resolves, governs, materialises and locks; the reasoning and
+   checking of the closure it writes is done by the commands that already do it. Checking
+   queries' prefixes waits on `check --queries` (#59).
 
 Still open:
 
-3. **`reason`, `prefixes` and `dl`.** Fold them into `entail`, `bounds`, `profile` and
-   `check --queries`, as proposed? Or keep them as `closure` subcommands for a CI script that
-   wants one entry point?
 4. **Lock compatibility.** Is a version 3 lock with the canonical hash, still verifying version
    2 by file hash, right? Or should version 2 locks be refused, now that #55 has landed?
 5. **`extract`.** Leave it to ROBOT, as proposed? Or plan native STAR and BOT locality modules?
