@@ -1,0 +1,63 @@
+{
+  "entry": "https://example.org/ontologies/hr/2026.1",
+  "valid": false,
+  "resolved": false,
+  "findings": [
+    {
+      "rule": "UNRESOLVED",
+      "severity": "error",
+      "message": "no catalogue entry for https://example.org/ontologies/core/2026.9"
+    }
+  ],
+  "closure": [
+    "https://example.org/ontologies/bridge/people-organisations/2026.1",
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/hr/2026.1",
+    "https://example.org/ontologies/organisations/2026.1",
+    "https://example.org/ontologies/people/2026.1"
+  ],
+  "series": {
+    "https://example.org/ontologies/bridge/people-organisations/2026.1": "https://example.org/ontologies/bridge/people-organisations",
+    "https://example.org/ontologies/core/2026.1": "https://example.org/ontologies/core",
+    "https://example.org/ontologies/hr/2026.1": "https://example.org/ontologies/hr",
+    "https://example.org/ontologies/organisations/2026.1": "https://example.org/ontologies/organisations",
+    "https://example.org/ontologies/people/2026.1": "https://example.org/ontologies/people"
+  },
+  "dependencies": {
+    "https://example.org/ontologies/bridge/people-organisations/2026.1": [
+      "https://example.org/ontologies/core/2026.1",
+      "https://example.org/ontologies/organisations/2026.1",
+      "https://example.org/ontologies/people/2026.1"
+    ],
+    "https://example.org/ontologies/core/2026.1": [],
+    "https://example.org/ontologies/hr/2026.1": [
+      "https://example.org/ontologies/bridge/people-organisations/2026.1",
+      "https://example.org/ontologies/core/2026.9",
+      "https://example.org/ontologies/organisations/2026.1",
+      "https://example.org/ontologies/people/2026.1"
+    ],
+    "https://example.org/ontologies/organisations/2026.1": [
+      "https://example.org/ontologies/core/2026.1"
+    ],
+    "https://example.org/ontologies/people/2026.1": [
+      "https://example.org/ontologies/core/2026.1"
+    ]
+  },
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/organisations/2026.1",
+    "https://example.org/ontologies/people/2026.1",
+    "https://example.org/ontologies/bridge/people-organisations/2026.1",
+    "https://example.org/ontologies/core/2026.9",
+    "https://example.org/ontologies/hr/2026.1"
+  ],
+  "depth": null,
+  "files": {
+    "https://example.org/ontologies/bridge/people-organisations/2026.1": "../../../bridges/bridge-people-organisations-2026.1.ttl",
+    "https://example.org/ontologies/core/2026.1": "../../../core/core-2026.1.ttl",
+    "https://example.org/ontologies/hr/2026.1": "applications/hr-2026.1.ttl",
+    "https://example.org/ontologies/organisations/2026.1": "../../../domains/organisations-2026.1.ttl",
+    "https://example.org/ontologies/people/2026.1": "../../../domains/people-2026.1.ttl"
+  },
+  "exit": 2
+}

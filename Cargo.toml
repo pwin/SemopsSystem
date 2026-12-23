@@ -43,6 +43,7 @@ members = [
     # --- SemOps System
     "crates/semops",
     "crates/semops-checks",
+    "crates/semops-closure",
     "crates/semops-functions",
     "crates/semops-placetime",
     "crates/semops-wasm",
@@ -92,6 +93,7 @@ default-members = [
     "tarka/crates/tarka-tarql",
     "crates/semops",
     "crates/semops-checks",
+    "crates/semops-closure",
     "crates/semops-functions",
     "crates/semops-placetime",
     "crates/semops-wasm",
@@ -182,6 +184,7 @@ tarka-core = { path = "tarka/crates/tarka-core", version = "0.35.0" }
 tarka-io = { path = "tarka/crates/tarka-io", version = "0.35.0" }
 tarka-tarql = { path = "tarka/crates/tarka-tarql", version = "0.35.0" }
 semops-checks = { path = "crates/semops-checks", version = "0.35.0" }
+semops-closure = { path = "crates/semops-closure", version = "0.35.0" }
 semops-functions = { path = "crates/semops-functions", version = "0.35.0" }
 semops-placetime = { path = "crates/semops-placetime", version = "0.35.0" }
 tarka-ottr = { path = "tarka/crates/tarka-ottr", version = "0.35.0" }
@@ -219,6 +222,8 @@ rstar = "0.12"
 rocksdb = { version = "0.24", default-features = false, features = ["lz4", "bindgen-runtime"] }
 tempfile = "3"
 thiserror = "2"
+# The closure policy in TOML (semops-closure, decision 0016).
+toml = "0.9"
 # The dataset hash of RDFC-1.0 canonical N-Quads (holos_engine::canonical). oxrdf's
 # `rdfc-10` already depends on it.
 sha2 = "0.10"

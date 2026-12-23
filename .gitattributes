@@ -18,3 +18,7 @@ Cargo.lock      linguist-generated=true
 # gist, bundled unchanged: kept byte for byte, mixed line endings included, so its checksum
 # is the release's.
 crates/semops-placetime/ontology/gist/*.ttl -text
+
+# The modularisation workbook's collection, kept byte for byte: its locks record each file's
+# SHA-256.
+crates/semops-closure/tests/fixtures/collection/** -text

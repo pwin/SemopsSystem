@@ -1,0 +1,43 @@
+{
+  "lockfileVersion": 2,
+  "entry": "https://example.org/ontologies/align-gist/2026.1",
+  "catalog": "catalog-v001.xml",
+  "tool": "ontology_closure.py with semops-system 0.35.0",
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0",
+    "https://example.org/ontologies/align-gist/2026.1"
+  ],
+  "members": {
+    "https://example.org/ontologies/align-gist/2026.1": {
+      "series": "https://example.org/ontologies/align-gist",
+      "file": "alignments/align-gist-2026.1.ttl",
+      "sha256": "04c3906d24550a3684633932f888e2afe3ddb78e7925a5b840be5d00e8231f8c",
+      "imports": [
+        "https://example.org/ontologies/core/2026.1",
+        "https://w3id.org/semanticarts/ontology/gistCore14.1.0"
+      ],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/core/2026.1": {
+      "series": "https://example.org/ontologies/core",
+      "file": "core/core-2026.1.ttl",
+      "sha256": "4029423334bf4545d1cb832ff1feb1e8f673fbd9542839f2e2047c2b72cdde32",
+      "imports": [],
+      "source": "local release"
+    },
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0": {
+      "series": "https://w3id.org/semanticarts/ontology/gistCore",
+      "file": "vendor/gistCore14.1.0.ttl",
+      "sha256": "7476f1d2ad7cd7117009dd8b5dc8a1b88a4c38cfbd6346ea8be3bc4dd1fffee0",
+      "imports": [],
+      "source": "https://w3id.org/semanticarts/ontology/gistCore14.1.0"
+    }
+  },
+  "closure": {
+    "iri": "https://example.org/closures/align-gist/2026.1",
+    "triples": 2556,
+    "file": "build/align-gist-2026.1/closure.ttl",
+    "sha256": "63c58f2daa2168018f44b2101dee132f57ca93afbfc7c604e42022e8f5b6d57d"
+  }
+}

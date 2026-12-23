@@ -1,0 +1,36 @@
+{
+  "entry": "https://example.org/ontologies/people/2026.1",
+  "valid": false,
+  "resolved": true,
+  "findings": [
+    {
+      "rule": "UNPINNED",
+      "severity": "error",
+      "message": "https://example.org/ontologies/core is a series IRI; import a version IRI instead"
+    }
+  ],
+  "closure": [
+    "https://example.org/ontologies/core",
+    "https://example.org/ontologies/people/2026.1"
+  ],
+  "series": {
+    "https://example.org/ontologies/core": "https://example.org/ontologies/core",
+    "https://example.org/ontologies/people/2026.1": "https://example.org/ontologies/people"
+  },
+  "dependencies": {
+    "https://example.org/ontologies/core": [],
+    "https://example.org/ontologies/people/2026.1": [
+      "https://example.org/ontologies/core"
+    ]
+  },
+  "loadOrder": [
+    "https://example.org/ontologies/core",
+    "https://example.org/ontologies/people/2026.1"
+  ],
+  "depth": 1,
+  "files": {
+    "https://example.org/ontologies/core": "../../../core/core-2026.1.ttl",
+    "https://example.org/ontologies/people/2026.1": "domains/people-2026.1.ttl"
+  },
+  "exit": 1
+}

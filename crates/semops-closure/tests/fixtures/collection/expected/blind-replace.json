@@ -1,0 +1,59 @@
+{
+  "entry": "https://example.org/ontologies/hr/2026.2",
+  "valid": false,
+  "resolved": false,
+  "findings": [
+    {
+      "rule": "UNRESOLVED",
+      "severity": "error",
+      "message": "no catalogue entry for https://example.org/ontologies/bridge/people-organisations/2026.2"
+    },
+    {
+      "rule": "UNRESOLVED",
+      "severity": "error",
+      "message": "no catalogue entry for https://example.org/ontologies/core/2026.2"
+    },
+    {
+      "rule": "UNRESOLVED",
+      "severity": "error",
+      "message": "no catalogue entry for https://example.org/ontologies/organisations/2026.2"
+    }
+  ],
+  "closure": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/hr/2026.2",
+    "https://example.org/ontologies/people/2026.2"
+  ],
+  "series": {
+    "https://example.org/ontologies/core/2026.1": "https://example.org/ontologies/core",
+    "https://example.org/ontologies/hr/2026.2": "https://example.org/ontologies/hr",
+    "https://example.org/ontologies/people/2026.2": "https://example.org/ontologies/people"
+  },
+  "dependencies": {
+    "https://example.org/ontologies/core/2026.1": [],
+    "https://example.org/ontologies/hr/2026.2": [
+      "https://example.org/ontologies/bridge/people-organisations/2026.2",
+      "https://example.org/ontologies/core/2026.2",
+      "https://example.org/ontologies/organisations/2026.2",
+      "https://example.org/ontologies/people/2026.2"
+    ],
+    "https://example.org/ontologies/people/2026.2": [
+      "https://example.org/ontologies/core/2026.1"
+    ]
+  },
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/bridge/people-organisations/2026.2",
+    "https://example.org/ontologies/core/2026.2",
+    "https://example.org/ontologies/organisations/2026.2",
+    "https://example.org/ontologies/people/2026.2",
+    "https://example.org/ontologies/hr/2026.2"
+  ],
+  "depth": null,
+  "files": {
+    "https://example.org/ontologies/core/2026.1": "../../../core/core-2026.1.ttl",
+    "https://example.org/ontologies/hr/2026.2": "hr-2026.2.ttl",
+    "https://example.org/ontologies/people/2026.2": "../../../domains/people-2026.2.ttl"
+  },
+  "exit": 2
+}

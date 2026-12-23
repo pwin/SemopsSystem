@@ -1,0 +1,43 @@
+{
+  "lockfileVersion": 2,
+  "entry": "https://example.org/ontologies/align-gist/2026.2",
+  "catalog": "catalog-v001.xml",
+  "tool": "ontology_closure.py with semops-system 0.35.0",
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/modules/gist-hr/2026.1",
+    "https://example.org/ontologies/align-gist/2026.2"
+  ],
+  "members": {
+    "https://example.org/ontologies/align-gist/2026.2": {
+      "series": "https://example.org/ontologies/align-gist",
+      "file": "alignments/align-gist-2026.2.ttl",
+      "sha256": "835e93191e4adcc36e2c38ca6271649ef0022e975e7e65f2e1aa6ecfde63446c",
+      "imports": [
+        "https://example.org/ontologies/core/2026.1",
+        "https://example.org/ontologies/modules/gist-hr/2026.1"
+      ],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/core/2026.1": {
+      "series": "https://example.org/ontologies/core",
+      "file": "core/core-2026.1.ttl",
+      "sha256": "4029423334bf4545d1cb832ff1feb1e8f673fbd9542839f2e2047c2b72cdde32",
+      "imports": [],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/modules/gist-hr/2026.1": {
+      "series": "https://example.org/ontologies/modules/gist-hr",
+      "file": "modules/modules-gist-hr-2026.1.ttl",
+      "sha256": "0c9b00c9be49e3f798f1637b493ea26726eae635546c706806a2825fe4d0527f",
+      "imports": [],
+      "source": "ROBOT 1.9.10 extract --method STAR from https://w3id.org/semanticarts/ontology/gistCore14.1.0"
+    }
+  },
+  "closure": {
+    "iri": "https://example.org/closures/align-gist/2026.2",
+    "triples": 321,
+    "file": "build/align-gist-2026.2/closure.ttl",
+    "sha256": "033e59e492f3a1bc65ac722409d4be19c52c7fca051e0a85e4cea535b406a38a"
+  }
+}

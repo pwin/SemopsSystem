@@ -1,0 +1,22 @@
+@prefix : <https://example.org/ontologies/align-gist#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix core: <https://example.org/ontologies/core#> .
+@prefix people: <https://example.org/ontologies/people#> .
+@prefix org: <https://example.org/ontologies/organisations#> .
+@prefix bridge: <https://example.org/ontologies/bridge/people-organisations#> .
+@prefix hr: <https://example.org/ontologies/hr#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
+
+<https://example.org/ontologies/align-gist> a owl:Ontology ;
+    owl:versionIRI <https://example.org/ontologies/align-gist/2026.2> ;
+    owl:versionInfo "2026.2" ;
+    rdfs:label "Core to gist alignment"@en ;
+    owl:priorVersion <https://example.org/ontologies/align-gist/2026.1> ;
+    owl:imports <https://example.org/ontologies/core/2026.1> ,
+        <https://example.org/ontologies/modules/gist-hr/2026.1> .
+
+core:Person rdfs:subClassOf gist:Person .
+core:Organisation rdfs:subClassOf gist:Organization .
