@@ -618,8 +618,13 @@ version IRI and imports, and that a built closure has the same canonical hash. A
 lock, as the workbook's tool writes it, is verified by its members' file hashes, with a note.
 
 On the workbook's collection, the reports are the tool's, rule for rule and message for
-message, and the closures are the same graphs. Not yet here: SARIF output, and the Python
-API, `so.closure`.
+message, and the closures are the same graphs.
+
+In Python, `so.closure.catalog(root)`, `so.closure.check(entry, catalog, policy, out=...,
+lock=...)` and `so.closure.verify(lock, catalog)` do the same, each returning a dict: the
+report with the tool's keys (`loadOrder`, `dependencies`, `files` and the rest), the
+materialised closure, the verification. The policy may be a dict, as the workbook's notebook
+holds it. A closure report has no SARIF form yet.
 
 ## Repairing {#repair}
 
