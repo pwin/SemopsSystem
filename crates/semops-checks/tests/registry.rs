@@ -236,9 +236,7 @@ fn coverage_says_which_checks_run() {
         .collect();
     assert_eq!(
         not_run,
-        [
-            "REA-020", "REA-021", "REA-022", "TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005",
-        ]
+        ["TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005"]
     );
     assert!(
         all.iter().all(|c| c.runs() == c.not_run.is_none()),
@@ -262,14 +260,16 @@ fn coverage_says_which_checks_run() {
             .unwrap()
             .contains("--data")
     );
-    assert!(get("REA-020").not_run.unwrap().contains("DL reasoner"));
+    // REA-020 to REA-022, from the OWL 2 bounds and EL classification, under every engine.
+    assert_eq!(get("REA-020").summary(), "native");
+    assert_eq!(get("REA-022").native, Some("owl-reasoning"));
     // REA-010 to REA-012, from the OWL 2 profile report, under every engine.
     assert_eq!(get("REA-010").summary(), "native");
     assert_eq!(get("REA-012").native, Some("owl-profile"));
     // REA-005 and REA-006, from the OWL 2 RL closure, under every engine.
     assert_eq!(get("REA-005").summary(), "native");
     assert_eq!(get("REA-006").native, Some("owl-rl"));
-    assert_eq!(all.iter().filter(|c| c.runs()).count(), 53);
+    assert_eq!(all.iter().filter(|c| c.runs()).count(), 56);
     assert_eq!(all.iter().filter(|c| c.with_data).count(), 5);
 }
 
@@ -286,10 +286,10 @@ fn not_run_names_what_a_run_leaves_out() {
             .map(|(id, _)| id)
             .collect()
     };
-    // The 8 nothing runs, and without --data the five CNF checks too.
-    assert_eq!(ids(Engine::Both, true).len(), 8);
+    // The 5 nothing runs, and without --data the five CNF checks too.
+    assert_eq!(ids(Engine::Both, true).len(), 5);
     let without = ids(Engine::Both, false);
-    assert_eq!(without.len(), 13);
+    assert_eq!(without.len(), 10);
     assert!(without.iter().any(|id| id == "CNF-001"));
     // --engine shacl leaves out the checks that have only a query.
     let shacl = not_run(registry, Engine::Shacl, true).expect("coverage");

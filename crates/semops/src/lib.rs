@@ -239,6 +239,12 @@ enum Command {
         /// checks that have only a query.
         #[arg(long, value_enum, default_value_t = EngineArg::Both)]
         engine: EngineArg,
+        /// Add a closure to the graph before the checks run: RDFS's, or OWL 2 RL's (which
+        /// includes RDFS's). The checks then see what follows as well as what is said, so
+        /// REA-001's disjointness and a domain's types count inferred memberships. The
+        /// default, none, checks the asserted triples, as the Ontology Quality Suite does.
+        #[arg(long, value_enum, default_value_t = InferenceArg::None)]
+        inference: InferenceArg,
         /// Write the report here rather than to standard output.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -246,6 +252,24 @@ enum Command {
         #[arg(long)]
         list: bool,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum InferenceArg {
+    None,
+    Rdfs,
+    #[value(name = "owl-rl")]
+    OwlRl,
+}
+
+impl From<InferenceArg> for run::Inference {
+    fn from(inference: InferenceArg) -> Self {
+        match inference {
+            InferenceArg::None => Self::None,
+            InferenceArg::Rdfs => Self::Rdfs,
+            InferenceArg::OwlRl => Self::OwlRl,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -312,6 +336,7 @@ struct Options {
     stringency: Option<String>,
     out: Option<PathBuf>,
     engine: run::Engine,
+    inference: run::Inference,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -712,6 +737,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             severity_policy,
             stringency,
             engine,
+            inference,
             out,
             list,
         } => {
@@ -729,6 +755,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     stringency,
                     out,
                     engine: engine.into(),
+                    inference: inference.into(),
                 },
             )
         }
@@ -824,6 +851,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency,
         out,
         engine,
+        inference,
     } = options;
     if files.is_empty() {
         bail!("no files to check");
@@ -837,12 +865,18 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency.as_deref(),
     )?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
-    let triples = run::load(&paths)?;
+    let mut triples = run::load(&paths)?;
     let mut report = if data.is_empty() {
+        let entailed = run::infer(&triples, inference)?;
+        triples.extend(entailed);
         run::check_with(&triples, registry, &semops_checks::queries(), engine)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
-        let data_triples = run::load(&data_paths)?;
+        let mut data_triples = run::load(&data_paths)?;
+        // The closure of the two together goes with the data: what the ontology's axioms
+        // entail about it is what CNF-001 to CNF-005 compare.
+        let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
+        data_triples.extend(run::infer(&both, inference)?);
         run::check_with_data(
             &triples,
             &data_triples,

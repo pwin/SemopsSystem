@@ -148,14 +148,23 @@ fn actual(files: &[&str], engine: run::Engine) -> (Vec<Comparable>, run::Run) {
     // `src/run/vocabulary.rs` and by `vocabulary_fires_on_the_suites_fixtures` below.
     // REA-010 to REA-012, the OWL 2 profile checks, are not in the suite's registry run
     // either (it has a separate, heuristic pass for them), and are held by their own tests
-    // in `src/run/profile.rs` and holos-owl's.
+    // in `src/run/profile.rs` and holos-owl's. Nor are REA-020 to REA-022, which the suite
+    // runs only with an external DL reasoner; their tests are in `src/run/dl.rs`.
     let rows = report
         .findings
         .iter()
         .filter(|f| {
             !matches!(
                 f.check_id.as_deref(),
-                Some("VOC-001" | "REA-010" | "REA-011" | "REA-012")
+                Some(
+                    "VOC-001"
+                        | "REA-010"
+                        | "REA-011"
+                        | "REA-012"
+                        | "REA-020"
+                        | "REA-021"
+                        | "REA-022"
+                )
             )
         })
         .map(|f| comparable(Row::from(f)))

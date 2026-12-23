@@ -26,6 +26,7 @@
 //! quotes what the author wrote.
 
 pub mod conformance;
+pub mod dl;
 mod literal;
 mod merge;
 pub mod profile;
@@ -63,6 +64,82 @@ impl Error {
     pub(crate) fn new(message: impl Into<String>) -> Self {
         Self(message.into())
     }
+}
+
+/// What `semops check --inference` adds to the graph before the checks run (#57).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Inference {
+    /// The asserted triples only, as the Ontology Quality Suite's ordinary run reads them.
+    #[default]
+    None,
+    /// With the RDFS closure beside them.
+    Rdfs,
+    /// With the OWL 2 RL closure, which includes RDFS's.
+    OwlRl,
+}
+
+impl Inference {
+    /// The name as `--inference` takes it: `none`, `rdfs` or `owl-rl`.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "none" => Some(Self::None),
+            "rdfs" => Some(Self::Rdfs),
+            "owl-rl" => Some(Self::OwlRl),
+            _ => None,
+        }
+    }
+}
+
+/// What `inference` entails from `triples` that they do not already say. The checks then
+/// read the two together, so a query over the asserted graph (`REA-001`'s "post-closure"
+/// disjointness, a domain's inferred type) sees what the closure adds.
+///
+/// # Errors
+///
+/// When the closure cannot be computed: more than the entailment budget of new triples, or a
+/// graph the store will not take.
+pub fn infer(triples: &[Triple], inference: Inference) -> Result<Vec<Triple>, Error> {
+    let profile = match inference {
+        Inference::None => return Ok(Vec::new()),
+        Inference::Rdfs => holos_engine::entailment::Profile::Rdfs,
+        Inference::OwlRl => holos_engine::entailment::Profile::OwlRl,
+    };
+    let mut store = holos_store::Store::new();
+    for t in triples {
+        let quad = Quad::new(
+            t.subject.clone(),
+            t.predicate.clone(),
+            t.object.clone(),
+            GraphName::DefaultGraph,
+        );
+        store
+            .insert(quad.as_ref())
+            .map_err(|e| Error(format!("loading the graph for its closure: {e}")))?;
+    }
+    let mut engine = Holos::with_store(store);
+    let mut session = Session::unrestricted(engine.store())
+        .map_err(|e| Error(format!("opening a session: {e}")))?;
+    holos_engine::entailment::materialise_profile(
+        &mut engine,
+        &mut session,
+        None,
+        holos_engine::entailment::DEFAULT_BUDGET,
+        profile,
+    )
+    .map_err(|e| Error(format!("the closure: {e}")))?;
+    let view = engine.view(&session);
+    let (_, bytes) = holos_engine::dump::write(&view, oxrdfio::RdfFormat::NTriples, Vec::new())
+        .map_err(|e| Error(format!("reading the closure: {e}")))?;
+    let asserted: std::collections::HashSet<&Triple> = triples.iter().collect();
+    let mut entailed = Vec::new();
+    for quad in oxrdfio::RdfParser::from_format(oxrdfio::RdfFormat::NTriples).for_slice(&bytes) {
+        let t = Triple::from(quad.map_err(|e| Error(format!("reading the closure: {e}")))?);
+        if !asserted.contains(&t) {
+            entailed.push(t);
+        }
+    }
+    Ok(entailed)
 }
 
 /// Which formulation of the checks runs.
@@ -238,6 +315,7 @@ fn run_arms(
         }
     };
     let profiles = merge::extract(&profile::check(triples), registry, profile::SOURCE);
+    let dl = merge::extract(&dl::check(triples), registry, dl::SOURCE);
     let conformance = apart.map_or_else(Vec::new, |(o, d)| conformance::check(o, d));
     Ok(Run {
         findings: merge::unify(vec![
@@ -247,6 +325,7 @@ fn run_arms(
             vocabulary,
             reasoning,
             profiles,
+            dl,
             conformance,
         ]),
         queries: outcomes,
@@ -255,13 +334,16 @@ fn run_arms(
 
 /// The checks that are native code, with the source their findings carry. They run under
 /// every [`Engine`].
-pub const NATIVE: [(&str, &str); 7] = [
+pub const NATIVE: [(&str, &str); 10] = [
     ("DAT-001", literal::SOURCE),
     ("REA-005", reasoning::SOURCE),
     ("REA-006", reasoning::SOURCE),
     ("REA-010", profile::SOURCE),
     ("REA-011", profile::SOURCE),
     ("REA-012", profile::SOURCE),
+    ("REA-020", dl::SOURCE),
+    ("REA-021", dl::SOURCE),
+    ("REA-022", dl::SOURCE),
     ("VOC-001", vocabulary::SOURCE),
 ];
 
@@ -409,10 +491,12 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     match check.category.as_str() {
                         "tarql" => "reads TARQL query files, which semops check does not take",
                         "reasoning" => {
-                            // REA-005 and REA-006 run from the OWL 2 RL closure (see
-                            // `reasoning`), REA-010 to REA-012 from the profile report (see
-                            // `profile`). What is left needs a DL reasoner.
-                            "needs an OWL 2 DL reasoner, which semops does not have"
+                            // Every reasoning check in the registry runs: REA-005 and REA-006
+                            // from the OWL 2 RL closure (see `reasoning`), REA-010 to REA-012
+                            // from the profile report (see `profile`), REA-020 to REA-022
+                            // from the bounds and EL classification (see `dl`). A reasoning
+                            // check added to the registry later lands here until it has one.
+                            "has no formulation here yet: semops has no reasoner for it"
                         }
                         _ => {
                             "has no formulation here: the suite or the extension runs it from code"
