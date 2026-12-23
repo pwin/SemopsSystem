@@ -12,3 +12,8 @@ From the Ontology Quality Suite (pwin/consolidated_ontology_suite_python), for `
   facts graph, and the facts graph's triples, made by running `analyse`,
   `bind_report_to_rows`, `bind_report_to_graph` and `run_sparql_checks` with the folder as the
   working directory, so each path is the file name alone.
+- `ontology.ttl` is written here: the ontology both folders' CONSTRUCT templates are checked
+  against, seeding CNF-001, CNF-002, CNF-003 and CNF-005 once.
+- `expected/sketch-<set>.json` is the suite's sketch stage over each folder with that ontology
+  (`pipeline.run_sketch_stage`, with the folder as the working directory): its CNF rows, and
+  the sketch graph's triples from `prefix_alignment.build_sketch_graph`.

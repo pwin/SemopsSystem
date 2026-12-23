@@ -378,7 +378,8 @@ pub struct Coverage {
     /// Native code, which runs under every engine: the source its findings carry.
     pub native: Option<&'static str>,
     /// Native code that needs the data given apart from the ontology (`semops check
-    /// --data`, [`check_with_data`]), and runs under every engine when it is.
+    /// --data`, [`check_with_data`]), or TARQL queries, whose CONSTRUCT templates it reads as
+    /// data ([`tarql::sketch`]), and runs under every engine when either is given.
     pub with_data: bool,
     /// Native code or a query over the BIND facts graph that needs TARQL query files
     /// (`semops check --queries`, [`tarql::check`]), and runs under every engine when they
@@ -402,7 +403,7 @@ impl Coverage {
     #[must_use]
     pub fn runs_under(&self, engine: Engine, given: Given) -> bool {
         self.native.is_some()
-            || (self.with_data && given.data)
+            || (self.with_data && (given.data || given.queries))
             || (self.with_queries && given.queries)
             || (self.sparql && engine != Engine::Shacl)
             || (self.shacl && engine != Engine::Sparql)
@@ -417,7 +418,8 @@ impl Coverage {
         }
         if self.with_data {
             return Some(
-                "compares a data graph with the ontology, and runs when one is given with --data",
+                "compares a data graph, or what TARQL queries build, with the ontology, and runs \
+                 when one is given with --data or --queries",
             );
         }
         if self.with_queries {
@@ -431,15 +433,15 @@ impl Coverage {
         }))
     }
 
-    /// `sparql`, `shacl`, `native`, `with --data` and `with --queries`, those that apply,
-    /// joined with `+`; `not run` for none.
+    /// `sparql`, `shacl`, `native`, `with --data/--queries` and `with --queries`, those that
+    /// apply, joined with `+`; `not run` for none.
     #[must_use]
     pub fn summary(&self) -> String {
         let parts: Vec<&str> = [
             (self.sparql, "sparql"),
             (self.shacl, "shacl"),
             (self.native.is_some(), "native"),
-            (self.with_data, "with --data"),
+            (self.with_data, "with --data/--queries"),
             (self.with_queries, "with --queries"),
         ]
         .into_iter()

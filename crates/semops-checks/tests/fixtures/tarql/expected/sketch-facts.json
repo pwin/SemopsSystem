@@ -1,0 +1,59 @@
+{
+  "rows": [
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/catalogue/Holder",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/catalogue/Holder is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/roads/Junction",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Junction is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/roads/Road",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Road is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/roads/Surface",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Surface is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    }
+  ],
+  "sketch": [
+    "<https://tarqlviz.org/item_IRI> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/catalogue/Item>",
+    "<https://tarqlviz.org/item_IRI> <https://example.org/catalogue/copies> <https://tarqlviz.org/copies_DT>",
+    "<https://tarqlviz.org/item_IRI> <https://example.org/catalogue/heldBy> <https://tarqlviz.org/holder_IRI>",
+    "<https://tarqlviz.org/item_IRI> <https://example.org/catalogue/published> <https://tarqlviz.org/published_DT>",
+    "<https://tarqlviz.org/item_IRI> <https://example.org/catalogue/title> <https://tarqlviz.org/title>"
+  ]
+}

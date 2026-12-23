@@ -231,7 +231,8 @@ fn coverage_says_which_checks_run() {
 
     // Every check runs, given what it reads.
     assert!(all.iter().all(|c| c.runs() && c.not_run.is_none()));
-    // CNF runs, but only with the data given apart.
+    // CNF runs, but only with the data given apart, or TARQL queries, whose CONSTRUCT
+    // templates it checks as data.
     use semops_checks::run::{Engine, Given};
     let data = Given {
         data: true,
@@ -243,9 +244,10 @@ fn coverage_says_which_checks_run() {
     };
     let cnf = get("CNF-003");
     assert!(cnf.with_data && cnf.runs() && cnf.not_run.is_none());
-    assert_eq!(cnf.summary(), "with --data");
+    assert_eq!(cnf.summary(), "with --data/--queries");
     assert!(!cnf.runs_under(Engine::Both, Given::default()));
     assert!(cnf.runs_under(Engine::Shacl, data));
+    assert!(cnf.runs_under(Engine::Both, queries_given));
     assert!(
         cnf.not_run_under(Engine::Both, Given::default())
             .unwrap()
@@ -296,14 +298,19 @@ fn not_run_names_what_a_run_leaves_out() {
             .map(|(id, _)| id)
             .collect()
     };
-    // Given both, everything runs; without --data, the five CNF checks do not, and without
-    // --queries, the five TQL checks.
+    // Given both, everything runs, and given the queries alone too, since CNF checks what their
+    // templates build; given neither, the five CNF checks and the five TQL checks do not.
     assert!(ids(Engine::Both, true, true).is_empty());
+    assert!(ids(Engine::Both, false, true).is_empty());
     assert_eq!(ids(Engine::Both, true, false).len(), 5);
     let without = ids(Engine::Both, false, false);
     assert_eq!(without.len(), 10);
     assert!(without.iter().any(|id| id == "CNF-001"));
     assert!(without.iter().any(|id| id == "TQL-004"));
+    // Each reason is one sentence, as printed, with no line break or run of spaces left in it.
+    for (_, why) in not_run(registry, Engine::Shacl, Given::default()).expect("coverage") {
+        assert!(!why.contains("  ") && !why.contains('\n'), "{why:?}");
+    }
     // --engine shacl leaves out the checks that have only a query, but not TQL-004: a query
     // over the facts graph, it is the only formulation and runs under every engine.
     let shacl = not_run(

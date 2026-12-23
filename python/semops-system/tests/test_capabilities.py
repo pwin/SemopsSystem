@@ -483,6 +483,9 @@ def test_tarql_queries_are_reviewed_beside_the_ontology(tmp_path):
     (tql004,) = [f for f in run["findings"] if f["check_id"] == "TQL-004"]
     assert (tql004["source_file"], tql004["line"]) == ("catalogue.rq", 4)
     assert all(f["source_file"] is None for f in run["findings"] if not f["check_id"].startswith("TQL"))
+    # What the template builds is checked against the ontology, as the suite's sketch stage does.
+    sketch = [f for f in run["findings"] if f["sources"] == ["sketch"]]
+    assert ("CNF-002", "https://example.org/heldBy") in {(f["check_id"], f["focus_node"]) for f in sketch}
     # Files, or a folder read for its query files.
     (tmp_path / "catalogue.rq").write_text(TARQL_QUERY, encoding="utf-8")
     (tmp_path / "o.ttl").write_text(ONTOLOGY_TEXT, encoding="utf-8")

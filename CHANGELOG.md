@@ -260,8 +260,22 @@ and `tarka/`, for their history before the workspace.
     `with_queries` (`withQueries`).
   - In `semops-checks`, `Coverage::runs_under`, `not_run_under` and `run::not_run` take a
     `Given { data, queries }` in place of the `data` flag.
-  - Not yet: #59's checks of a query against the ontology (stale PREFIX namespaces, terms a
-    CONSTRUCT builds that the ontology does not declare).
+- With `--queries`, CNF-001 to CNF-005 also check what the CONSTRUCT templates build against
+  the ontology, as the suite's sketch stage does (#59).
+  - Each template is read as Turtle, with each variable an entity named after it, in the
+    query's own `:` namespace or the suite's `https://tarqlviz.org/`. The checks then find a
+    class or a property the templates use and the ontology does not declare, a template's
+    type that breaks a domain or range, and a class no template builds.
+  - Their findings carry the source `sketch`, and their messages name the sketch graph, as
+    the suite's do. `run::conformance::check_as` takes that label, and `run::tarql::sketch`
+    gives the graph.
+  - On the suite's two fixture folders, with an ontology seeding each finding, the sketch and
+    the findings are the suite's, triple for triple and field for field.
+  - A template that is not Turtle once its variables are entities (a `$variable`, a `GRAPH`
+    block) leaves the five checks unrun, reported as a query that failed is, and exit 2.
+  - CNF-001 to CNF-005 are `with --data/--queries` in `--list`.
+  - Not yet: #59's check of a query's PREFIX namespaces against the ontology's. The suite has
+    it as a separate tool, `tarql-prefix-alignment`, with no registry id.
 
 ## 0.35.0, 10 December 2026
 

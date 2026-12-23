@@ -18,6 +18,10 @@
 //! - `TQL-004` and `TQL-005`, the queries in `sparql/tarql/`, which read the BIND facts graph
 //!   [`facts`] builds: an `?x_IRI` bound to something other than an IRI, and an `?x_DT` bound
 //!   to something other than a typed literal.
+//! - `CNF-001` to `CNF-005` over the [`sketch`], what the CONSTRUCT templates build, against the
+//!   ontology's declarations: a class or a property the templates use and the ontology never
+//!   declares, a domain or range the templates' types break, and a class no template builds.
+//!   The suite's sketch stage, and its `prefix_alignment.check_undeclared_terms`.
 //!
 //! The first three are native code here as in the suite. The facts graph is what lets the
 //! other two be query files: the parse (a skeleton, the kind of term an expression yields)
@@ -25,7 +29,7 @@
 //! asks, as the suite puts it.
 
 use super::merge::{self, Finding};
-use super::{Error, Run};
+use super::{Error, QueryOutcome, Run};
 use oxrdf::vocab::{rdf, xsd};
 use oxrdf::{Literal, NamedNode, Triple};
 use regex::Regex;
@@ -751,23 +755,164 @@ pub fn findings(report: &Report) -> Vec<Finding> {
     out
 }
 
-/// The TARQL checks over `sources`: `TQL-001` to `TQL-003` natively, and each of `queries`
-/// under `sparql/tarql/` (`TQL-004`, `TQL-005`) over the facts graph, on HOLOS. A query that
-/// fails is reported in [`Run::queries`], as in any run.
+/// The source the sketch's conformance findings carry, and the graph their messages name.
+pub const SKETCH: &str = "sketch";
+
+/// The namespace a template's variables become entities in, when its query declares no `:`
+/// of its own: the suite's `tarql_visualiser` scratch namespace.
+pub const SCRATCH: &str = "https://tarqlviz.org/";
+
+static TEMPLATE_VARIABLE: LazyLock<Regex> = LazyLock::new(|| pattern(r"\?(\w+)"));
+
+/// The text inside each `CONSTRUCT { … }`, braces counted as the suite's `tarql_visualiser`
+/// counts them, without regard to literals or comments.
+fn construct_blocks(text: &str) -> Result<Vec<&str>, Error> {
+    let mut out = Vec::new();
+    for m in CONSTRUCT_KEYWORD.find_iter(text) {
+        let Some(open) = text[m.end()..].find('{').map(|p| m.end() + p) else {
+            continue;
+        };
+        let mut depth = 0i64;
+        let mut close = None;
+        for (i, b) in text.bytes().enumerate().skip(open) {
+            match b {
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close.ok_or_else(|| Error::new("unbalanced braces in a CONSTRUCT clause"))?;
+        out.push(&text[open + 1..close]);
+    }
+    Ok(out)
+}
+
+/// One block's Turtle, ended with a `.`: a template may end its last triple without one, or on
+/// a dangling `;`, which SPARQL allows and Turtle does not. Comments are masked to find the last
+/// character that counts. The suite's `terminate_block`.
+fn terminate(turtle: &str) -> String {
+    let masked: Vec<char> = strip_comments(turtle).chars().collect();
+    let Some(last) = masked.iter().rposition(|c| !c.is_whitespace()) else {
+        return turtle.trim_end().to_owned();
+    };
+    match masked[last] {
+        '.' => turtle.trim_end().to_owned(),
+        ';' | ',' => turtle
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i == last { '.' } else { c })
+            .collect::<String>()
+            .trim_end()
+            .to_owned(),
+        _ => format!("{}\n.", turtle.trim_end()),
+    }
+}
+
+/// What the queries' CONSTRUCT templates build, as the suite's sketch stage reads it: each
+/// variable an entity named after it (in the query's own `:` namespace, or [`SCRATCH`]), each
+/// file's triples read with that file's prefixes. The graph `CNF-001` to `CNF-005` check
+/// against the ontology, labelled [`SKETCH`].
+///
+/// # Errors
+///
+/// If a template's braces do not balance, or a template is not Turtle once its variables are
+/// entities: a `$variable`, or a `GRAPH` block.
+pub fn sketch(sources: &[Source]) -> Result<Vec<Triple>, Error> {
+    use std::fmt::Write as _;
+    let prefixes = |text: &str| -> BTreeMap<String, String> {
+        PREFIX_LINE
+            .captures_iter(text)
+            .map(|c| (c[1].to_owned(), c[2].to_owned()))
+            .collect()
+    };
+    let mut merged: BTreeMap<String, String> = BTreeMap::new();
+    let mut files = Vec::new();
+    for source in sources {
+        let declared = prefixes(&source.text);
+        for (name, iri) in &declared {
+            merged.entry(name.clone()).or_insert_with(|| iri.clone());
+        }
+        let blocks = construct_blocks(&source.text)
+            .map_err(|e| Error::new(format!("{}: {e}", source.path)))?;
+        let triples: Vec<String> = blocks
+            .into_iter()
+            .filter(|b| !b.trim().is_empty())
+            .map(|b| terminate(TEMPLATE_VARIABLE.replace_all(b, ":${1}").trim()))
+            .collect();
+        files.push((declared, triples.join("\n")));
+    }
+    let declare = |document: &mut String, prefixes: &BTreeMap<String, String>| {
+        for (name, iri) in prefixes {
+            let _ = writeln!(document, "@prefix {name}: <{iri}> .");
+        }
+    };
+    // As `write_turtle` writes it, less the namespace legend, which the stage then drops.
+    let mut document = String::new();
+    declare(&mut document, &merged);
+    let _ = writeln!(document, "@base <{SCRATCH}> .");
+    if !merged.contains_key("") {
+        let _ = writeln!(document, "@prefix : <{SCRATCH}> .");
+    }
+    for (declared, triples) in files.iter().filter(|(_, t)| !t.is_empty()) {
+        // Each file's own prefixes ahead of its own triples, so none is read with another's.
+        declare(&mut document, declared);
+        if !declared.contains_key("") {
+            let _ = writeln!(document, "@prefix : <{SCRATCH}> .");
+        }
+        let _ = writeln!(document, "{triples}\n");
+    }
+    oxrdfio::RdfParser::from_format(oxrdfio::RdfFormat::Turtle)
+        .for_slice(document.as_bytes())
+        .map(|quad| {
+            quad.map(Triple::from).map_err(|e| {
+                Error::new(format!(
+                    "the CONSTRUCT templates are not Turtle once their variables are entities: {e}"
+                ))
+            })
+        })
+        .collect()
+}
+
+/// The TARQL checks over `sources`: `TQL-001` to `TQL-003` natively, each of `queries` under
+/// `sparql/tarql/` (`TQL-004`, `TQL-005`) over the facts graph, on HOLOS, and `CNF-001` to
+/// `CNF-005` over the [`sketch`] against `ontology`'s declarations, as the suite's sketch stage
+/// runs them. A query that fails is reported in [`Run::queries`], as in any run, and so is a
+/// sketch that cannot be read, for the five CNF checks.
 ///
 /// # Errors
 ///
 /// If the facts graph cannot be put in a store.
 pub fn check(
     sources: &[Source],
+    ontology: &[Triple],
     registry: &crate::Registry,
     queries: &[crate::Query],
 ) -> Result<Run, Error> {
     let report = analyse(sources);
     let selected: Vec<&crate::Query> = queries.iter().filter(|q| q.subject_specific).collect();
-    let (from_queries, outcomes) = super::construct_all(&facts(&report), registry, &selected)?;
+    let (from_queries, mut outcomes) = super::construct_all(&facts(&report), registry, &selected)?;
+    let conformance = match sketch(sources) {
+        Ok(sketch) => super::conformance::check_as(ontology, &sketch, SKETCH),
+        Err(error) => {
+            for id in super::conformance::IDS {
+                outcomes.push(QueryOutcome {
+                    id: id.to_owned(),
+                    path: format!("native:{SKETCH}"),
+                    error: Some(error.to_string()),
+                    triples: 0,
+                });
+            }
+            Vec::new()
+        }
+    };
     Ok(Run {
-        findings: merge::unify(vec![findings(&report), from_queries]),
+        findings: merge::unify(vec![findings(&report), from_queries, conformance]),
         queries: outcomes,
     })
 }
