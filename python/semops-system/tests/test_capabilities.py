@@ -425,4 +425,4 @@ def test_a_run_says_which_checks_it_did_not_run():
     assert len(without) == 10 and "CNF-001" in without
     data = "@prefix ex: <https://example.org/> .\nex:a a ex:Person .\n"
     with_data = so.check_text(ONTOLOGY_TEXT, data=data)["not_run"]
-    assert len(with_data) == 8 and all(c["reason"] for c in with_data)
+    assert len(with_data) == 5 and all(c["reason"] for c in with_data)
