@@ -1,0 +1,14 @@
+# TARQL fixtures
+
+From the Ontology Quality Suite (pwin/consolidated_ontology_suite_python), for `tests/tarql.rs`:
+
+- `drift/` is the suite's `examples/tarql_drift`: two queries that seed TQL-001, TQL-002 and
+  TQL-003 once each.
+- `facts/` is its `examples/tarql_facts`: one query that seeds TQL-004 and TQL-005 once each.
+- `strip-comments-cases.json` is its `tests/fixtures/strip-comments-cases.json`, which the VS
+  Code extension carries too: the comment masker's cases.
+- `expected/<set>.json` is the suite's own output over each folder, from `sketch/bind_analysis.py`
+  at commit d9300e6: the rows of `bind_report_to_rows`, the `sparql/tarql/` queries' rows over the
+  facts graph, and the facts graph's triples, made by running `analyse`,
+  `bind_report_to_rows`, `bind_report_to_graph` and `run_sparql_checks` with the folder as the
+  working directory, so each path is the file name alone.

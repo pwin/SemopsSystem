@@ -48,6 +48,14 @@ pub struct Finding {
     /// [`super::origins::attribute`] reads. Not reported.
     #[serde(skip)]
     pub grounds: Option<(&'static str, Vec<oxrdf::Triple>)>,
+    /// The file the finding is in, when the check knows: the TARQL checks, which read query
+    /// files, from a result's `oq:sourceFile`. Left out of JSON when `None`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_file: Option<String>,
+    /// The line in `source_file`, from 1, from a result's `oq:sourceLine`. Left out of JSON
+    /// when `None`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
 }
 
 /// What a message calls a focus node with no name, as the portable queries do.
@@ -59,6 +67,11 @@ pub(super) const PREMISE: &str = "https://semantechs.co.uk/ontology-quality/prem
 
 /// Likewise for the triples of the axiom a profile finding is about.
 pub(super) const AXIOM: &str = "https://semantechs.co.uk/ontology-quality/axiom-triple";
+
+/// Where in a file a result is, when the check that made it knows: the TARQL checks' queries
+/// say so, from the facts graph.
+const SOURCE_FILE: &str = "https://semantechs.co.uk/ontology-quality/sourceFile";
+const SOURCE_LINE: &str = "https://semantechs.co.uk/ontology-quality/sourceLine";
 
 /// Each predicate a result's grounds are written with, and the basis they give.
 const GROUNDS: [(&str, &str); 2] = [(PREMISE, "premises"), (AXIOM, "axiom")];
@@ -306,6 +319,12 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                         .collect();
                     (!triples.is_empty()).then_some((basis, triples))
                 }),
+                source_file: results
+                    .object_for_subject_predicate(result, NamedNodeRef::new_unchecked(SOURCE_FILE))
+                    .map(text),
+                line: results
+                    .object_for_subject_predicate(result, NamedNodeRef::new_unchecked(SOURCE_LINE))
+                    .and_then(|l| text(l).parse().ok()),
             }
         })
         .collect()

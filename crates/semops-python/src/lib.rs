@@ -57,6 +57,8 @@ fn to_python<'py>(py: Python<'py>, outcome: Run) -> PyResult<Bound<'py, PyDict>>
         d.set_item("sources", f.sources)?;
         d.set_item("origins", f.origins)?;
         d.set_item("basis", f.basis)?;
+        d.set_item("source_file", f.source_file)?;
+        d.set_item("line", f.line)?;
         findings.append(d)?;
     }
     let failed = PyList::empty(py);
@@ -103,12 +105,18 @@ fn severities(
     Ok(from_policy.layered(inline))
 }
 
-/// The checks over `triples`, and `data` against them when there is any, as `semops check
-/// [--data]` runs them, each finding given its origins.
+/// The checks over `triples`, `data` against them when there is any, and the TARQL checks
+/// over `queries`, as `semops check [--data] [--queries]` runs them, each finding given its
+/// origins.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "what the run was given, each named"
+)]
 fn run_checks<'py>(
     py: Python<'py>,
     triples: &[Triple],
     data: Option<&[Triple]>,
+    queries: &[run::tarql::Source],
     origins: &run::Origins,
     engine_name: &str,
     severities: &Severities,
@@ -117,11 +125,21 @@ fn run_checks<'py>(
     let registry = semops_checks::Registry::builtin();
     // The checks hold no Python objects, so other threads may run while they do.
     let mut outcome = py
-        .detach(|| match data {
-            None => run::check_with(triples, registry, &semops_checks::queries(), engine),
-            Some(data) => {
-                run::check_with_data(triples, data, registry, &semops_checks::queries(), engine)
+        .detach(|| -> Result<Run, run::Error> {
+            let mut outcome = match data {
+                None => run::check_with(triples, registry, &semops_checks::queries(), engine),
+                Some(data) => {
+                    run::check_with_data(triples, data, registry, &semops_checks::queries(), engine)
+                }
+            }?;
+            if !queries.is_empty() {
+                outcome.extend(run::tarql::check(
+                    queries,
+                    registry,
+                    &semops_checks::queries(),
+                )?);
             }
+            Ok(outcome)
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     run::attribute(&mut outcome.findings, origins);
@@ -141,8 +159,12 @@ fn run_checks<'py>(
     // The checks this run did not run, and why, so its findings are not read as every
     // check's.
     let not_run = PyList::empty(py);
-    for (id, why) in run::not_run(registry, engine, data.is_some())
-        .map_err(|e| PyValueError::new_err(e.to_string()))?
+    let given = run::Given {
+        data: data.is_some(),
+        queries: !queries.is_empty(),
+    };
+    for (id, why) in
+        run::not_run(registry, engine, given).map_err(|e| PyValueError::new_err(e.to_string()))?
     {
         let d = PyDict::new(py);
         d.set_item("check_id", id)?;
@@ -177,10 +199,17 @@ fn parse_text(
 /// list of dicts (`check_id`, `category`, `title`, `severity`, `focus_node`,
 /// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`, and `origins` and
 /// `basis`: the named graphs or files what the finding rests on came from, and whether that is
-/// its own `"triple"` or its `"focus"` node's description); `failed`, the
+/// its own `"triple"` or its `"focus"` node's description; and `source_file` and `line`, where
+/// the check knows the place in a file, as the TARQL checks do); `failed`, the
 /// checks whose query did not run; `complete`, false when there are any; and `not_run`, the
 /// registry's checks this run did not run, each a dict of `check_id` and `reason` (without
-/// `data`, the five CNF checks among them), so the findings are not read as every check's.
+/// `data`, the five CNF checks among them, and without `queries` the five TQL checks), so the
+/// findings are not read as every check's.
+///
+/// `queries`, a list of TARQL query files or folders (read for their `*.sparql`, `*.rq`,
+/// `*.tarql` and `*.tq` files), is reviewed as `semops check --queries` reviews it: TQL-001
+/// to TQL-005 compare the queries' BIND statements across files and with their CONSTRUCT
+/// templates.
 ///
 /// `severity`, a dict such as `{"VOC-001": "Violation"}`, sets a check's severity over the
 /// registry's default, as `semops check --severity` does, and `"off"` drops its findings.
@@ -190,7 +219,7 @@ fn parse_text(
 /// (`check_id`, `declared`, `applied`, `findings`). An unknown check id or stage, or a level
 /// a policy file would not accept, is a `ValueError`.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None))]
+#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None, queries = None))]
 #[allow(clippy::too_many_arguments)]
 fn check<'py>(
     py: Python<'py>,
@@ -200,6 +229,7 @@ fn check<'py>(
     severity: Option<HashMap<String, String>>,
     severity_policy: Option<&str>,
     stringency: Option<&str>,
+    queries: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
@@ -218,7 +248,17 @@ fn check<'py>(
             Some(data)
         }
     };
-    run_checks(py, &triples, data.as_deref(), &origins, engine, &severities)
+    let queries: Vec<&Path> = queries.iter().flatten().map(Path::new).collect();
+    let queries = run::tarql::read(&queries).map_err(|e| PyIOError::new_err(e.to_string()))?;
+    run_checks(
+        py,
+        &triples,
+        data.as_deref(),
+        &queries,
+        &origins,
+        engine,
+        &severities,
+    )
 }
 
 /// The quality checks over RDF text rather than files. `format` is a media type or a file
@@ -226,10 +266,11 @@ fn check<'py>(
 ///
 /// `data`, RDF text too (in `data_format`, or `format` when that is not given), is checked
 /// against the ontology `text` gives, as `check(..., data=[...])` checks files, so data held
-/// in memory needs no temporary file. `severity`, `severity_policy` and `stringency` are as
-/// for `check`.
+/// in memory needs no temporary file. `queries`, a dict of TARQL query texts by file name, is
+/// reviewed as `check(..., queries=[...])` reviews files. `severity`, `severity_policy` and
+/// `stringency` are as for `check`.
 #[pyfunction]
-#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None))]
+#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None, queries = None))]
 #[allow(clippy::too_many_arguments)]
 fn check_text<'py>(
     py: Python<'py>,
@@ -242,6 +283,7 @@ fn check_text<'py>(
     severity: Option<HashMap<String, String>>,
     severity_policy: Option<&str>,
     stringency: Option<&str>,
+    queries: Option<std::collections::BTreeMap<String, String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let severities = severities(severity, severity_policy, stringency)?;
     let (triples, mut origins) = parse_text(text, format, base)?;
@@ -253,15 +295,29 @@ fn check_text<'py>(
             Some(data)
         }
     };
-    run_checks(py, &triples, data.as_deref(), &origins, engine, &severities)
+    let queries: Vec<run::tarql::Source> = queries
+        .into_iter()
+        .flatten()
+        .map(|(path, text)| run::tarql::Source { path, text })
+        .collect();
+    run_checks(
+        py,
+        &triples,
+        data.as_deref(),
+        &queries,
+        &origins,
+        engine,
+        &severities,
+    )
 }
 
 /// The registry's checks, in its order, as dicts: `id`, `category`, `metric`,
 /// `default_severity`, `title`, `description`, `remediation`, and how `check` runs it:
 /// `sparql` and `shacl` (whether it has that formulation), `native` (the source name of the
 /// native code that runs it under every engine, or `None`), `with_data` (it runs only when
-/// `check` is given `data`), `runs`, and `not_run` (why nothing runs it, or `None`). The registry also lists checks that only the Python suite
-/// or the VS Code extension runs; `runs` is `False` for those.
+/// `check` is given `data`), `with_queries` (only when it is given TARQL `queries`), `runs`,
+/// and `not_run` (why nothing runs it, or `None`). The registry could also list checks that
+/// only the Python suite or the VS Code extension runs; `runs` would be `False` for those.
 #[pyfunction]
 fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     let registry = semops_checks::Registry::builtin();
@@ -280,6 +336,7 @@ fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         d.set_item("shacl", how.shacl)?;
         d.set_item("native", how.native)?;
         d.set_item("with_data", how.with_data)?;
+        d.set_item("with_queries", how.with_queries)?;
         d.set_item("runs", how.runs())?;
         d.set_item("not_run", how.not_run)?;
         list.append(d)?;

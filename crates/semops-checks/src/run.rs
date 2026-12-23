@@ -16,8 +16,9 @@
 //! findings against 64 on the suite's `domain.ttl`, as the suite's own run does. Two checks
 //! are native code and run under every engine: the literal check (`DAT-001` over every
 //! literal), which covers what neither formulation can see, and `VOC-001`, which has no
-//! formulation at all (see [`vocabulary`]). [`coverage`] says which of the registry's checks
-//! run, and how. The findings are merged and ordered as the suite merges and orders them
+//! formulation at all (see [`vocabulary`]). The TARQL checks read query files rather than the
+//! graph, and run when they are given ([`tarql`]). [`coverage`] says which of the registry's
+//! checks run, and how. The findings are merged and ordered as the suite merges and orders them
 //! (`checks/merge.py`), and `tests/parity.rs` holds each engine to the suite's own output.
 //!
 //! One difference is deliberate. The suite parses with rdflib, which rewrites some literals
@@ -34,6 +35,7 @@ pub mod profile;
 pub mod reasoning;
 mod severity;
 mod shacl;
+pub mod tarql;
 pub mod vocabulary;
 
 pub use merge::Finding;
@@ -179,6 +181,13 @@ pub struct Run {
 }
 
 impl Run {
+    /// Adds another run's findings and queries to this one's: the TARQL checks' to the
+    /// graph's (see [`tarql::check`]). The findings are merged and ordered again.
+    pub fn extend(&mut self, other: Self) {
+        self.findings = merge::unify(vec![std::mem::take(&mut self.findings), other.findings]);
+        self.queries.extend(other.queries);
+    }
+
     /// Whether every query ran. A query that errors finds nothing, which looks exactly like
     /// a clean graph, so a caller gating a build should check this too.
     #[must_use]
@@ -349,6 +358,15 @@ pub const NATIVE: [(&str, &str); 10] = [
     ("VOC-001", vocabulary::SOURCE),
 ];
 
+/// What a run was given beside the graph, which decides whether the checks that need it
+/// run: data apart from the ontology (`semops check --data`), and TARQL query files
+/// (`semops check --queries`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Given {
+    pub data: bool,
+    pub queries: bool,
+}
+
 /// How one of the registry's checks runs here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Coverage {
@@ -362,6 +380,10 @@ pub struct Coverage {
     /// Native code that needs the data given apart from the ontology (`semops check
     /// --data`, [`check_with_data`]), and runs under every engine when it is.
     pub with_data: bool,
+    /// Native code or a query over the BIND facts graph that needs TARQL query files
+    /// (`semops check --queries`, [`tarql::check`]), and runs under every engine when they
+    /// are given.
+    pub with_queries: bool,
     /// Why nothing runs it, when nothing does.
     pub not_run: Option<&'static str>,
 }
@@ -370,31 +392,36 @@ impl Coverage {
     /// Whether anything runs the check, under some engine.
     #[must_use]
     pub fn runs(&self) -> bool {
-        self.sparql || self.shacl || self.native.is_some() || self.with_data
+        self.sparql || self.shacl || self.native.is_some() || self.with_data || self.with_queries
     }
 
-    /// Whether the check runs under `engine`, with or without the data given apart: native
-    /// code always, a query under [`Engine::Sparql`] and [`Engine::Both`], a shape under
-    /// [`Engine::Shacl`] and [`Engine::Both`], and a check that needs the data when it is.
+    /// Whether the check runs under `engine`, given what else the run was given: native code
+    /// always, a query under [`Engine::Sparql`] and [`Engine::Both`], a shape under
+    /// [`Engine::Shacl`] and [`Engine::Both`], and a check that needs the data or query files
+    /// when they are given.
     #[must_use]
-    pub fn runs_under(&self, engine: Engine, data: bool) -> bool {
+    pub fn runs_under(&self, engine: Engine, given: Given) -> bool {
         self.native.is_some()
-            || (self.with_data && data)
+            || (self.with_data && given.data)
+            || (self.with_queries && given.queries)
             || (self.sparql && engine != Engine::Shacl)
             || (self.shacl && engine != Engine::Sparql)
     }
 
-    /// Why the check does not run under `engine`, with or without the data given apart, or
+    /// Why the check does not run under `engine`, given what else the run was given, or
     /// `None` when it does.
     #[must_use]
-    pub fn not_run_under(&self, engine: Engine, data: bool) -> Option<&'static str> {
-        if self.runs_under(engine, data) {
+    pub fn not_run_under(&self, engine: Engine, given: Given) -> Option<&'static str> {
+        if self.runs_under(engine, given) {
             return None;
         }
         if self.with_data {
             return Some(
                 "compares a data graph with the ontology, and runs when one is given with --data",
             );
+        }
+        if self.with_queries {
+            return Some("reads TARQL query files, and runs when they are given with --queries");
         }
         self.not_run.or(Some(match engine {
             Engine::Shacl => "has no SHACL formulation, and --engine shacl runs only the shapes",
@@ -404,8 +431,8 @@ impl Coverage {
         }))
     }
 
-    /// `sparql`, `shacl`, `native` and `with --data`, those that apply, joined with `+`;
-    /// `not run` for none.
+    /// `sparql`, `shacl`, `native`, `with --data` and `with --queries`, those that apply,
+    /// joined with `+`; `not run` for none.
     #[must_use]
     pub fn summary(&self) -> String {
         let parts: Vec<&str> = [
@@ -413,6 +440,7 @@ impl Coverage {
             (self.shacl, "shacl"),
             (self.native.is_some(), "native"),
             (self.with_data, "with --data"),
+            (self.with_queries, "with --queries"),
         ]
         .into_iter()
         .filter_map(|(on, name)| on.then_some(name))
@@ -484,26 +512,24 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
                     .find(|(n, _)| *n == id)
                     .map(|(_, source)| *source),
                 with_data: conformance::IDS.contains(&id),
+                with_queries: tarql::NATIVE.contains(&id) || facts_graph.contains(id),
                 not_run: None,
             };
             if !coverage.runs() {
-                coverage.not_run = Some(if facts_graph.contains(id) {
-                    "reads the TARQL BIND facts graph, which semops does not build"
-                } else {
-                    match check.category.as_str() {
-                        "tarql" => "reads TARQL query files, which semops check does not take",
-                        "reasoning" => {
-                            // Every reasoning check in the registry runs: REA-005 and REA-006
-                            // from the OWL 2 RL closure (see `reasoning`), REA-010 to REA-012
-                            // from the profile report (see `profile`), REA-020 to REA-022
-                            // from the bounds and EL classification (see `dl`). A reasoning
-                            // check added to the registry later lands here until it has one.
-                            "has no formulation here yet: semops has no reasoner for it"
-                        }
-                        _ => {
-                            "has no formulation here: the suite or the extension runs it from code"
-                        }
+                coverage.not_run = Some(match check.category.as_str() {
+                    "tarql" => {
+                        "reads TARQL query files, and has no formulation here: neither native \
+                         code nor a query over the BIND facts graph"
                     }
+                    "reasoning" => {
+                        // Every reasoning check in the registry runs: REA-005 and REA-006
+                        // from the OWL 2 RL closure (see `reasoning`), REA-010 to REA-012
+                        // from the profile report (see `profile`), REA-020 to REA-022
+                        // from the bounds and EL classification (see `dl`). A reasoning
+                        // check added to the registry later lands here until it has one.
+                        "has no formulation here yet: semops has no reasoner for it"
+                    }
+                    _ => "has no formulation here: the suite or the extension runs it from code",
                 });
             }
             coverage
@@ -511,8 +537,8 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
         .collect())
 }
 
-/// The registry's checks that a run under `engine`, with or without the data given apart,
-/// does not run, each with why, in the registry's order.
+/// The registry's checks that a run under `engine`, given what else it was given, does not
+/// run, each with why, in the registry's order.
 ///
 /// A run says nothing about a check it did not run, so its findings read as all 61 checks'.
 /// That is how a guide came to say every check ran when 48 did: `semops check` prints this on
@@ -524,11 +550,11 @@ pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
 pub fn not_run(
     registry: &crate::Registry,
     engine: Engine,
-    data: bool,
+    given: Given,
 ) -> Result<Vec<(String, &'static str)>, Error> {
     Ok(coverage(registry)?
         .into_iter()
-        .filter_map(|c| c.not_run_under(engine, data).map(|why| (c.id, why)))
+        .filter_map(|c| c.not_run_under(engine, given).map(|why| (c.id, why)))
         .collect())
 }
 
@@ -537,6 +563,16 @@ fn portable(
     triples: &[Triple],
     registry: &crate::Registry,
     queries: &[crate::Query],
+) -> Result<(Vec<Finding>, Vec<QueryOutcome>), Error> {
+    let selected: Vec<&crate::Query> = queries.iter().filter(|q| !q.subject_specific).collect();
+    construct_all(triples, registry, &selected)
+}
+
+/// `queries` over `triples` on HOLOS, their results as findings from the `sparql` arm.
+pub(crate) fn construct_all(
+    triples: &[Triple],
+    registry: &crate::Registry,
+    queries: &[&crate::Query],
 ) -> Result<(Vec<Finding>, Vec<QueryOutcome>), Error> {
     let mut store = holos_store::Store::new();
     for triple in triples {
@@ -559,7 +595,7 @@ fn portable(
 
     let mut results = Graph::new();
     let mut outcomes = Vec::new();
-    for query in queries.iter().filter(|q| !q.subject_specific) {
+    for query in queries {
         let mut outcome = QueryOutcome {
             id: query.id.to_owned(),
             path: query.path.to_owned(),

@@ -108,6 +108,10 @@ export interface Finding {
    * REA-012), the finding's own triple, or its focus node's description.
    */
   basis?: "premises" | "axiom" | "triple" | "focus";
+  /** The file the finding is in, where the check knows: the TARQL checks' query files. */
+  sourceFile?: string;
+  /** The line in `sourceFile`, from 1. */
+  line?: number;
 }
 
 /** A portable query that did not run: its check found nothing, which is not passing. */
@@ -137,6 +141,8 @@ export interface CheckInfo {
   /** The source name of the native code that runs the check; undefined when none does. */
   native: string | undefined;
   withData: boolean;
+  /** The check reads TARQL query files, and runs when `check()` is given `queries`. */
+  withQueries: boolean;
   runs: boolean;
   /** Why nothing runs the check; undefined when something does. */
   notRun: string | undefined;
@@ -228,6 +234,12 @@ struct JsFinding {
     /// `triple` or `focus`; absent when there are no origins.
     #[serde(skip_serializing_if = "Option::is_none")]
     basis: Option<&'static str>,
+    /// The file the finding is in, where the check knows; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_file: Option<String>,
+    /// The line in `source_file`; absent when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<u64>,
 }
 
 /// A portable query that did not run. Its check found nothing, which is not the same as
@@ -254,12 +266,16 @@ struct JsRun {
 /// merged), `sparql` (the portable queries on HOLOS) or `shacl` (the shapes on the SHACL
 /// engine, which misses the checks that have only a query); `base` resolves relative IRIs.
 /// `severity`, an object such as `{ "VOC-001": "Violation" }`, sets a check's severity over
-/// the registry's default, as `semops check --severity` does.
+/// the registry's default, as `semops check --severity` does. `queries`, an object of TARQL
+/// query texts by file name, is reviewed as `semops check --queries` reviews files: TQL-001 to
+/// TQL-005 compare the queries' BIND statements across files and with their CONSTRUCT
+/// templates.
 ///
 /// Returns `{ findings, failed, complete }`. Each finding carries `checkId`, `category`,
 /// `title`, `severity` (`Violation`, `Warning` or `Info`), `focusNode`, `focusIsBlank`,
-/// `path`, `value`, `message`, `remediation` and `sources`. `failed` lists the queries that
-/// did not run, and `complete` is false when there are any.
+/// `path`, `value`, `message`, `remediation` and `sources`, and `sourceFile` and `line` where
+/// the check knows the place in a file, as the TARQL checks do. `failed` lists the queries
+/// that did not run, and `complete` is false when there are any.
 ///
 /// # Errors
 ///
@@ -274,6 +290,9 @@ pub fn check(
     base: Option<String>,
     #[wasm_bindgen(unchecked_param_type = "Record<string, Severity> | null | undefined")]
     severity: JsValue,
+    // Optional, so a TypeScript call written before it keeps compiling.
+    #[wasm_bindgen(unchecked_optional_param_type = "Record<string, string> | null")]
+    queries: JsValue,
 ) -> Result<JsValue, JsValue> {
     let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
     let engine = engine_by_name(engine.as_deref().unwrap_or("both"))?;
@@ -288,6 +307,16 @@ pub fn check(
     let (triples, origins) =
         run::origins::parse_with_origins(text.as_bytes(), format, base.as_deref())
             .map_err(error)?;
+    let queries: Vec<run::tarql::Source> = if queries.is_undefined() || queries.is_null() {
+        Vec::new()
+    } else {
+        let texts: std::collections::BTreeMap<String, String> =
+            serde_wasm_bindgen::from_value(queries).map_err(error)?;
+        texts
+            .into_iter()
+            .map(|(path, text)| run::tarql::Source { path, text })
+            .collect()
+    };
     let mut outcome = run::check_with(
         &triples,
         semops_checks::Registry::builtin(),
@@ -295,6 +324,16 @@ pub fn check(
         engine,
     )
     .map_err(error)?;
+    if !queries.is_empty() {
+        outcome.extend(
+            run::tarql::check(
+                &queries,
+                semops_checks::Registry::builtin(),
+                &semops_checks::queries(),
+            )
+            .map_err(error)?,
+        );
+    }
     run::attribute(&mut outcome.findings, &origins);
     outcome.set_severities(&severities);
     let complete = outcome.complete();
@@ -317,6 +356,8 @@ pub fn check(
                 sources: f.sources,
                 origins: f.origins,
                 basis: f.basis,
+                source_file: f.source_file,
+                line: f.line,
             })
             .collect(),
         failed: outcome
@@ -349,19 +390,21 @@ struct JsCheck<'a> {
     shacl: bool,
     native: Option<&'static str>,
     with_data: bool,
+    with_queries: bool,
     runs: bool,
     not_run: Option<&'static str>,
 }
 
 /// The registry's checks, in its order: `{ id, category, metric, defaultSeverity, title,
-/// description, remediation, sparql, shacl, native, withData, runs, notRun }` each.
-/// `withData` checks (CNF-001 to CNF-005) need the data given apart from the ontology,
+/// description, remediation, sparql, shacl, native, withData, withQueries, runs, notRun }`
+/// each. `withData` checks (CNF-001 to CNF-005) need the data given apart from the ontology,
 /// which [`check`], reading one text, cannot do: `semops check --data` and the Python
-/// `check(data=...)` run them. The last five say
-/// how [`check`] runs it: whether it has a SPARQL and a SHACL formulation, the source name of
-/// the native code that runs it under every engine (or `undefined`), and why nothing runs it
-/// (or `undefined`). The registry also lists checks that only the Python suite or the VS Code
-/// extension runs; `runs` is `false` for those.
+/// `check(data=...)` run them. `withQueries` checks (TQL-001 to TQL-005) run when [`check`]
+/// is given TARQL `queries`. The rest say how [`check`] runs it: whether it has a SPARQL and
+/// a SHACL formulation, the source name of the native code that runs it under every engine
+/// (or `undefined`), and why nothing runs it (or `undefined`). A check that only the Python
+/// suite or the VS Code extension ran would have `runs` false; every check in this registry
+/// runs, given what it reads.
 ///
 /// # Errors
 ///
@@ -387,6 +430,7 @@ pub fn list_checks() -> Result<JsValue, JsValue> {
             shacl: how.shacl,
             native: how.native,
             with_data: how.with_data,
+            with_queries: how.with_queries,
             runs: how.runs(),
             not_run: how.not_run,
         })

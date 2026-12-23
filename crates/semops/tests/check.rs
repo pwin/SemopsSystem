@@ -189,17 +189,20 @@ fn the_registry_can_be_listed() {
         row("STR-001")
     );
     assert!(row("VOC-001").contains(" native "), "{}", row("VOC-001"));
-    assert!(row("TQL-004").contains(" not run "), "{}", row("TQL-004"));
+    assert!(
+        row("TQL-004").contains(" with --queries "),
+        "{}",
+        row("TQL-004")
+    );
     assert!(
         row("CNF-003").contains(" with --data "),
         "{}",
         row("CNF-003")
     );
     assert!(
-        stdout.contains("56 run (5 of them only with --data), 5 do not:"),
+        stdout.contains("61 run (5 of them only with --data, 5 only with --queries), 0 do not."),
         "{stdout}"
     );
-    assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
 }
 
 #[test]
@@ -214,10 +217,10 @@ fn junit_skips_the_checks_that_do_not_run() {
     let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
     assert!(
         xml.contains("skipped=\"10\""),
-        "the 5 nothing runs, and the 5 that need --data"
+        "the five TQL checks that need --queries, and the five CNF checks that need --data"
     );
     assert!(case(&xml, "CNF-003").contains("<skipped message=\"compares a data graph"));
-    // With the data given apart, CNF runs and only the 8 are skipped.
+    // With the data given apart, CNF runs and only the five TQL checks are skipped.
     let ontology = fixture("conformance/ontology.ttl");
     let data = fixture("conformance/data.ttl");
     let (_, with_data, _) = semops(&[
@@ -230,7 +233,7 @@ fn junit_skips_the_checks_that_do_not_run() {
     ]);
     assert!(with_data.contains("skipped=\"5\""), "{with_data}");
     assert!(!case(&with_data, "CNF-003").contains("<skipped"));
-    assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
+    assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads TARQL query files"));
     assert!(
         !case(&xml, "VOC-001").contains("<skipped"),
         "native code runs under every engine"
@@ -576,6 +579,93 @@ fn a_run_says_which_checks_it_did_not_run() {
         stderr.contains("56 of the registry's 61 checks ran"),
         "{stderr}"
     );
+    // Given the data and TARQL queries too, every check runs, and nothing is said.
+    let queries = fixture("tarql/drift");
+    let (_, _, stderr) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        "--data",
+        data.to_str().expect("path"),
+        "--queries",
+        queries.to_str().expect("path"),
+        "--fail-on",
+        "never",
+    ]);
+    assert!(!stderr.contains("checks ran"), "{stderr}");
+}
+
+/// #59: TARQL queries are reviewed beside the ontology, TQL-001 to TQL-005, as the suite's
+/// sketch stage reviews them; each report format says where in which query file.
+#[test]
+fn tarql_queries_are_reviewed_beside_the_ontology() {
+    let domain = fixture("ontology/domain.ttl");
+    let domain = domain.to_str().expect("path");
+    let drift = fixture("tarql/drift");
+    let facts = fixture("tarql/facts/catalogue_to_rdf.rq");
+    let (drift, facts) = (drift.to_str().expect("path"), facts.to_str().expect("path"));
+    let shown = |path: &str| path.replace('\\', "/");
+    let tql = |out: &str| -> Vec<String> {
+        out.lines()
+            .filter(|l| l.contains(" TQL-"))
+            .map(|l| l.split_whitespace().take(3).collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+
+    // A query file among the FILES is a query; a folder with --queries is read for them.
+    let (code, text, _) = semops(&["check", domain, facts, "--queries", drift]);
+    assert_eq!(code, 1, "TQL-002 and TQL-004 are Violations");
+    assert_eq!(
+        tql(&text),
+        [
+            "Violation TQL-002 ?direction_IRI",
+            "Violation TQL-004 https://semantechs.co.uk/ontology-quality/tarql/data/catalogue_to_rdf.rq/bind/25",
+            "Warning TQL-001 ?road_IRI",
+            "Warning TQL-005 https://semantechs.co.uk/ontology-quality/tarql/data/catalogue_to_rdf.rq/bind/33",
+            "Info TQL-003 ?roadname",
+            "Info TQL-003 ?title",
+        ]
+    );
+    assert!(text.contains(&format!("at {}:25", shown(facts))), "{text}");
+
+    // The CSV's source_file and line columns, which the suite fills the same way.
+    let (_, csv, _) = semops(&[
+        "check",
+        domain,
+        facts,
+        "--format",
+        "csv",
+        "--fail-on",
+        "never",
+    ]);
+    let row = csv
+        .lines()
+        .find(|l| l.starts_with("TQL-004,"))
+        .expect("TQL-004");
+    assert!(
+        row.ends_with(&format!(",sparql,{},25", shown(facts))),
+        "{row}"
+    );
+
+    // JUnit runs them; SARIF points at the query file and line.
+    let (_, xml, _) = semops(&["check", domain, facts, "--format", "junit"]);
+    assert!(xml.contains("skipped=\"5\""), "only the CNF checks: {xml}");
+    let (_, sarif, _) = semops(&["check", domain, facts, "--format", "sarif"]);
+    let sarif: serde_json::Value = serde_json::from_str(&sarif).expect("json");
+    let result = sarif["runs"][0]["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .find(|r| r["ruleId"] == "TQL-004")
+        .expect("TQL-004")
+        .clone();
+    let physical = &result["locations"][0]["physicalLocation"];
+    assert_eq!(physical["artifactLocation"]["uri"], shown(facts).as_str());
+    assert_eq!(physical["region"]["startLine"], 25);
+
+    // The queries are reviewed beside an ontology, not instead of one.
+    let (code, _, stderr) = semops(&["check", facts]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("no RDF files to check"), "{stderr}");
 }
 
 /// #57: `--inference` adds a closure before the checks, so REA-001's disjointness sees a type

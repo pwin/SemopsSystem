@@ -173,6 +173,8 @@ pub fn check(data: &[Triple], registry: &crate::Registry) -> Result<Vec<Finding>
             origins: Vec::new(),
             basis: None,
             grounds: None,
+            source_file: None,
+            line: None,
         });
     }
     Ok(findings)

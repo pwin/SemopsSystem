@@ -400,6 +400,8 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
         origins: Vec::new(),
         basis: None,
         grounds: None,
+        source_file: None,
+        line: None,
     };
     let by_text = |a: &Term, b: &Term| text(a).cmp(&text(b));
     let mut out = Vec::new();

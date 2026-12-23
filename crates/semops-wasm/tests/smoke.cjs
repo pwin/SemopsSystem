@@ -87,10 +87,10 @@ test('the quality checks run', () => {
   const byId = Object.fromEntries(checks.map((c) => [c.id, c]));
   assert.ok(byId['STR-001'].sparql && byId['STR-001'].shacl && byId['STR-001'].runs);
   assert.strictEqual(byId['VOC-001'].native, 'vocabulary');
-  assert.strictEqual(byId['TQL-004'].runs, false);
-  assert.ok(byId['TQL-004'].notRun.includes('BIND facts graph'));
-  assert.strictEqual(checks.filter((c) => c.runs).length, 56);
+  assert.ok(byId['TQL-004'].runs && byId['TQL-004'].withQueries);
+  assert.strictEqual(checks.filter((c) => c.runs).length, 61);
   assert.strictEqual(checks.filter((c) => c.withData).length, 5);
+  assert.deepStrictEqual(checks.filter((c) => c.withQueries).map((c) => c.id), ['TQL-001', 'TQL-002', 'TQL-003', 'TQL-004', 'TQL-005']);
   const run = semops.check(ONTOLOGY, 'turtle', 'both', undefined);
   assert.strictEqual(run.complete, true, JSON.stringify(run.failed));
   assert.ok(run.findings.length > 0, 'an undeclared range class and unlabelled terms');
@@ -114,6 +114,16 @@ test('the quality checks run', () => {
   const sty = semops.check(modules, 'trig').findings.find((f) => f.checkId === 'STY-003');
   assert.deepStrictEqual(sty.origins, ['https://example.org/hr/1.0']);
   assert.strictEqual(sty.basis, 'triple');
+  // TARQL queries, by file name, are reviewed beside the ontology: TQL-004 says where.
+  const query = `prefix ex: <https://example.org/>
+CONSTRUCT { ?holder_IRI a ex:Holder }
+WHERE { BIND(CONCAT("ex:_Holder_", ?id) AS ?holder_IRI) }`;
+  const tarql = semops.check(ONTOLOGY, 'turtle', 'both', undefined, undefined, { 'holders.rq': query });
+  assert.strictEqual(tarql.complete, true, JSON.stringify(tarql.failed));
+  const tql004 = tarql.findings.find((f) => f.checkId === 'TQL-004');
+  assert.strictEqual(tql004.sourceFile, 'holders.rq');
+  assert.strictEqual(tql004.line, 3);
+  assert.ok(run.findings.every((f) => f.sourceFile === undefined && f.line === undefined));
 });
 
 // The geometry functions are the engine's, so this checks they cross to wasm32 and that

@@ -7,7 +7,7 @@
 //! appears in the input, and names the node itself as the result's logical location.
 
 use semops_checks::Registry;
-use semops_checks::run::{Coverage, Engine, Finding, Run};
+use semops_checks::run::{Coverage, Engine, Finding, Given, Run};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -48,9 +48,9 @@ fn finding_line(f: &Finding) -> String {
 /// any finding no check claims. `gate` is the rank at or below which a finding fails its
 /// case (0 Violation, 1 Warning, 2 Info), or `None` when nothing fails.
 ///
-/// A check that does not run under `engine`, with or without the data given apart (`data`;
-/// see [`Coverage::runs_under`]), is skipped, with the reason: shown as passing, it would
-/// read as a check the graph had passed.
+/// A check that does not run under `engine`, given what else the run was given (data apart,
+/// TARQL query files; see [`Coverage::runs_under`]), is skipped, with the reason: shown as
+/// passing, it would read as a check the graph had passed.
 #[must_use]
 #[allow(
     clippy::too_many_arguments,
@@ -61,7 +61,7 @@ pub fn junit(
     registry: &Registry,
     coverage: &[Coverage],
     engine: Engine,
-    data: bool,
+    given: Given,
     gate: Option<u8>,
     rank: fn(&str) -> u8,
 ) -> String {
@@ -142,7 +142,7 @@ pub fn junit(
         let skip = coverage
             .iter()
             .find(|c| c.id == check.id)
-            .and_then(|c| c.not_run_under(engine, data));
+            .and_then(|c| c.not_run_under(engine, given));
         case(
             &format!("semops.check.{}", check.category),
             &format!("{}: {}", check.id, check.title),
@@ -328,8 +328,16 @@ pub fn sarif(
                 .filter_map(|o| module_sources.get(o.as_str()))
                 .map(|s| s.locate(&f.focus_node, f.focus_is_blank))
                 .find(|(_, line)| line.is_some());
-            let (uri, line) =
-                in_module.unwrap_or_else(|| sources.locate(&f.focus_node, f.focus_is_blank));
+            // A finding that knows its file and line, as the TARQL checks' do, says so.
+            let (uri, line) = match &f.source_file {
+                Some(file) => (
+                    Some(file.as_str()),
+                    f.line.and_then(|l| usize::try_from(l).ok()),
+                ),
+                None => {
+                    in_module.unwrap_or_else(|| sources.locate(&f.focus_node, f.focus_is_blank))
+                }
+            };
             let mut physical = json!({ "artifactLocation": { "uri": uri.unwrap_or("") } });
             if let Some(line) = line {
                 physical["region"] = json!({ "startLine": line });
