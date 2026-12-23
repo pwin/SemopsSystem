@@ -1,10 +1,8 @@
 # 0017. Module provenance: which module a finding or a contradiction comes from
 
-Status: **proposed**, 23 December 2026, for
-[#53](https://github.com/pwin/SemopsSystem/issues/53). The questions to settle are listed at
-the end. Four are agreed: an origin is a named graph or a file, a finding rests on its own
-triple or else its focus node, the CSV stays the suite's, and an entailed premise says only
-"entailed" until `--explain` comes. One, the import path, is still open.
+Status: **accepted**, 23 December 2026, for
+[#53](https://github.com/pwin/SemopsSystem/issues/53). The five questions the proposal raised
+were agreed on 23 December 2026, and are recorded at the end.
 
 ## Context
 
@@ -37,7 +35,7 @@ Some of what is needed is already there:
 - `holos-owl` keeps the triples each axiom was read from (`AxiomRecord::triples`), so a
   profile violation (REA-010 to REA-012) can be traced to the triples of its axiom.
 
-## Decision (proposed)
+## Decision
 
 **Keep where each triple came from through `check` and `entail`, attribute each finding and
 each contradiction to the graphs and files its triples are in, and report it in every output
@@ -110,15 +108,15 @@ the Python suite's, shared with it (agreed, question 2).
 3. REA-010 to REA-012 attributed by their axioms.
 4. SARIF locations in the modules' own files, with `--catalog`.
 5. Later: `--explain`, which records each derived triple's rule and premises while closing, so
-   an entailed premise can be followed back to asserted ones; and the import path to a
-   module, as question 5 decides.
+   an entailed premise can be followed back to asserted ones; and `via`, the import path to a
+   module.
 
 `so.closure` (#56) can then be built as decision 0016 orders it, with its findings in the same
 shape.
 
-## Questions to agree
+## Questions agreed
 
-Agreed on 23 December 2026:
+The proposal left five questions open. They were agreed on 23 December 2026:
 
 1. **What an origin is.** A named graph, or the file for a triple in a file's default graph,
    rather than named graphs only, as #53 proposed. So `semops check a.ttl b.ttl` also says
@@ -132,12 +130,9 @@ Agreed on 23 December 2026:
 4. **Entailed premises.** An entailed premise says only "entailed" for now. Derivations come
    later, as an opt-in `--explain` that records each derived triple's rule and premises
    while closing, so that the default run pays nothing for them.
-
-Still open:
-
-5. **Which import pulled a module in.** Add it now: `semops check --closure-report FILE` would
-   give each finding a `via`, the import path from the entry to the module, taken from the
-   `semops closure check` report. Or leave it for later, as proposed?
+5. **Which import pulled a module in.** Later. `semops check --closure-report FILE` would give
+   each finding a `via`, the import path from the entry to the module, taken from the
+   `semops closure check` report. It is not part of the first steps.
 
 ## Consequences
 
