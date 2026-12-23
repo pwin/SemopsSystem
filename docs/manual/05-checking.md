@@ -235,6 +235,8 @@ origin is the module version. `--format json` gives each finding `origins`, a li
 
 - `premises`: for REA-005 and REA-006, which come from OWL 2 RL contradictions, the triples
   the contradiction rests on (below);
+- `axiom`: for REA-010 to REA-012, the triples of the axiom outside the profile, so a union
+  in one module's domain names that module, not every module that mentions the property;
 - `triple`: the finding's own triple, its focus node, path and value, as for the label with
   no language tag;
 - `focus`: otherwise, the triples that describe the focus node, as for the missing
@@ -265,8 +267,7 @@ An entailed premise says only that: which rule concluded it, from what, is not f
 yet. `entail --format json` gives each inconsistency `terms` and `premises` (`triple`,
 `status`, `graphs`, where the default graph is `default`), and so does `Store.entail()` in
 Python and in the wasm packages, with the terms as term objects. Decision 0017 sets out the
-rest, still to come: profile violations traced to their axioms, and SARIF locations in each
-module's own file.
+rest, still to come: SARIF locations in each module's own file.
 
 ## Engines
 

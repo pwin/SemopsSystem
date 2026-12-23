@@ -225,6 +225,9 @@ and `tarka/`, for their history before the workspace.
     `premises`.
   - In `semops check`, REA-005 and REA-006 take their origins from their premises, with
     basis `premises`. A contradiction between two modules then names both.
+- REA-010 to REA-012 take their origins from the triples of the axiom outside the profile,
+  with basis `axiom`: decision 0017's third step (#53). A union in one module's domain names
+  that module, rather than every module that mentions the property.
 
 ## 0.35.0, 10 December 2026
 

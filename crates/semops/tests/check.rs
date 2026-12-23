@@ -731,3 +731,40 @@ fn an_owl_rl_contradiction_names_the_modules_of_its_premises() {
         ])
     );
 }
+
+/// A construct outside a profile names the module of its axiom, not every module that
+/// mentions the property.
+#[test]
+fn a_profile_finding_names_the_module_of_its_axiom() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let trig = dir.path().join("closure.trig");
+    std::fs::write(
+        &trig,
+        "@prefix : <https://example.org/m#> .
+         @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+         <https://example.org/core/2.0.0> { :A a owl:Class . :B a owl:Class . :p a owl:ObjectProperty . }
+         <https://example.org/hr/1.2.0> { :p rdfs:domain [ a owl:Class ; owl:unionOf ( :A :B ) ] . }",
+    )
+    .expect("write");
+    let (_, stdout, stderr) = semops(&[
+        "check",
+        trig.to_str().unwrap(),
+        "--fail-on",
+        "never",
+        "--format",
+        "json",
+    ]);
+    let findings: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
+    let el = findings
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["check_id"] == "REA-010")
+        .unwrap_or_else(|| panic!("REA-010: {stdout}"));
+    assert_eq!(el["basis"], "axiom");
+    assert_eq!(
+        el["origins"],
+        serde_json::json!(["https://example.org/hr/1.2.0"])
+    );
+}

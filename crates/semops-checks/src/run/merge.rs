@@ -38,22 +38,30 @@ pub struct Finding {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub origins: Vec<String>,
     /// What `origins` were taken from: `premises`, the asserted triples of the OWL 2 RL
-    /// clash behind REA-005 and REA-006; `triple`, the finding's own triple; or `focus`, the
-    /// triples describing its focus node. `None` when there are no origins.
+    /// clash behind REA-005 and REA-006; `axiom`, the triples of the axiom outside a profile,
+    /// for REA-010 to REA-012; `triple`, the finding's own triple; or `focus`, the triples
+    /// describing its focus node. `None` when there are no origins.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub basis: Option<&'static str>,
-    /// The asserted triples an OWL 2 RL clash rests on, for REA-005 and REA-006: what
+    /// The triples the check that made the finding says it rests on, and the basis they
+    /// give: a clash's asserted premises, or an axiom's triples. What
     /// [`super::origins::attribute`] reads. Not reported.
     #[serde(skip)]
-    pub premises: Vec<oxrdf::Triple>,
+    pub grounds: Option<(&'static str, Vec<oxrdf::Triple>)>,
 }
 
 /// What a message calls a focus node with no name, as the portable queries do.
 pub const ANONYMOUS_FOCUS: &str = "[a blank node]";
 
-/// The predicate a result's premises are written with, as triple terms: a name of this
+/// The predicate a result's clash premises are written with, as triple terms: a name of this
 /// crate's own, read here and never reported.
 pub(super) const PREMISE: &str = "https://semantechs.co.uk/ontology-quality/premise";
+
+/// Likewise for the triples of the axiom a profile finding is about.
+pub(super) const AXIOM: &str = "https://semantechs.co.uk/ontology-quality/axiom-triple";
+
+/// Each predicate a result's grounds are written with, and the basis they give.
+const GROUNDS: [(&str, &str); 2] = [(PREMISE, "premises"), (AXIOM, "axiom")];
 
 const SH: &str = "http://www.w3.org/ns/shacl#";
 
@@ -285,13 +293,19 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 focus_is_blank,
                 origins: Vec::new(),
                 basis: None,
-                premises: results
-                    .objects_for_subject_predicate(result, NamedNodeRef::new_unchecked(PREMISE))
-                    .filter_map(|o| match o {
-                        TermRef::Triple(t) => Some(t.clone()),
-                        _ => None,
-                    })
-                    .collect(),
+                grounds: GROUNDS.iter().find_map(|&(predicate, basis)| {
+                    let triples: Vec<oxrdf::Triple> = results
+                        .objects_for_subject_predicate(
+                            result,
+                            NamedNodeRef::new_unchecked(predicate),
+                        )
+                        .filter_map(|o| match o {
+                            TermRef::Triple(t) => Some(t.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    (!triples.is_empty()).then_some((basis, triples))
+                }),
             }
         })
         .collect()

@@ -104,9 +104,10 @@ export interface Finding {
   origins?: string[];
   /**
    * What `origins` were taken from: the asserted premises of the OWL 2 RL contradiction
-   * behind REA-005 or REA-006, the finding's own triple, or its focus node's description.
+   * behind REA-005 or REA-006, the triples of the axiom outside a profile (REA-010 to
+   * REA-012), the finding's own triple, or its focus node's description.
    */
-  basis?: "premises" | "triple" | "focus";
+  basis?: "premises" | "axiom" | "triple" | "focus";
 }
 
 /** A portable query that did not run: its check found nothing, which is not passing. */

@@ -209,10 +209,10 @@ pub fn attribute(findings: &mut [Finding], origins: &Origins) {
         return;
     }
     for f in findings.iter_mut() {
-        // An OWL 2 RL clash: the origins of the triples it rests on.
-        if !f.premises.is_empty() {
-            let found: BTreeSet<String> = f
-                .premises
+        // What the check says the finding rests on: an OWL 2 RL clash's premises, or the
+        // axiom outside a profile.
+        if let Some((basis, triples)) = &f.grounds {
+            let found: BTreeSet<String> = triples
                 .iter()
                 .flat_map(|t| {
                     origins.of_triple(&t.subject, t.predicate.as_str(), &[&text(&t.object)])
@@ -220,7 +220,7 @@ pub fn attribute(findings: &mut [Finding], origins: &Origins) {
                 .collect();
             if !found.is_empty() {
                 f.origins = found.into_iter().collect();
-                f.basis = Some("premises");
+                f.basis = Some(basis);
                 continue;
             }
         }
@@ -278,7 +278,7 @@ mod tests {
             focus_is_blank: false,
             origins: vec![],
             basis: None,
-            premises: Vec::new(),
+            grounds: None,
         }
     }
 
