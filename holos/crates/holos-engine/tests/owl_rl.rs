@@ -533,3 +533,87 @@ fn a_clash_names_the_same_terms_however_the_data_is_written() {
         assert_eq!(named(&clashes(other)), expected, "{other}");
     }
 }
+
+// Data values (#118): what HermiT and JFact find inconsistent, and the controls they do not.
+
+#[test]
+fn prp_fp_on_a_data_property_with_two_values_is_a_clash() {
+    for values in [
+        "1921 , 1923",
+        "\"1921\"^^xsd:gYear , \"1923\"^^xsd:gYear",
+        "\"a\" , \"b\"",
+    ] {
+        let report = clashes(&format!(
+            "ex:founded a owl:DatatypeProperty , owl:FunctionalProperty . ex:shop ex:founded {values} ."
+        ));
+        assert_eq!(report.clash_count, 1, "{values}: {:?}", report.clashes);
+        assert_clash(&report, "prp-fp", "http://example.com/shop");
+        assert!(
+            report.clashes[0].message.contains("functional"),
+            "{:?}",
+            report.clashes
+        );
+    }
+}
+
+#[test]
+fn a_maximum_cardinality_of_one_on_a_data_property_is_checked() {
+    let report = clashes(
+        "ex:d a owl:DatatypeProperty .
+         ex:Q owl:equivalentClass [ a owl:Restriction ; owl:onProperty ex:d ;
+             owl:maxCardinality \"1\"^^xsd:nonNegativeInteger ] .
+         ex:x a ex:Q ; ex:d 1 , 2 .",
+    );
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    assert_clash(&report, "cls-maxc2", "allows one");
+}
+
+#[test]
+fn an_ill_typed_literal_is_a_clash() {
+    let report = clashes("ex:d a owl:DatatypeProperty . ex:x ex:d \"abc\"^^xsd:integer .");
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    assert_clash(&report, "dt-not-type", "not an integer");
+    // The same literal in two statements is one clash.
+    let report = clashes("ex:x ex:d \"abc\"^^xsd:integer . ex:y ex:e \"abc\"^^xsd:integer .");
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    // Well-typed literals of the checked datatypes are not.
+    let report = clashes(
+        "ex:x ex:d \"12\"^^xsd:integer , \"-1.5\"^^xsd:decimal , \"1e3\"^^xsd:double ,
+             \"true\"^^xsd:boolean , \"2020-01-01T00:00:00Z\"^^xsd:dateTime , \"text\" .",
+    );
+    assert_eq!(report.clash_count, 0, "{:?}", report.clashes);
+}
+
+#[test]
+fn one_value_written_two_ways_is_one_value() {
+    for values in [
+        "1 , \"01\"^^xsd:integer",
+        "1 , 1.0",
+        "\"a\" , \"a\"^^xsd:string",
+        "\"2020-01-01T00:00:00Z\"^^xsd:dateTime , \"2020-01-01T01:00:00+01:00\"^^xsd:dateTime",
+    ] {
+        let report = clashes(&format!(
+            "ex:d a owl:DatatypeProperty , owl:FunctionalProperty . ex:x ex:d {values} ."
+        ));
+        assert_eq!(report.clash_count, 0, "{values}: {:?}", report.clashes);
+    }
+}
+
+#[test]
+fn the_object_property_case_is_unchanged() {
+    let report = clashes(
+        "ex:p a owl:ObjectProperty , owl:FunctionalProperty . ex:x ex:p ex:a , ex:b .
+         ex:a owl:differentFrom ex:b .",
+    );
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+    assert_clash(&report, "eq-diff1", "http://example.com/a");
+}
+
+#[test]
+fn two_names_of_one_individual_are_one_data_clash() {
+    let report = clashes(
+        "ex:d a owl:DatatypeProperty , owl:FunctionalProperty .
+         ex:x owl:sameAs ex:y . ex:x ex:d 1 . ex:y ex:d 2 .",
+    );
+    assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
+}
