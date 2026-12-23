@@ -1,6 +1,6 @@
 # Checking an ontology {#checking}
 
-`semops check` runs the Ontology Quality Suite's checks, 53 of the registry's 61, over an
+`semops check` runs the Ontology Quality Suite's checks, 56 of the registry's 61, over an
 ontology and its data, and exits with a status a build can gate on. The checks are compiled into the command: it
 needs no Python, no network and no files beside the ones you give it.
 
@@ -54,8 +54,8 @@ CNF-003  Violation  conformance  with --data         rdfs:domain violation
 VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
 TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 53 run (5 of them only with --data), 8 do not:
-  REA-020, REA-021, REA-022: needs an OWL 2 DL reasoner, which semops does not have
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 56 run (5 of them only with --data), 5 do not:
+  TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
   TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
 ```
@@ -68,7 +68,7 @@ TQL-004  Violation  tarql        not run             Constructed IRI variable ne
 | Style | `STY` | Naming: class and property name conventions, labels without a language tag |
 | Data | `DAT` | Values: literals invalid for their datatype, IRIs nothing describes, duplicated values |
 | Efficiency | `EFF` | The shape of the graph: deep class chains, blank node ratios, fan-out from one subject |
-| Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself, and (REA-005, REA-006) whatever the OWL 2 RL closure finds contradictory |
+| Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself, (REA-005, REA-006) whatever the OWL 2 RL closure finds contradictory, and (REA-020 to REA-022) an inconsistent ontology or unsatisfiable class, from HOLOS's own OWL 2 reasoning |
 | Vocabulary | `VOC` | An axiom naming a term nobody declares: a superclass, domain, range, restriction, shape target or path, in a namespace the graph declares terms in |
 | Conformance | `CNF` | With `--data`: the data against the ontology's declarations |
 | TARQL | `TQL` | Not run by this command: see `--list` |
@@ -86,18 +86,39 @@ two individuals declared `owl:differentFrom` the same (REA-005), an individual i
 its complement, disjoint properties both holding, a negative property assertion contradicted
 (REA-006). The VS Code extension ran them, off its own ruleset; the suite does not.
 
-Eleven of the registry's checks do not run here. Six check an OWL 2 profile or need a DL
-reasoner, and five read TARQL queries, or a graph built from them.
+REA-020 to REA-022 were written for an external OWL 2 DL reasoner, which `semops` does not
+have. They now run from HOLOS's own reasoning, under every engine:
+
+- **REA-020** reports an inconsistent ontology. It is found by the lower OWL 2 bound, which
+  derives only what follows (see [OWL 2 bounds](#bounds)), or by OWL 2 EL classification,
+  which also reasons through existentials.
+- **REA-021** reports each unsatisfiable class that EL classification finds. The list is sound
+  for any ontology and complete for one in OWL 2 EL.
+- **REA-022**, an Info finding, says what that reasoning left undecided: consistency the bounds
+  could not prove, or unsatisfiability EL classification cannot rule out. A full DL reasoner,
+  such as `robot reason --reasoner hermit`, can settle it. An ontology the bounds prove
+  consistent, and that is in OWL 2 EL, has nothing undecided and gets no REA-022.
+
+The suite runs these three only with an external DL reasoner, so they are left out of the
+comparison with its findings.
+
+`--inference rdfs` or `--inference owl-rl` adds the RDFS or OWL 2 RL closure to the graph
+before the checks run. The checks then see what follows as well as what is said, so REA-001
+counts an individual that a domain puts in a class disjoint with one it is asserted in. With
+`--data`, the closure of the ontology and the data together goes with the data. The default,
+`none`, checks the asserted triples, as the suite does.
+
+Five of the registry's checks do not run here. They read TARQL queries, or a graph built from
+them.
 
 Every run says so on its standard error, whatever the format, so a report is not read as
 all 61 checks':
 
 ```text
-semops: 45 of the registry's 61 checks ran; `semops check --list` names the 16 that did not:
-   6  needs an OWL 2 profile checker or a DL reasoner, which semops does not have
+semops: 51 of the registry's 61 checks ran; `semops check --list` names the 10 that did not:
    5  compares a data graph with the ontology, and runs when one is given with --data
-   4  reads TARQL query files, which semops check does not take
-   1  reads the TARQL BIND facts graph, which semops does not build
+   3  reads TARQL query files, which semops check does not take
+   2  reads the TARQL BIND facts graph, which semops does not build
 ```
 
 In Python, `check()` and `check_text()` return the same as `not_run`.
