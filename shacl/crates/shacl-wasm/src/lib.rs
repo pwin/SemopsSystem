@@ -39,6 +39,30 @@ fn err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
+/// The shape of [`JsResult`] for TypeScript (pwin/SemopsSystem#117): wasm-bindgen can only
+/// call a `JsValue` `any`, so without this `Report.results` was `any`, and each TypeScript host
+/// declared the shape again by hand with nothing to check it against.
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** One SHACL validation result, as `Report.results` gives it. */
+export interface ValidationResult {
+  /** The node the result is about. */
+  focusNode: string;
+  /** `sh:resultPath`; absent for a node shape's results. */
+  path?: string;
+  /** The offending value; absent for a constraint that faults the focus node itself. */
+  value?: string;
+  /** The severity's full IRI, such as `http://www.w3.org/ns/shacl#Violation`. */
+  severity: string;
+  /** The shape that produced the result: an IRI, or a blank node as `_:label`. */
+  sourceShape?: string;
+  /** `sh:sourceConstraintComponent`. */
+  component: string;
+  /** Every `sh:resultMessage`, joined by a space; empty when the shape declares none. */
+  message: string;
+}
+"#;
+
 /// One SHACL validation result, flattened for JS.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +116,7 @@ impl Report {
     }
 
     /// The results as an array of plain objects.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "ValidationResult[]")]
     pub fn results(&self) -> Result<JsValue, JsValue> {
         serde_wasm_bindgen::to_value(&self.results).map_err(err)
     }
