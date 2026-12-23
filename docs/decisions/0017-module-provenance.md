@@ -2,7 +2,8 @@
 
 Status: **proposed**, 23 December 2026, for
 [#53](https://github.com/pwin/SemopsSystem/issues/53). The questions to settle are listed at
-the end. The first, what an origin is, is agreed: a named graph or a file.
+the end. Two are agreed: an origin is a named graph or a file, and a finding rests on its own
+triple, or else its focus node.
 
 ## Context
 
@@ -69,7 +70,7 @@ Each finding gains `origins` and `basis`, what they were taken from:
 | `focus` | otherwise | the triples with the focus node as subject: where it is described |
 
 The 61 portable queries are not rewritten to return the patterns they matched: the registry is
-the Python suite's, shared with it (question 2).
+the Python suite's, shared with it (agreed, question 2).
 
 ### Outputs
 
@@ -119,13 +120,13 @@ Agreed on 23 December 2026:
 1. **What an origin is.** A named graph, or the file for a triple in a file's default graph,
    rather than named graphs only, as #53 proposed. So `semops check a.ttl b.ttl` also says
    which file a finding comes from, and the key is `origins`.
+2. **What a finding rests on.** The finding's own triple where it has one, and otherwise its
+   focus node's description, with `premises` and `axiom` where those are known, as the table
+   above sets out. The 61 queries are not rewritten to return the triples they matched,
+   which would be exact but would change the registry the Python suite shares.
 
 Still open:
 
-2. **What a finding rests on.** The finding's own triple where it has one, and otherwise its
-   focus node's description, as proposed? Or each of the 61 queries rewritten to return the
-   triples it matched? The second is exact, but it changes the registry the Python suite
-   shares.
 3. **CSV.** Leave the suite's columns as they are, so the CSV stays the suite's, and keep
    origins to JSON, text and SARIF, as proposed? Or add an `origins` column?
 4. **Entailed premises.** Say only "entailed" for now, as proposed, and add derivations later,
