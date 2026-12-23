@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from the owl:versionIRI of each release file. Do not edit by hand. -->
+<catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+  <uri name="https://example.org/ontologies/bridge/people-organisations/2026.1" uri="../../../bridges/bridge-people-organisations-2026.1.ttl"/>
+  <uri name="https://example.org/ontologies/core/2026.1" uri="../../../core/core-2026.1.ttl"/>
+  <uri name="https://example.org/ontologies/hr/2026.1" uri="../../../applications/hr-2026.1.ttl"/>
+  <uri name="https://example.org/ontologies/organisations/2026.1" uri="../../../domains/people-2026.1.ttl"/>
+  <uri name="https://example.org/ontologies/people/2026.1" uri="../../../domains/people-2026.1.ttl"/>
+</catalog>

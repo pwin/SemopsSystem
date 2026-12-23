@@ -153,6 +153,17 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Resolve, govern, materialise and lock a modular ontology's import closure.
+    ///
+    /// A modular ontology is released as module versions, each a file whose owl:versionIRI
+    /// names it, each importing the versions it builds on. `catalog` writes the OASIS XML
+    /// catalogue from the release headers; `check` resolves an entry's imports through it,
+    /// applies the governance policy's rules, and can write the closure and a lock;
+    /// `verify` checks a lock against the catalogue and the files.
+    Closure {
+        #[command(subcommand)]
+        command: ClosureCommand,
+    },
     /// Apply the quality checks' repairs to an ontology file.
     ///
     /// Runs the checks, then each finding's quick fix: a SPARQL Update template, bound to the
@@ -286,6 +297,105 @@ enum Format {
     /// SARIF 2.1.0: each finding at the line its focus node first appears on, for code
     /// scanning such as GitHub's.
     Sarif,
+}
+
+#[derive(Subcommand)]
+enum ClosureCommand {
+    /// Write the OASIS XML catalogue from each release file's owl:versionIRI, and validate
+    /// it.
+    ///
+    /// Every Turtle file directly in the release folders is read. An entry of the catalogue
+    /// already there that no release file declares was written by hand, and is kept.
+    /// Exit status: 0, 1 when the catalogue is not valid (an entry's file is missing or
+    /// declares another version), 2 when a file cannot be read or two files claim one
+    /// version.
+    Catalog {
+        /// The collection's root.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// The catalogue to write; ROOT/catalog-v001.xml by default.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// A release folder under ROOT. Repeatable; by default core, domains, bridges,
+        /// applications, alignments, vendor and modules, those that exist.
+        #[arg(long = "folder")]
+        folders: Vec<String>,
+    },
+    /// Check an entry's import closure against the policy; optionally write it and lock it.
+    ///
+    /// The rules: UNRESOLVED (no catalogue entry for an import), VERSION (the file declares
+    /// another owl:versionIRI), UNPINNED (an import names a series IRI), CYCLE, LAYER
+    /// (an import from the same or a higher layer), CONFLICT (two versions of one series),
+    /// OWNERSHIP (a module declares another series' term), DIRECT (a term used without
+    /// importing its owner directly), UNDECLARED (a term the owner's version does not
+    /// declare); FANOUT and DEPTH are warnings.
+    ///
+    /// With --out, a closure that passes is written as closure.trig (one named graph per
+    /// module version) and closure.ttl (one merged graph with the closure's own header).
+    /// With --lock as well, a lock records the members' file hashes and the closure's
+    /// RDFC-1.0 canonical hash. Run `semops entail`, `bounds`, `profile` or `check` over
+    /// the closure to reason about it or check it.
+    ///
+    /// Exit status: 0 pass, 1 a rule failed, 2 an import did not resolve or a file could
+    /// not be read.
+    Check {
+        /// The catalogue.
+        #[arg(long)]
+        catalog: PathBuf,
+        /// The governance policy: TOML, or the workbook's JSON.
+        #[arg(long)]
+        policy: PathBuf,
+        /// The entry: the version IRI to resolve the closure from.
+        #[arg(long)]
+        entry: String,
+        /// Write closure.trig and closure.ttl here, when the closure passes.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// The closure's series IRI; ENTRY/closure by default.
+        #[arg(long)]
+        closure_iri: Option<String>,
+        /// Appended to the closure's series IRI to make its version IRI.
+        #[arg(long)]
+        closure_version: Option<String>,
+        /// The closure's rdfs:label; "Import closure of ENTRY" by default.
+        #[arg(long)]
+        closure_label: Option<String>,
+        /// Write a lock here, for the closure written to --out.
+        #[arg(long, requires = "out")]
+        lock: Option<PathBuf>,
+        /// A member's source in the lock, as IRI=TEXT; "local release" otherwise.
+        /// Repeatable.
+        #[arg(long = "source", value_name = "IRI=TEXT")]
+        sources: Vec<String>,
+        /// Also write the report, as JSON, here.
+        #[arg(long)]
+        report: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t = ClosureFormat::Text)]
+        format: ClosureFormat,
+    },
+    /// Verify a lock against the catalogue and the files.
+    ///
+    /// Each member must still resolve to the same file, with the same bytes, version IRI and
+    /// imports. A version 3 lock's closure, when it is built, must have the same canonical
+    /// hash; a version 2 lock, which has none, is verified by its members' file hashes.
+    /// Exit status: 0, 1 when something no longer matches, 2 when a file cannot be read.
+    Verify {
+        /// The lock.
+        #[arg(long)]
+        lock: PathBuf,
+        /// The catalogue.
+        #[arg(long)]
+        catalog: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
+enum ClosureFormat {
+    /// One line per finding, then PASS or FAIL.
+    Text,
+    /// The report as JSON: the workbook tool's keys, each finding with the module it is
+    /// about.
+    Json,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -463,6 +573,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
             fail_on,
             out,
         } => return diff(&old, &new, format, fail_on, out),
+        Command::Closure { command } => return closure(command),
         Command::Repair {
             file,
             checks,
@@ -587,6 +698,128 @@ fn backup_to_blob(args: &[OsString]) -> Result<ExitCode> {
         remote::redact(&target)
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// `semops closure catalog`, `check` and `verify`.
+fn closure(command: ClosureCommand) -> Result<ExitCode> {
+    use semops_closure::{catalog, check, lock, materialise, policy::Policy};
+    let mut out = std::io::stdout().lock();
+    match command {
+        ClosureCommand::Catalog {
+            root,
+            out: catalog_path,
+            folders,
+        } => {
+            let catalog_path = catalog_path.unwrap_or_else(|| root.join("catalog-v001.xml"));
+            let folders = if folders.is_empty() {
+                catalog::FOLDERS.iter().map(|f| (*f).to_owned()).collect()
+            } else {
+                folders
+            };
+            let generated = catalog::generate(&root, &folders, &catalog_path)?;
+            writeln!(
+                out,
+                "{} catalogue entries written to {}",
+                generated.entries.len(),
+                catalog_path.display()
+            )?;
+            for name in &generated.kept {
+                writeln!(out, "kept     {name}, which no release file declares")?;
+            }
+            if generated.problems.is_empty() {
+                writeln!(out, "catalogue valid")?;
+            } else {
+                writeln!(out, "{}", generated.problems.join("\n"))?;
+            }
+            Ok(ExitCode::from(u8::from(!generated.problems.is_empty())))
+        }
+        ClosureCommand::Check {
+            catalog,
+            policy,
+            entry,
+            out: out_dir,
+            closure_iri,
+            closure_version,
+            closure_label,
+            lock: lock_path,
+            sources,
+            report: report_path,
+            format,
+        } => {
+            let sources = sources
+                .iter()
+                .map(|s| {
+                    s.split_once('=')
+                        .map(|(iri, text)| (iri.to_owned(), text.to_owned()))
+                        .with_context(|| format!("--source {s}: expected IRI=TEXT"))
+                })
+                .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
+            let policy = Policy::read(&policy)?;
+            let report = check::check(&entry, &catalog, &policy)?;
+            let json = serde_json::to_string_pretty(&report)? + "\n";
+            if let Some(path) = &report_path {
+                if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(path, &json)
+                    .with_context(|| format!("writing {}", path.display()))?;
+            }
+            match format {
+                ClosureFormat::Text => writeln!(out, "{}", report.summary())?,
+                ClosureFormat::Json => out.write_all(json.as_bytes())?,
+            }
+            drop(out);
+            // What was written goes to standard error when the report is the output.
+            let mut said: Box<dyn Write> = match format {
+                ClosureFormat::Text => Box::new(std::io::stdout()),
+                ClosureFormat::Json => Box::new(std::io::stderr()),
+            };
+            if let (true, Some(dir)) = (report.valid, &out_dir) {
+                let mut naming = materialise::Naming::for_entry(&entry);
+                if let Some(iri) = closure_iri {
+                    naming.iri = iri;
+                }
+                naming.version = closure_version;
+                if let Some(label) = closure_label {
+                    naming.label = label;
+                }
+                let closure = materialise::materialise(&report, dir, &naming)?;
+                writeln!(
+                    said,
+                    "closure: {} triples -> {}",
+                    closure.triples,
+                    closure.ttl.display()
+                )?;
+                if let Some(path) = &lock_path {
+                    lock::build(&report, &catalog, Some(&closure), &sources)?.write(path)?;
+                    writeln!(said, "lock: {}", path.display())?;
+                }
+            }
+            Ok(ExitCode::from(
+                u8::try_from(report.exit_code()).unwrap_or(2),
+            ))
+        }
+        ClosureCommand::Verify {
+            lock: path,
+            catalog,
+        } => {
+            let verification = lock::verify(&lock::Lock::read(&path)?, &catalog)?;
+            for problem in &verification.problems {
+                writeln!(out, "{problem}")?;
+            }
+            for note in &verification.notes {
+                writeln!(out, "NOTE      {note}")?;
+            }
+            if verification.problems.is_empty() {
+                writeln!(
+                    out,
+                    "PASS: {} matches the catalogue and files",
+                    path.display()
+                )?;
+            }
+            Ok(ExitCode::from(u8::from(!verification.problems.is_empty())))
+        }
+    }
 }
 
 fn diff(

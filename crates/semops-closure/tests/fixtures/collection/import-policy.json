@@ -1,0 +1,57 @@
+{
+  "policyVersion": 2,
+  "layers": {
+    "external": 0,
+    "core": 1,
+    "domain": 2,
+    "bridge": 3,
+    "alignment": 3,
+    "application": 4
+  },
+  "series": {
+    "https://example.org/ontologies/core": {
+      "layer": "core",
+      "namespace": "https://example.org/ontologies/core#"
+    },
+    "https://example.org/ontologies/people": {
+      "layer": "domain",
+      "namespace": "https://example.org/ontologies/people#"
+    },
+    "https://example.org/ontologies/organisations": {
+      "layer": "domain",
+      "namespace": "https://example.org/ontologies/organisations#"
+    },
+    "https://example.org/ontologies/bridge/people-organisations": {
+      "layer": "bridge",
+      "namespace": "https://example.org/ontologies/bridge/people-organisations#"
+    },
+    "https://example.org/ontologies/hr": {
+      "layer": "application",
+      "namespace": "https://example.org/ontologies/hr#"
+    },
+    "https://example.org/ontologies/align-gist": {
+      "layer": "alignment",
+      "namespace": "https://example.org/ontologies/align-gist#"
+    },
+    "https://w3id.org/semanticarts/ontology/gistCore": {
+      "layer": "external",
+      "namespace": "https://w3id.org/semanticarts/ns/ontology/gist/"
+    },
+    "https://example.org/ontologies/modules/gist-hr": {
+      "layer": "external",
+      "namespace": "https://w3id.org/semanticarts/ns/ontology/gist/",
+      "extractOf": "https://w3id.org/semanticarts/ontology/gistCore"
+    }
+  },
+  "rules": {
+    "allowSameLayer": false,
+    "versionConflicts": "error",
+    "requireVersionedImports": true,
+    "requireDirectImports": true,
+    "requireDeclaredTerms": true
+  },
+  "thresholds": {
+    "maxDirectImports": 5,
+    "maxDepth": 5
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "entry": "https://example.org/ontologies/align-gist/2026.2",
+  "valid": false,
+  "resolved": true,
+  "findings": [
+    {
+      "rule": "CONFLICT",
+      "severity": "error",
+      "message": "2 versions of https://w3id.org/semanticarts/ontology/gistCore: https://example.org/ontologies/modules/gist-hr/2026.1 (an extract) imported by https://example.org/ontologies/align-gist/2026.2; https://w3id.org/semanticarts/ontology/gistCore14.1.0 imported by https://example.org/ontologies/align-gist/2026.2"
+    }
+  ],
+  "closure": [
+    "https://example.org/ontologies/align-gist/2026.2",
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/modules/gist-hr/2026.1",
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0"
+  ],
+  "series": {
+    "https://example.org/ontologies/align-gist/2026.2": "https://example.org/ontologies/align-gist",
+    "https://example.org/ontologies/core/2026.1": "https://example.org/ontologies/core",
+    "https://example.org/ontologies/modules/gist-hr/2026.1": "https://example.org/ontologies/modules/gist-hr",
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0": "https://w3id.org/semanticarts/ontology/gistCore"
+  },
+  "dependencies": {
+    "https://example.org/ontologies/align-gist/2026.2": [
+      "https://example.org/ontologies/core/2026.1",
+      "https://example.org/ontologies/modules/gist-hr/2026.1",
+      "https://w3id.org/semanticarts/ontology/gistCore14.1.0"
+    ],
+    "https://example.org/ontologies/core/2026.1": [],
+    "https://example.org/ontologies/modules/gist-hr/2026.1": [],
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0": []
+  },
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/modules/gist-hr/2026.1",
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0",
+    "https://example.org/ontologies/align-gist/2026.2"
+  ],
+  "depth": 1,
+  "files": {
+    "https://example.org/ontologies/align-gist/2026.2": "alignments/align-gist-2026.2.ttl",
+    "https://example.org/ontologies/core/2026.1": "../../../core/core-2026.1.ttl",
+    "https://example.org/ontologies/modules/gist-hr/2026.1": "../../../modules/modules-gist-hr-2026.1.ttl",
+    "https://w3id.org/semanticarts/ontology/gistCore14.1.0": "../../../vendor/gistCore14.1.0.ttl"
+  },
+  "exit": 1
+}

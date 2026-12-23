@@ -1,0 +1,69 @@
+{
+  "lockfileVersion": 2,
+  "entry": "https://example.org/ontologies/hr/2026.1",
+  "catalog": "catalog-v001.xml",
+  "tool": "ontology_closure.py with semops-system 0.35.0",
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/organisations/2026.1",
+    "https://example.org/ontologies/people/2026.1",
+    "https://example.org/ontologies/bridge/people-organisations/2026.1",
+    "https://example.org/ontologies/hr/2026.1"
+  ],
+  "members": {
+    "https://example.org/ontologies/bridge/people-organisations/2026.1": {
+      "series": "https://example.org/ontologies/bridge/people-organisations",
+      "file": "bridges/bridge-people-organisations-2026.1.ttl",
+      "sha256": "16a5694a4ac7f60930cf9575c7642462637db0ab4621716881e7ff6719dbcb4e",
+      "imports": [
+        "https://example.org/ontologies/core/2026.1",
+        "https://example.org/ontologies/organisations/2026.1",
+        "https://example.org/ontologies/people/2026.1"
+      ],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/core/2026.1": {
+      "series": "https://example.org/ontologies/core",
+      "file": "core/core-2026.1.ttl",
+      "sha256": "4029423334bf4545d1cb832ff1feb1e8f673fbd9542839f2e2047c2b72cdde32",
+      "imports": [],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/hr/2026.1": {
+      "series": "https://example.org/ontologies/hr",
+      "file": "applications/hr-2026.1.ttl",
+      "sha256": "f1eef968d6a4f591a3bf1942e5bc073fd78528f9a1baaae4f8a85dd3259e8b9a",
+      "imports": [
+        "https://example.org/ontologies/bridge/people-organisations/2026.1",
+        "https://example.org/ontologies/core/2026.1",
+        "https://example.org/ontologies/organisations/2026.1",
+        "https://example.org/ontologies/people/2026.1"
+      ],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/organisations/2026.1": {
+      "series": "https://example.org/ontologies/organisations",
+      "file": "domains/organisations-2026.1.ttl",
+      "sha256": "8444d200f903decf1bd9ac603b9182b82f1aa3cc7f75e1cf4cfe9e4ed463e25f",
+      "imports": [
+        "https://example.org/ontologies/core/2026.1"
+      ],
+      "source": "local release"
+    },
+    "https://example.org/ontologies/people/2026.1": {
+      "series": "https://example.org/ontologies/people",
+      "file": "domains/people-2026.1.ttl",
+      "sha256": "14e7488cad9ddc1d917f1bd68d5c57e417e0086a10273172258953d78ffd2930",
+      "imports": [
+        "https://example.org/ontologies/core/2026.1"
+      ],
+      "source": "local release"
+    }
+  },
+  "closure": {
+    "iri": "https://example.org/closures/hr/2026.1",
+    "triples": 74,
+    "file": "build/hr-2026.1/closure.ttl",
+    "sha256": "447727cf31ec74ce592b425d1ada6d76bd9bdeb3bf516d883f7831acdcb5d724"
+  }
+}

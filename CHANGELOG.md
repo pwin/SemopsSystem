@@ -176,6 +176,30 @@ and `tarka/`, for their history before the workspace.
     "1.2"`: `holos dump`, `Store.dump()` and `serialize()` in Python, and `serialize()` and
     `dump()` in the wasm packages. A 1.1 parser then fails on the version rather than at the
     first `<<(`. A graph RDF 1.1 can hold is written without it.
+- `semops closure catalog | check | verify`: modular ontologies, as decision 0016 sets out
+  (#56). The modularisation workbook's `ontology_closure.py`, ported to a new crate,
+  `semops-closure`.
+  - `catalog` writes the OASIS XML catalogue from each release file's `owl:versionIRI`, and
+    keeps an entry written by hand.
+  - `check` resolves an entry's imports through it and applies the policy's rules, with the
+    tool's names and meanings: UNRESOLVED, VERSION, UNPINNED, CYCLE, LAYER, CONFLICT,
+    OWNERSHIP, DIRECT, UNDECLARED, and the FANOUT and DEPTH warnings. Each finding also names
+    the module version it is about. `--out` writes the closure as `closure.trig`, one named
+    graph per module version, and `closure.ttl`, one merged graph with the closure's own
+    header. `--lock` writes a lock.
+  - The policy is TOML, or the tool's `import-policy.json`.
+  - Locks are `lockfileVersion` 3: the tool's version 2 plus the closure's RDFC-1.0
+    canonical hash (#55). `verify` checks a version 3 closure by that hash, so a rebuild that
+    relabels blank nodes still verifies. It still verifies version 2 locks, by their members'
+    file hashes.
+  - On the workbook's collection and its 12 broken variants, the reports are the tool's,
+    finding for finding, and the catalogue and the closures without blank nodes are the
+    tool's, byte for byte. The closures with gist's restrictions are the same graphs; their
+    bytes change from build to build, the tool's own included, which is what the canonical
+    hash is for.
+  - Not yet: SARIF output, and `so.closure` in Python. The tool's `reason`, `prefixes` and
+    `dl` are `semops entail`, `bounds`, `profile` and `check`; its `extract` stays with
+    ROBOT.
 
 ## 0.35.0, 10 December 2026
 

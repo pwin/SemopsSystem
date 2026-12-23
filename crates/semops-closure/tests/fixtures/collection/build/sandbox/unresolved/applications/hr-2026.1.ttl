@@ -1,0 +1,32 @@
+@prefix : <https://example.org/ontologies/hr#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix core: <https://example.org/ontologies/core#> .
+@prefix people: <https://example.org/ontologies/people#> .
+@prefix org: <https://example.org/ontologies/organisations#> .
+@prefix bridge: <https://example.org/ontologies/bridge/people-organisations#> .
+@prefix hr: <https://example.org/ontologies/hr#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
+
+<https://example.org/ontologies/hr> a owl:Ontology ;
+    owl:versionIRI <https://example.org/ontologies/hr/2026.1> ;
+    owl:versionInfo "2026.1" ;
+    rdfs:label "HR"@en ;
+    owl:imports <https://example.org/ontologies/core/2026.9> ,
+        <https://example.org/ontologies/people/2026.1> ,
+        <https://example.org/ontologies/organisations/2026.1> ,
+        <https://example.org/ontologies/bridge/people-organisations/2026.1> .
+
+:PayrollEmployee a owl:Class ;
+    rdfs:label "Payroll employee"@en ;
+    skos:prefLabel "Payroll employee"@en ;
+    skos:definition "An employee paid through the payroll."@en ;
+    rdfs:subClassOf people:Employee .
+:payrollNumber a owl:DatatypeProperty ;
+    rdfs:label "payroll number"@en ;
+    skos:prefLabel "payroll number"@en ;
+    skos:definition "The identifier a person has on the payroll."@en ;
+    rdfs:subPropertyOf core:identifier ;
+    rdfs:range xsd:string .

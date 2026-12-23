@@ -532,6 +532,95 @@ Two limits:
 In Python, `Store.serialize(format="nquads", canonical=True)` and `Store.canonical_hash()`
 do the same for a store.
 
+## Modular ontologies {#closure}
+
+A modular ontology is released as module versions. Each version is a file whose
+`owl:versionIRI` names it, and each imports the versions it builds on. An application uses
+one *closure*: the versions its entry module reaches by `owl:imports`. `semops closure`
+resolves a closure through a catalogue, checks it against a governance policy, writes it
+out, and locks it:
+
+```sh
+semops closure catalog --root .
+semops closure check --catalog catalog-v001.xml --policy import-policy.toml \
+  --entry https://example.org/ontologies/hr/2026.1 \
+  --out build/hr-2026.1 --lock locks/hr-2026.1.lock.json
+semops closure verify --lock locks/hr-2026.1.lock.json --catalog catalog-v001.xml
+```
+
+```{.output}
+PASS: https://example.org/ontologies/hr/2026.1 has an acyclic closure of 5 ontologies, one version per series, import depth 3
+closure: 74 triples -> build/hr-2026.1/closure.ttl
+lock: locks/hr-2026.1.lock.json
+```
+
+`catalog` writes an OASIS XML catalogue, `catalog-v001.xml`, the form Protégé, ROBOT and the
+OWL API read. It maps each release file's `owl:versionIRI` to the file, for every Turtle
+file in the release folders (`--folder`, repeatable; by default `core`, `domains`,
+`bridges`, `applications`, `alignments`, `vendor` and `modules`). An entry already in the
+catalogue that no release file declares was written by hand, and is kept.
+
+`check` resolves the entry's imports through the catalogue and applies the policy's rules:
+
+| Rule | Fails when |
+|---|---|
+| `UNRESOLVED` | an import has no catalogue entry (exit 2) |
+| `VERSION` | the file an import resolves to declares another `owl:versionIRI` |
+| `UNPINNED` | an import names a series IRI, not a version IRI |
+| `CYCLE` | the imports form a cycle |
+| `LAYER` | a module imports from its own layer or a higher one |
+| `CONFLICT` | two versions of one series are in the closure |
+| `OWNERSHIP` | a module declares a term in another series' namespace |
+| `DIRECT` | a module uses a term without importing its owner directly |
+| `UNDECLARED` | a module uses a term that the owner's version in the closure does not declare |
+| `FANOUT`, `DEPTH` | warnings: more direct imports, or a longer import path, than the policy allows |
+
+`--format json` gives the report as JSON. Each finding names the module version it is
+about, the one to change. A closure that passes is written to `--out` twice:
+`closure.trig`, one named graph per module version, as published; and `closure.ttl`, one
+merged graph whose single header names the closure (`--closure-iri`, `--closure-version`,
+`--closure-label`) and lists the versions it was built from. Reason about it and check it
+with the commands that do that already: `semops entail`, `bounds`, `profile` and `check`.
+
+The policy is TOML, or the JSON of the modularisation workbook's `ontology_closure.py`, which
+this command ports. The two have the same keys:
+
+```toml
+policyVersion = 2
+
+[layers]
+external = 0
+core = 1
+domain = 2
+
+[series."https://example.org/ontologies/core"]
+layer = "core"
+namespace = "https://example.org/ontologies/core#"
+
+[rules]
+allowSameLayer = false     # an import within a layer is a LAYER failure
+versionConflicts = "error" # or "warning"
+
+[thresholds]
+maxDirectImports = 5
+maxDepth = 5
+```
+
+A series with `extractOf` is a module cut out of another series, by ROBOT's `extract`: it
+may declare its source's terms, owns none of them, and must not share a closure with it.
+
+The lock records the load order, each member's file and SHA-256, and the closure. Its
+`lockfileVersion` is 3: the closure also has its RDFC-1.0 canonical hash
+([above](#canonicalize)). A closure with OWL restrictions has blank nodes, whose labels
+change from build to build, and with them the file's bytes; the canonical hash stays the
+same. `verify` checks that each member still resolves to the same file, with the same bytes,
+version IRI and imports, and that a built closure has the same canonical hash. A version 2
+lock, as the workbook's tool writes it, is verified by its members' file hashes, with a note.
+
+On the workbook's collection, the reports are the tool's, rule for rule and message for
+message, and the closures are the same graphs. Not yet here: SARIF output, and the Python
+API, `so.closure`.
+
 ## Repairing {#repair}
 
 Twelve of the 61 checks have a repair: a SPARQL Update that fixes the finding, with the

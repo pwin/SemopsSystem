@@ -17,6 +17,8 @@ doc = false
 
 [dependencies]
 semops-checks.workspace = true
+# `semops closure`: modular ontologies, resolved, governed, materialised and locked.
+semops-closure.workspace = true
 # The engines' commands, as libraries: `semops serve`, `query`, `validate`, `map` and the
 # rest run the same code as holos-server, holos, shacl and tarka.
 holos-cli.workspace = true

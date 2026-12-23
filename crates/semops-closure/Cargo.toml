@@ -1,0 +1,29 @@
+[package]
+name = "semops-closure"
+description = "Modular ontologies: a catalogue from release headers, an entry's import closure resolved and governed by policy, materialised, and locked by hash"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+holos-engine.workspace = true
+holos-store.workspace = true
+holos-security.workspace = true
+oxrdf.workspace = true
+oxrdfio.workspace = true
+# The OASIS XML catalogue, which Protégé, ROBOT and the OWL API read.
+quick-xml.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The policy's series in the order the file lists them: the first whose namespace holds a
+# term owns it, as in the workbook's tool.
+indexmap = { workspace = true, features = ["serde"] }
+# The policy in TOML (decision 0016). The tool's JSON is still read.
+toml.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -74,6 +74,7 @@ fn the_help_lists_every_command() {
         "canonicalize",
         "check",
         "diff",
+        "closure",
         "repair",
     ] {
         assert!(

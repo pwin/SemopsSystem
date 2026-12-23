@@ -1,0 +1,30 @@
+{
+  "entry": "https://example.org/ontologies/people/2026.2",
+  "valid": true,
+  "resolved": true,
+  "findings": [],
+  "closure": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/people/2026.2"
+  ],
+  "series": {
+    "https://example.org/ontologies/core/2026.1": "https://example.org/ontologies/core",
+    "https://example.org/ontologies/people/2026.2": "https://example.org/ontologies/people"
+  },
+  "dependencies": {
+    "https://example.org/ontologies/core/2026.1": [],
+    "https://example.org/ontologies/people/2026.2": [
+      "https://example.org/ontologies/core/2026.1"
+    ]
+  },
+  "loadOrder": [
+    "https://example.org/ontologies/core/2026.1",
+    "https://example.org/ontologies/people/2026.2"
+  ],
+  "depth": 1,
+  "files": {
+    "https://example.org/ontologies/core/2026.1": "core/core-2026.1.ttl",
+    "https://example.org/ontologies/people/2026.2": "domains/people-2026.2.ttl"
+  },
+  "exit": 0
+}

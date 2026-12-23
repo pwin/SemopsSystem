@@ -1,0 +1,422 @@
+@prefix : <https://example.org/ontologies/modules/gist-hr#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xml: <http://www.w3.org/XML/1998/namespace> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@base <https://example.org/ontologies/modules/gist-hr> .
+
+<https://example.org/ontologies/modules/gist-hr> rdf:type owl:Ontology ;
+                                                  owl:versionIRI <https://example.org/ontologies/modules/gist-hr/2026.1> ;
+                                                  rdfs:comment "A STAR module of https://w3id.org/semanticarts/ontology/gistCore14.1.0 for 2 seed terms, cut by ROBOT." ;
+                                                  rdfs:label "gistCore14.1.0 STAR module" ;
+                                                  owl:versionInfo "2026.1" ;
+                                                  <http://www.w3.org/ns/prov#wasDerivedFrom> <https://w3id.org/semanticarts/ontology/gistCore14.1.0> .
+
+#################################################################
+#    Annotation properties
+#################################################################
+
+###  http://www.w3.org/2004/02/skos/core#definition
+<http://www.w3.org/2004/02/skos/core#definition> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#editorialNote
+<http://www.w3.org/2004/02/skos/core#editorialNote> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#example
+<http://www.w3.org/2004/02/skos/core#example> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#prefLabel
+<http://www.w3.org/2004/02/skos/core#prefLabel> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/2004/02/skos/core#scopeNote
+<http://www.w3.org/2004/02/skos/core#scopeNote> rdf:type owl:AnnotationProperty .
+
+
+###  http://www.w3.org/ns/prov#wasDerivedFrom
+<http://www.w3.org/ns/prov#wasDerivedFrom> rdf:type owl:AnnotationProperty .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/domainIncludes
+<https://w3id.org/semanticarts/ns/ontology/gist/domainIncludes> rdf:type owl:AnnotationProperty .
+
+
+#################################################################
+#    Object Properties
+#################################################################
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/hasAccuracy
+<https://w3id.org/semanticarts/ns/ontology/gist/hasAccuracy> rdf:type owl:ObjectProperty ,
+                                                                      owl:FunctionalProperty ;
+                                                             rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/Magnitude> ;
+                                                             rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                             rdfs:seeAlso "https://en.wikipedia.org/wiki/Accuracy_and_precision"^^xsd:anyURI ;
+                                                             <http://www.w3.org/2004/02/skos/core#definition> "Relates a magnitude to another magnitude that describes its accuracy." ;
+                                                             <http://www.w3.org/2004/02/skos/core#example> "Temperature accurate to tenth of a degree C; length accurate to the nearest centimeter." ;
+                                                             <http://www.w3.org/2004/02/skos/core#prefLabel> "has accuracy" ;
+                                                             <http://www.w3.org/2004/02/skos/core#scopeNote> """gist uses the ISO-5725 definition of accuracy, which is a combination of trueness (a measure of systemic error) and precision (a measure of random error). The accuracy of a measurement method describes how close its measurements are to actual values. Similarly, the accuracy of an individual measurement is its likely closeness to the actual value. When we say a temperature measurement is accurate to within a tenth of a degree, it means with a certain probability such as 95%.
+
+Note that the unit of measure of the accuracy has to be compatible with the unit of measure of the original magnitude (e.g. something measured in meters could have an accuracy in terms of millimeters or any other unit that measures distance).""" ;
+                                                             <https://w3id.org/semanticarts/ns/ontology/gist/domainIncludes> <https://w3id.org/semanticarts/ns/ontology/gist/Magnitude> .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/hasAspect
+<https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> rdf:type owl:ObjectProperty ,
+                                                                    owl:FunctionalProperty ;
+                                                           rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                           rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                           <http://www.w3.org/2004/02/skos/core#definition> "Relates a magnitude to its aspect (measurable characteristic)." ;
+                                                           <http://www.w3.org/2004/02/skos/core#prefLabel> "has aspect" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/hasBiologicalParent
+<https://w3id.org/semanticarts/ns/ontology/gist/hasBiologicalParent> rdf:type owl:ObjectProperty ;
+                                                                     rdfs:domain <https://w3id.org/semanticarts/ns/ontology/gist/LivingThing> ;
+                                                                     rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/LivingThing> ;
+                                                                     rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                                     <http://www.w3.org/2004/02/skos/core#definition> "Relates a living thing to its biological parent." ;
+                                                                     <http://www.w3.org/2004/02/skos/core#prefLabel> "has biological parent" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude
+<https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude> rdf:type owl:ObjectProperty ;
+                                                              rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/Magnitude> ;
+                                                              rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                              <http://www.w3.org/2004/02/skos/core#definition> "Relates a thing to a magnitude." ;
+                                                              <http://www.w3.org/2004/02/skos/core#example> "A car or model of car has magnitudes for length, width, weight, average miles per gallon, etc." ;
+                                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "has magnitude" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/hasUnitOfMeasure
+<https://w3id.org/semanticarts/ns/ontology/gist/hasUnitOfMeasure> rdf:type owl:ObjectProperty ;
+                                                                  rdfs:domain <https://w3id.org/semanticarts/ns/ontology/gist/Magnitude> ;
+                                                                  rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> ;
+                                                                  rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                                  <http://www.w3.org/2004/02/skos/core#definition> "Relates a magnitude to its unit of measure." ;
+                                                                  <http://www.w3.org/2004/02/skos/core#example> "The magnitude 87 inches of height has unit of measure inches." ;
+                                                                  <http://www.w3.org/2004/02/skos/core#prefLabel> "has unit of measure" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/isMadeUpOf
+<https://w3id.org/semanticarts/ns/ontology/gist/isMadeUpOf> rdf:type owl:ObjectProperty ;
+                                                            rdfs:range <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance> ;
+                                                            rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                            <http://www.w3.org/2004/02/skos/core#definition> "Relates something to a substance that it is made up of." ;
+                                                            <http://www.w3.org/2004/02/skos/core#example> "A vase is made of clay; water is made up of hydrogen and oxygen." ;
+                                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "is made up of" .
+
+
+#################################################################
+#    Data properties
+#################################################################
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/atDateTime
+<https://w3id.org/semanticarts/ns/ontology/gist/atDateTime> rdf:type owl:DatatypeProperty ;
+                                                            rdfs:range xsd:dateTime ;
+                                                            rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                            <http://www.w3.org/2004/02/skos/core#definition> "The date and time at which something did or will occur, with variants for precision, start and end, and actual vs. planned." ;
+                                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "at date time" ;
+                                                            <http://www.w3.org/2004/02/skos/core#scopeNote> """This is the top level property for asserting time, and is not expected to be asserted directly.
+
+The subproperties allow the ontologist to do three things:
+1) Distinguish start and end times.
+2) Indicate whether a time is planned or actual. This is useful for everything from project management to calendar appointments and the like. It is also useful for date effectivities; i.e., something valid up to a planned date).
+3) Distinguish varying levels of precision; sort of a simple version of the Allen functions.
+
+All datetimes are of the same format: '2021-06-01T08:03:27.12324-6:00'^^xsd:dateTime. This is compatible with and a subset of ISO 8601.
+
+Time zone offset, such as -6:00 (of which there are a few dozen) is recognized in the date itself, as shown. The actual time zone standard (of which there are 131) may optionally be attached to the event or other object itself.
+
+There will be many historical dates that do not have a time zone offset (e.g., Lincoln's birthday, as well as about 75% of all legacy systems), and in that case the offset can be omitted.
+
+The conventions for precision that are repeated in each property name are as follows:
+	- *DateTime is an abstraction over the various precisions of its subproperties.
+	- *Date refers to a calendar date (e.g., birthdays and invoice dates) and is assumed to have precision of one day. Time zone offset is allowed.
+	- *Minute refers to clock time; e.g., a meeting will start at 9:15 with a timezone offset. Precision is assumed to have precision of one minute.
+	- *Microsecond refers to system time, and it will be as precise as the system can supply; typically at least milliseconds, sometime microseconds.
+""" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/birthDate
+<https://w3id.org/semanticarts/ns/ontology/gist/birthDate> rdf:type owl:DatatypeProperty ;
+                                                           rdfs:subPropertyOf <https://w3id.org/semanticarts/ns/ontology/gist/startDateTime> ;
+                                                           rdfs:range xsd:dateTime ;
+                                                           rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                           <http://www.w3.org/2004/02/skos/core#definition> "The date some living thing was or will be born, with precision of one day." ;
+                                                           <http://www.w3.org/2004/02/skos/core#example> "'2021-06-01T00:00:00-06:00'^^xsd:dateTime" ;
+                                                           <http://www.w3.org/2004/02/skos/core#prefLabel> "birth date" ;
+                                                           <http://www.w3.org/2004/02/skos/core#scopeNote> "This is a subproperty of gist:startDateTime rather than gist:actualStartDate because some living things have yet to be born. This property refers to a calendar date and is assumed to precision of one day (time zone offset is allowed). It is recommended to zero out the hours through microseconds to avoid spurious precision. Implementations requiring a birthdate to the minute can define a subproperty." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/numericValue
+<https://w3id.org/semanticarts/ns/ontology/gist/numericValue> rdf:type owl:DatatypeProperty ;
+                                                              rdfs:range [ rdf:type rdfs:Datatype ;
+                                                                           owl:unionOf ( xsd:byte
+                                                                                         xsd:decimal
+                                                                                         xsd:double
+                                                                                         xsd:float
+                                                                                         xsd:int
+                                                                                         xsd:integer
+                                                                                         xsd:long
+                                                                                         xsd:negativeInteger
+                                                                                         xsd:nonNegativeInteger
+                                                                                         xsd:nonPositiveInteger
+                                                                                         xsd:positiveInteger
+                                                                                         xsd:short
+                                                                                         xsd:unsignedByte
+                                                                                         xsd:unsignedInt
+                                                                                         xsd:unsignedLong
+                                                                                         xsd:unsignedShort
+                                                                                         owl:rational
+                                                                                         owl:real
+                                                                                       )
+                                                                         ] ;
+                                                              rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                              <http://www.w3.org/2004/02/skos/core#definition> "The actual value of a magnitude." ;
+                                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "numeric value" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/startDateTime
+<https://w3id.org/semanticarts/ns/ontology/gist/startDateTime> rdf:type owl:DatatypeProperty ;
+                                                               rdfs:subPropertyOf <https://w3id.org/semanticarts/ns/ontology/gist/atDateTime> ;
+                                                               rdfs:range xsd:dateTime ;
+                                                               rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                               <http://www.w3.org/2004/02/skos/core#definition> "The date and time that something starts." ;
+                                                               <http://www.w3.org/2004/02/skos/core#prefLabel> "start date time" ;
+                                                               <http://www.w3.org/2004/02/skos/core#scopeNote> "This property is neutral along two dimensions: precision (e.g., day, second, millisecond) and actual vs. planned. As such, it will generally not be asserted directly except in special cases (e.g., for time intervals)." ,
+                                                                                                               "Values of predicates with different precisions can be compared since they are all formally xsd:datetimes." .
+
+
+#################################################################
+#    Classes
+#################################################################
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/Aspect
+<https://w3id.org/semanticarts/ns/ontology/gist/Aspect> rdf:type owl:Class ;
+                                                        rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                        <http://www.w3.org/2004/02/skos/core#definition> "A measurable characteristic." ;
+                                                        <http://www.w3.org/2004/02/skos/core#example> "Length, weight, cost, cycle time, defect rate, wheelbase, billing rate." ;
+                                                        <http://www.w3.org/2004/02/skos/core#prefLabel> "Aspect" ;
+                                                        <http://www.w3.org/2004/02/skos/core#scopeNote> "Depending on implementation, every aspect should be related to a unit group either directly or through a broader aspect. For example, angle of incidence could be related to the broader concept of angle, which in turn is related to a unit group, or it could be related directly to the unit group without the hierarchical relationship." ,
+                                                                                                        "Rule of thumb: use the least specific aspect that serves the intended purpose, increasing specificity only when required (e.g., to distinguish between two magnitudes attached to the same object)." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/LivingThing
+<https://w3id.org/semanticarts/ns/ontology/gist/LivingThing> rdf:type owl:Class ;
+                                                             owl:equivalentClass [ owl:intersectionOf ( <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalIdentifiableItem>
+                                                                                                        [ rdf:type owl:Restriction ;
+                                                                                                          owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasBiologicalParent> ;
+                                                                                                          owl:someValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/LivingThing>
+                                                                                                        ]
+                                                                                                        [ rdf:type owl:Restriction ;
+                                                                                                          owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/birthDate> ;
+                                                                                                          owl:cardinality "1"^^xsd:nonNegativeInteger
+                                                                                                        ]
+                                                                                                      ) ;
+                                                                                   rdf:type owl:Class
+                                                                                 ] ;
+                                                             rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                             <http://www.w3.org/2004/02/skos/core#definition> "Something that is currently, or at some point in time was, alive." ;
+                                                             <http://www.w3.org/2004/02/skos/core#example> "A cat, a mushroom, a tree." ,
+                                                                                                           "Negative examples: fictional life forms such as unicorns or Mickey Mouse." ;
+                                                             <http://www.w3.org/2004/02/skos/core#prefLabel> "Living Thing" ;
+                                                             <http://www.w3.org/2004/02/skos/core#scopeNote> "Not all life forms have exactly two parents, so the restriction only specifies a minimum of one." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/Magnitude
+<https://w3id.org/semanticarts/ns/ontology/gist/Magnitude> rdf:type owl:Class ;
+                                                           owl:equivalentClass [ owl:intersectionOf ( [ rdf:type owl:Restriction ;
+                                                                                                        owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> ;
+                                                                                                        owl:someValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/Aspect>
+                                                                                                      ]
+                                                                                                      [ rdf:type owl:Restriction ;
+                                                                                                        owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasUnitOfMeasure> ;
+                                                                                                        owl:someValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure>
+                                                                                                      ]
+                                                                                                      [ rdf:type owl:Restriction ;
+                                                                                                        owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/numericValue> ;
+                                                                                                        owl:someValuesFrom rdfs:Literal
+                                                                                                      ]
+                                                                                                    ) ;
+                                                                                 rdf:type owl:Class
+                                                                               ] ;
+                                                           owl:disjointWith <https://w3id.org/semanticarts/ns/ontology/gist/Organization> ,
+                                                                            <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalIdentifiableItem> ,
+                                                                            <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance> ,
+                                                                            <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> ;
+                                                           rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                           rdfs:seeAlso <https://w3id.org/semanticarts/ns/ontology/gist/hasAccuracy> ;
+                                                           <http://www.w3.org/2004/02/skos/core#definition> "The amount of a measurable characteristic (aspect)." ;
+                                                           <http://www.w3.org/2004/02/skos/core#example> "A model of car could have a wheelbase of 113.2 inches. In this example, the aspect is wheelbase, the unit of measure is inch, and the numeric value is 113.2." ;
+                                                           <http://www.w3.org/2004/02/skos/core#prefLabel> "Magnitude" ;
+                                                           <http://www.w3.org/2004/02/skos/core#scopeNote> "An accuracy can be assigned to a magnitude using the property has accuracy." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/Organization
+<https://w3id.org/semanticarts/ns/ontology/gist/Organization> rdf:type owl:Class ;
+                                                              owl:disjointWith <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalIdentifiableItem> ,
+                                                                               <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance> ,
+                                                                               <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> ;
+                                                              rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                              <http://www.w3.org/2004/02/skos/core#definition> "A structured entity formed to achieve specific goals, typically involving members with defined roles." ;
+                                                              <http://www.w3.org/2004/02/skos/core#example> "Legal entities like companies; non-legal entities like clubs, committees, or departments." ;
+                                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "Organization" ;
+                                                              <http://www.w3.org/2004/02/skos/core#scopeNote> "Not all organizations have members, e.g. shell companies." ,
+                                                                                                              "While typically the members of organizations are people, in some cases they are other organizations; e.g., the members of the United Nations are country governments." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/Person
+<https://w3id.org/semanticarts/ns/ontology/gist/Person> rdf:type owl:Class ;
+                                                        owl:equivalentClass [ owl:intersectionOf ( <https://w3id.org/semanticarts/ns/ontology/gist/LivingThing>
+                                                                                                   [ rdf:type owl:Restriction ;
+                                                                                                     owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasBiologicalParent> ;
+                                                                                                     owl:someValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/Person>
+                                                                                                   ]
+                                                                                                 ) ;
+                                                                              rdf:type owl:Class
+                                                                            ] ;
+                                                        rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                                          owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasBiologicalParent> ;
+                                                                          owl:allValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/Person>
+                                                                        ] ;
+                                                        rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                        <http://www.w3.org/2004/02/skos/core#definition> "A human being who was or is alive." ;
+                                                        <http://www.w3.org/2004/02/skos/core#example> "Negative example: fictional characters." ;
+                                                        <http://www.w3.org/2004/02/skos/core#prefLabel> "Person" .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/PhysicalIdentifiableItem
+<https://w3id.org/semanticarts/ns/ontology/gist/PhysicalIdentifiableItem> rdf:type owl:Class ;
+                                                                          rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                                                            owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude> ;
+                                                                                            owl:someValuesFrom [ rdf:type owl:Restriction ;
+                                                                                                                 owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> ;
+                                                                                                                 owl:hasValue <https://w3id.org/semanticarts/ns/data/gist/_Aspect_mass>
+                                                                                                               ]
+                                                                                          ] ,
+                                                                                          [ rdf:type owl:Restriction ;
+                                                                                            owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude> ;
+                                                                                            owl:someValuesFrom [ rdf:type owl:Restriction ;
+                                                                                                                 owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> ;
+                                                                                                                 owl:hasValue <https://w3id.org/semanticarts/ns/data/gist/_Aspect_volume>
+                                                                                                               ]
+                                                                                          ] ,
+                                                                                          [ rdf:type owl:Restriction ;
+                                                                                            owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/isMadeUpOf> ;
+                                                                                            owl:someValuesFrom <https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance>
+                                                                                          ] ;
+                                                                          owl:disjointWith <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> ;
+                                                                          rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                                          <http://www.w3.org/2004/02/skos/core#definition> "A discrete physical object which, if subdivided, will result in parts that are distinguishable in nature from the whole and in general also from the other parts." ;
+                                                                          <http://www.w3.org/2004/02/skos/core#example> "A laptop, a physical book, a car, a building, a landmark (such as a tree stump with an etched marking to denote a campsite)." ;
+                                                                          <http://www.w3.org/2004/02/skos/core#prefLabel> "Physical Identifiable Item" ;
+                                                                          <http://www.w3.org/2004/02/skos/core#scopeNote> "This concept generally corresponds to count nouns in English. By contrast, physical substances, such as an amount of water, flour, or sand, are mass nouns. Physical identifiable items are made up of physical substances; e.g., a cake is made up of butter, flour, and sugar; a statue is made of bronze. If you divide a physical substance such as an amount of water into parts, you have two amounts of water otherwise indistinguishable from one another; if you divide a physical identifiable item such as a computer into parts, each part is different from the whole." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance
+<https://w3id.org/semanticarts/ns/ontology/gist/PhysicalSubstance> rdf:type owl:Class ;
+                                                                   rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                                                     owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude> ;
+                                                                                     owl:someValuesFrom [ rdf:type owl:Restriction ;
+                                                                                                          owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> ;
+                                                                                                          owl:hasValue <https://w3id.org/semanticarts/ns/data/gist/_Aspect_mass>
+                                                                                                        ]
+                                                                                   ] ,
+                                                                                   [ rdf:type owl:Restriction ;
+                                                                                     owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasMagnitude> ;
+                                                                                     owl:someValuesFrom [ rdf:type owl:Restriction ;
+                                                                                                          owl:onProperty <https://w3id.org/semanticarts/ns/ontology/gist/hasAspect> ;
+                                                                                                          owl:hasValue <https://w3id.org/semanticarts/ns/data/gist/_Aspect_volume>
+                                                                                                        ]
+                                                                                   ] ;
+                                                                   owl:disjointWith <https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> ;
+                                                                   rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                                   <http://www.w3.org/2004/02/skos/core#definition> "An undifferentiated amount of physical material which, when subdivided, results in each part being indistinguishable in nature from the whole and from every other part." ;
+                                                                   <http://www.w3.org/2004/02/skos/core#example> "An amount of water, penicillin, sand, or gold." ,
+                                                                                                                 "Negative example: the concept of gold." ;
+                                                                   <http://www.w3.org/2004/02/skos/core#prefLabel> "Physical Substance" ;
+                                                                   <http://www.w3.org/2004/02/skos/core#scopeNote> "An instance of this class has weight and takes up space. We mean the physical gold in a ring, not the concept of gold that shows up in the periodic table. The latter would be an instance of gist:KnowledgeConcept." ,
+                                                                                                                   "This concept generally corresponds to mass nouns in English. By contrast, instances of gist:PhysicalIdentifiableItem, such as a computer, book, or car, are count nouns. Physical identifiable items are made up of physical substances; e.g., a cake is made up of butter, flour, and sugar; a ring is made of gold. If you divide a physical substance such as an amount of water into parts, you have different amounts of water otherwise indistinguishable from one another; if you divide a physical identifiable item such as a computer into parts, each part will be distinguishable from the original whole." .
+
+
+###  https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure
+<https://w3id.org/semanticarts/ns/ontology/gist/UnitOfMeasure> rdf:type owl:Class ;
+                                                               rdfs:isDefinedBy <https://w3id.org/semanticarts/ontology/gistCore14.1.0> ;
+                                                               <http://www.w3.org/2004/02/skos/core#definition> "A standard amount used to measure or specify things." ;
+                                                               <http://www.w3.org/2004/02/skos/core#example> "An acre is a unit for measuring area." ;
+                                                               <http://www.w3.org/2004/02/skos/core#prefLabel> "Unit of Measure" .
+
+
+#################################################################
+#    Individuals
+#################################################################
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_altitude
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_altitude> rdf:type owl:NamedIndividual ,
+                                                                       <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                              <http://www.w3.org/2004/02/skos/core#definition> "The aspect altitude." ;
+                                                              <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "altitude" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_area
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_area> rdf:type owl:NamedIndividual ,
+                                                                   <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                          <http://www.w3.org/2004/02/skos/core#definition> "The aspect area." ;
+                                                          <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                          <http://www.w3.org/2004/02/skos/core#prefLabel> "area" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_duration
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_duration> rdf:type owl:NamedIndividual ,
+                                                                       <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                              <http://www.w3.org/2004/02/skos/core#definition> "The aspect duration." ;
+                                                              <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "duration" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_financial_balance
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_financial_balance> rdf:type owl:NamedIndividual ,
+                                                                                <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                                       <http://www.w3.org/2004/02/skos/core#definition> "The aspect financial balance." ;
+                                                                       <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                                       <http://www.w3.org/2004/02/skos/core#prefLabel> "balance" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_mass
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_mass> rdf:type owl:NamedIndividual ,
+                                                                   <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                          <http://www.w3.org/2004/02/skos/core#definition> "The aspect mass." ;
+                                                          <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                          <http://www.w3.org/2004/02/skos/core#prefLabel> "mass" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_monetary_value
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_monetary_value> rdf:type owl:NamedIndividual ,
+                                                                             <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                                    <http://www.w3.org/2004/02/skos/core#definition> "The aspect monetary value." ;
+                                                                    <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                                    <http://www.w3.org/2004/02/skos/core#prefLabel> "monetary value" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_probability
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_probability> rdf:type owl:NamedIndividual ,
+                                                                          <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                                 <http://www.w3.org/2004/02/skos/core#definition> "The aspect probability." ;
+                                                                 <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                                 <http://www.w3.org/2004/02/skos/core#prefLabel> "probability" .
+
+
+###  https://w3id.org/semanticarts/ns/data/gist/_Aspect_volume
+<https://w3id.org/semanticarts/ns/data/gist/_Aspect_volume> rdf:type owl:NamedIndividual ,
+                                                                     <https://w3id.org/semanticarts/ns/ontology/gist/Aspect> ;
+                                                            <http://www.w3.org/2004/02/skos/core#definition> "The aspect volume." ;
+                                                            <http://www.w3.org/2004/02/skos/core#editorialNote> "This instance has been duplicated from reference data so it can be used in property restrictions." ;
+                                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "volume" .
+
+
+###  Generated by the OWL API (version 4.5.29) https://github.com/owlcs/owlapi
