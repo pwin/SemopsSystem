@@ -20,8 +20,8 @@ The findings are the ones `ontology-suite check` reports with the same `--engine
 queries on HOLOS, the shapes on the SHACL engine, or both), held to the suite's
 own output by `tests/parity.rs`. `semops check` is the command-line front end.
 
-The registry lists every check the suite and the VS Code extension know, and 8 of the 61
-do not run here: they need a DL reasoner, or TARQL queries.
+The registry lists every check the suite and the VS Code extension know, and 5 of the 61
+do not run here: they read TARQL queries.
 `REA-005` and `REA-006` run from the OWL 2 RL closure HOLOS computes (`run::reasoning`), and
 `REA-010` to `REA-012` from the OWL 2 profile report of `holos-owl` (`run::profile`). Five more, `CNF-001` to `CNF-005`,
 compare a data graph with an ontology's declarations, and run when the two are given apart

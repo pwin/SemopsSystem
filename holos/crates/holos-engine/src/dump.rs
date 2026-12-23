@@ -27,6 +27,25 @@ use std::path::{Path, PathBuf};
 /// every named graph.
 const EVERY_QUAD: &str = "SELECT * WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }";
 
+/// Whether any statement `view` can see has a triple term as its object, the only place RDF
+/// 1.2 puts one.
+const ANY_TRIPLE_TERM: &str =
+    "ASK { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } FILTER (isTRIPLE(?o)) }";
+
+/// The version announcement RDF 1.2 Turtle and `TriG` define (pwin/SemopsSystem#120).
+pub const VERSION_LINE: &str = "VERSION \"1.2\"\n";
+
+/// Whether a document in `format` should start with [`VERSION_LINE`]: a Turtle or `TriG`
+/// document that holds a triple term. The line is optional, and a document without one
+/// announces nothing; but it exists so that an RDF 1.1 parser meeting RDF 1.2 syntax fails
+/// with a clear error, about the version, rather than at the first `<<(`. Only a document
+/// that needs RDF 1.2 says so, so a graph without triple terms is still written as RDF 1.1
+/// can read it.
+#[must_use]
+pub fn announces_version(format: RdfFormat, has_triple_term: bool) -> bool {
+    has_triple_term && matches!(format, RdfFormat::Turtle | RdfFormat::TriG)
+}
+
 /// Writes every quad `view` can see to `writer` in `format`.
 ///
 /// Returns the number of quads written and the writer, finished: whatever the format needs at
@@ -54,8 +73,19 @@ pub fn write_prefixed<W: Write>(
     view: &DatasetView<'_>,
     format: RdfFormat,
     prefixes: &[(String, String)],
-    writer: W,
+    mut writer: W,
 ) -> Result<(u64, W), EngineError> {
+    // A dump streams, so whether it will hold a triple term is asked first. Only for the
+    // formats that announce a version, so an N-Quads backup pays nothing.
+    if matches!(format, RdfFormat::Turtle | RdfFormat::TriG) {
+        let has = matches!(
+            Engine::query(view, ANY_TRIPLE_TERM, None)?,
+            QueryResults::Boolean(true)
+        );
+        if announces_version(format, has) {
+            writer.write_all(VERSION_LINE.as_bytes())?;
+        }
+    }
     let QueryResults::Solutions(solutions) = Engine::query(view, EVERY_QUAD, None)? else {
         return Err(EngineError::BadRequest(
             "the dump query did not return solutions".to_owned(),
@@ -236,6 +266,47 @@ fn partial_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Every quad `view` can see, in RDFC-1.0 canonical N-Quads, blank nodes relabelled with
+/// `hash` (see [`crate::canonical`]): the same text for the same dataset however it was
+/// loaded, so its digest identifies the store's contents.
+///
+/// # Errors
+///
+/// [`EngineError::BadRequest`] for a store with an RDF 1.2 triple term, which RDFC-1.0 does
+/// not define; otherwise a failure reading the store.
+pub fn canonical(
+    view: &DatasetView<'_>,
+    hash: crate::canonical::Hash,
+) -> Result<String, EngineError> {
+    let QueryResults::Solutions(solutions) = Engine::query(view, EVERY_QUAD, None)? else {
+        return Err(EngineError::BadRequest(
+            "the dump query did not return solutions".to_owned(),
+        ));
+    };
+    let mut quads = Vec::new();
+    for solution in solutions {
+        let solution = solution?;
+        let (Some(s), Some(Term::NamedNode(p)), Some(o)) =
+            (solution.get("s"), solution.get("p"), solution.get("o"))
+        else {
+            continue;
+        };
+        let subject = match s {
+            Term::NamedNode(n) => NamedOrBlankNode::NamedNode(n.clone()),
+            Term::BlankNode(b) => NamedOrBlankNode::BlankNode(b.clone()),
+            _ => continue,
+        };
+        let graph_name = match solution.get("g") {
+            Some(Term::NamedNode(n)) => GraphName::NamedNode(n.clone()),
+            Some(Term::BlankNode(b)) => GraphName::BlankNode(b.clone()),
+            _ => GraphName::DefaultGraph,
+        };
+        quads.push(Quad::new(subject, p.clone(), o.clone(), graph_name));
+    }
+    crate::canonical::canonical_nquads(quads.iter().map(Quad::as_ref), hash)
+        .map_err(|e| EngineError::BadRequest(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,5 +338,35 @@ mod tests {
         for format in [RdfFormat::Turtle, RdfFormat::NTriples, RdfFormat::TriG] {
             assert!(write(&view, format, Vec::new()).is_ok(), "{format:?}");
         }
+    }
+
+    fn dump(data: &str, format: RdfFormat) -> String {
+        let mut engine = crate::Engine::new();
+        engine
+            .bulk_load(data.as_bytes(), RdfFormat::NTriples, None)
+            .expect("load");
+        let session = Session::unrestricted(engine.store()).expect("session");
+        let view = engine.view(&session);
+        let (_, bytes) = write(&view, format, Vec::new()).expect("dump");
+        String::from_utf8(bytes).expect("utf-8")
+    }
+
+    #[test]
+    fn turtle_and_trig_with_a_triple_term_announce_rdf_1_2() {
+        let reified = "<urn:a> <urn:said> <<( <urn:s> <urn:p> <urn:o> )>> .\n";
+        for format in [RdfFormat::Turtle, RdfFormat::TriG] {
+            let text = dump(reified, format);
+            assert!(text.starts_with(VERSION_LINE), "{format:?}: {text}");
+            // And it reads back.
+            let back: Vec<_> = oxrdfio::RdfParser::from_format(format)
+                .for_slice(text.as_bytes())
+                .collect::<Result<_, _>>()
+                .expect("reads back");
+            assert_eq!(back.len(), 1);
+        }
+        // A graph RDF 1.1 can hold announces nothing; nor does a line-based format.
+        assert!(!dump("<urn:a> <urn:p> <urn:o> .\n", RdfFormat::Turtle).contains("VERSION"));
+        assert!(!dump(reified, RdfFormat::NTriples).contains("VERSION"));
+        assert!(!dump(reified, RdfFormat::NQuads).contains("VERSION"));
     }
 }

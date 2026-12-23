@@ -69,11 +69,15 @@ class Mapping:
         bind_empty_strings: bool = False,
         split: list[tuple[str, str, str]] | None = None,
         strict: bool = True,
+        normalize: bool = False,
+        test: int | None = None,
     ) -> str | None:
         """Maps a CSV file (read the way oxi-gen reads it) and writes the RDF to `output`,
         or returns it as text when `output` is None. Each `split` (column, new column,
-        separator) repeats a row once per part of the column, as `--split` does. Rows left
-        out are listed in a ValueError once the rest is written, unless `strict` is False."""
+        separator) repeats a row once per part of the column, as `--split` does. `normalize`
+        upper-cases the column names, as `-n/--normalize` does, and `test` maps only the
+        first that many rows, as `--test N` does. Rows left out are listed in a ValueError
+        once the rest is written, unless `strict` is False."""
 
 def bottr(
     library: list[_Path],

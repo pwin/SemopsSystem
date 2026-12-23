@@ -74,6 +74,10 @@ enum Command {
     /// Write a store out as RDF (holos dump).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Dump(Forward),
+    /// Write RDF files in RDFC-1.0 canonical N-Quads, or their dataset hash (holos
+    /// canonicalize).
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Canonicalize(Forward),
     /// Checkpoint a store (holos backup). With `--to <blob URL>`, upload the checkpoint.
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Backup(Forward),
@@ -128,8 +132,13 @@ enum Command {
     /// major change; adding or widening is minor; changing only labels and comments is a
     /// patch. Imports are not followed: each file is compared as it stands.
     ///
-    /// Exit status: 0, or 1 when the bump is at or above --fail-on; 2 when a file cannot be
-    /// read.
+    /// The release's version claims are checked against the change: an
+    /// owl:backwardCompatibleWith when the change is major, an owl:versionInfo that is not
+    /// the version in owl:versionIRI, and a version number that moved by less than the change
+    /// calls for, or went backwards.
+    ///
+    /// Exit status: 0, or 1 when the bump is at or above --fail-on, or, with --fail-on given,
+    /// a version claim is not borne out; 2 when a file cannot be read.
     Diff {
         /// The earlier version.
         old: PathBuf,
@@ -230,6 +239,12 @@ enum Command {
         /// checks that have only a query.
         #[arg(long, value_enum, default_value_t = EngineArg::Both)]
         engine: EngineArg,
+        /// Add a closure to the graph before the checks run: RDFS's, or OWL 2 RL's (which
+        /// includes RDFS's). The checks then see what follows as well as what is said, so
+        /// REA-001's disjointness and a domain's types count inferred memberships. The
+        /// default, none, checks the asserted triples, as the Ontology Quality Suite does.
+        #[arg(long, value_enum, default_value_t = InferenceArg::None)]
+        inference: InferenceArg,
         /// Write the report here rather than to standard output.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -237,6 +252,24 @@ enum Command {
         #[arg(long)]
         list: bool,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum InferenceArg {
+    None,
+    Rdfs,
+    #[value(name = "owl-rl")]
+    OwlRl,
+}
+
+impl From<InferenceArg> for run::Inference {
+    fn from(inference: InferenceArg) -> Self {
+        match inference {
+            InferenceArg::None => Self::None,
+            InferenceArg::Rdfs => Self::Rdfs,
+            InferenceArg::OwlRl => Self::OwlRl,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -303,6 +336,7 @@ struct Options {
     stringency: Option<String>,
     out: Option<PathBuf>,
     engine: run::Engine,
+    inference: run::Inference,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -414,6 +448,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
         Command::Map(f) => ("map", f),
         Command::Stats(f) => ("stats", f),
         Command::Dump(f) => ("dump", f),
+        Command::Canonicalize(f) => ("canonicalize", f),
         Command::Backup(f) => ("backup", f),
         Command::Compact(f) => ("compact", f),
         Command::Entail(f) => ("entail", f),
@@ -562,10 +597,26 @@ fn diff(
     out: Option<PathBuf>,
 ) -> Result<ExitCode> {
     use semops_checks::diff::{self, Bump};
-    let (d, bump) = diff::diff(&run::load(&[old])?, &run::load(&[new])?);
+    let (old_triples, new_triples) = (run::load(&[old])?, run::load(&[new])?);
+    let (d, bump) = diff::diff(&old_triples, &new_triples);
+    let problems = diff::check_claims(
+        &diff::claims(&old_triples),
+        &diff::claims(&new_triples),
+        bump,
+    );
     let mut text = match format {
-        DiffFormat::Text => diff::report(&d, bump, &old.to_string_lossy(), &new.to_string_lossy()),
-        DiffFormat::Json => serde_json::to_string_pretty(&diff::to_json(&d, bump))?,
+        DiffFormat::Text => diff::report_with_claims(
+            &d,
+            bump,
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &problems,
+        ),
+        DiffFormat::Json => {
+            let mut json = diff::to_json(&d, bump);
+            json["version_claims"] = diff::claims_json(&problems);
+            serde_json::to_string_pretty(&json)?
+        }
     };
     text.push('\n');
     match out {
@@ -580,11 +631,13 @@ fn diff(
         DiffFailOn::Patch => Some(Bump::Patch),
         DiffFailOn::Never => None,
     };
-    Ok(if threshold.is_some_and(|t| bump >= t) {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(
+        if threshold.is_some_and(|t| bump >= t) || (threshold.is_some() && !problems.is_empty()) {
+            ExitCode::from(1)
+        } else {
+            ExitCode::SUCCESS
+        },
+    )
 }
 
 fn repair(
@@ -684,6 +737,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             severity_policy,
             stringency,
             engine,
+            inference,
             out,
             list,
         } => {
@@ -701,6 +755,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     stringency,
                     out,
                     engine: engine.into(),
+                    inference: inference.into(),
                 },
             )
         }
@@ -796,6 +851,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency,
         out,
         engine,
+        inference,
     } = options;
     if files.is_empty() {
         bail!("no files to check");
@@ -809,12 +865,18 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency.as_deref(),
     )?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
-    let triples = run::load(&paths)?;
+    let mut triples = run::load(&paths)?;
     let mut report = if data.is_empty() {
+        let entailed = run::infer(&triples, inference)?;
+        triples.extend(entailed);
         run::check_with(&triples, registry, &semops_checks::queries(), engine)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
-        let data_triples = run::load(&data_paths)?;
+        let mut data_triples = run::load(&data_paths)?;
+        // The closure of the two together goes with the data: what the ontology's axioms
+        // entail about it is what CNF-001 to CNF-005 compare.
+        let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
+        data_triples.extend(run::infer(&both, inference)?);
         run::check_with_data(
             &triples,
             &data_triples,

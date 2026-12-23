@@ -27,7 +27,7 @@ fn findings_at_the_threshold_fail_the_run() {
     let domain = domain.to_str().expect("path");
     let (code, stdout, _) = semops(&["check", domain]);
     assert_eq!(code, 1, "domain.ttl has violations");
-    assert!(stdout.contains("68 findings:"), "{stdout}");
+    assert!(stdout.contains("70 findings:"), "{stdout}");
     let (code, _, _) = semops(&["check", domain, "--fail-on", "never"]);
     assert_eq!(code, 0);
 }
@@ -133,7 +133,7 @@ fn json_and_csv_carry_every_finding() {
     ];
     let (_, json, _) = semops(&["check", files[0], files[1], "--format", "json"]);
     let findings: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a JSON array");
-    assert_eq!(findings.len(), 15);
+    assert_eq!(findings.len(), 16);
     assert!(findings.iter().all(|f| f["check_id"].is_string()));
     let (_, csv, _) = semops(&["check", files[0], files[1], "--format", "csv"]);
     let mut lines = csv.lines();
@@ -143,7 +143,7 @@ fn json_and_csv_carry_every_finding() {
             .expect("header")
             .starts_with("check_id,category,title,severity,")
     );
-    assert_eq!(csv.lines().count(), 16);
+    assert_eq!(csv.lines().count(), 17);
 }
 
 #[test]
@@ -154,9 +154,9 @@ fn each_engine_finds_what_the_suite_finds_with_it() {
         let (code, stdout, stderr) = semops(&["check", domain, "--engine", engine]);
         assert_eq!(code, 1, "{engine}: {stderr}");
         let expected = if engine == "shacl" {
-            "58 findings:"
+            "60 findings:"
         } else {
-            "68 findings:"
+            "70 findings:"
         };
         assert!(stdout.contains(expected), "{engine}: {stdout}");
     }
@@ -196,7 +196,7 @@ fn the_registry_can_be_listed() {
         row("CNF-003")
     );
     assert!(
-        stdout.contains("53 run (5 of them only with --data), 8 do not:"),
+        stdout.contains("56 run (5 of them only with --data), 5 do not:"),
         "{stdout}"
     );
     assert!(stdout.contains("  TQL-004, TQL-005: reads the TARQL BIND facts graph"));
@@ -213,8 +213,8 @@ fn junit_skips_the_checks_that_do_not_run() {
     };
     let (_, xml, _) = semops(&["check", domain, "--format", "junit"]);
     assert!(
-        xml.contains("skipped=\"13\""),
-        "the 8 nothing runs, and the 5 that need --data"
+        xml.contains("skipped=\"10\""),
+        "the 5 nothing runs, and the 5 that need --data"
     );
     assert!(case(&xml, "CNF-003").contains("<skipped message=\"compares a data graph"));
     // With the data given apart, CNF runs and only the 8 are skipped.
@@ -228,7 +228,7 @@ fn junit_skips_the_checks_that_do_not_run() {
         "--format",
         "junit",
     ]);
-    assert!(with_data.contains("skipped=\"8\""), "{with_data}");
+    assert!(with_data.contains("skipped=\"5\""), "{with_data}");
     assert!(!case(&with_data, "CNF-003").contains("<skipped"));
     assert!(case(&xml, "TQL-004").contains("<skipped message=\"reads the TARQL BIND facts graph"));
     assert!(
@@ -282,7 +282,7 @@ fn sarif_carries_every_finding_with_a_rule_and_a_place() {
     assert_eq!(rules.len(), 61);
     assert_eq!(run["invocations"][0]["executionSuccessful"], true);
     let results = run["results"].as_array().expect("results");
-    assert_eq!(results.len(), 15, "the same findings --format json gives");
+    assert_eq!(results.len(), 16, "the same findings --format json gives");
     for r in results {
         assert!(["error", "warning", "note"].contains(&r["level"].as_str().expect("level")));
         let rule = r["ruleIndex"].as_u64().expect("a registered rule") as usize;
@@ -339,6 +339,47 @@ fn diff_suggests_a_bump_and_gates_on_it() {
     assert_eq!(value["bump"], "patch");
     let (code, _, stderr) = semops(&["diff", &v1, "no-such-file.ttl"]);
     assert_eq!(code, 2, "{stderr}");
+}
+
+/// #58: a release's version claims, checked against the change.
+#[test]
+fn diff_checks_the_version_claims_and_fails_on_them_when_gating() {
+    let (v1, patch) = (
+        diff_fixture("claims/v1.ttl"),
+        diff_fixture("claims/v2-minor-as-patch.ttl"),
+    );
+    let (code, text, _) = semops(&["diff", &v1, &patch]);
+    assert_eq!(code, 0, "nothing gates without --fail-on");
+    assert!(
+        text.contains("Version claims the change does not bear out:"),
+        "{text}"
+    );
+    // A minor change with a patch-sized version step: under the threshold, but a claim fails.
+    let (code, json, _) = semops(&[
+        "diff",
+        &v1,
+        &patch,
+        "--format",
+        "json",
+        "--fail-on",
+        "major",
+    ]);
+    assert_eq!(code, 1);
+    let value: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    assert_eq!(value["version_claims"][0]["kind"], "version-step");
+    let honest = diff_fixture("claims/v2-minor-honest.ttl");
+    let (code, json, _) = semops(&[
+        "diff",
+        &v1,
+        &honest,
+        "--format",
+        "json",
+        "--fail-on",
+        "major",
+    ]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    assert_eq!(value["version_claims"], serde_json::json!([]));
 }
 
 #[test]
@@ -514,7 +555,7 @@ fn a_run_says_which_checks_it_did_not_run() {
     let domain = domain.to_str().expect("path");
     let (_, _, stderr) = semops(&["check", domain, "--fail-on", "never"]);
     assert!(
-        stderr.contains("48 of the registry's 61 checks ran"),
+        stderr.contains("51 of the registry's 61 checks ran"),
         "{stderr}"
     );
     assert!(
@@ -532,7 +573,46 @@ fn a_run_says_which_checks_it_did_not_run() {
         "never",
     ]);
     assert!(
-        stderr.contains("53 of the registry's 61 checks ran"),
+        stderr.contains("56 of the registry's 61 checks ran"),
         "{stderr}"
     );
+}
+
+/// #57: `--inference` adds a closure before the checks, so REA-001's disjointness sees a type
+/// that only a domain gives.
+#[test]
+fn inference_lets_the_checks_see_what_follows() {
+    let dir = std::env::temp_dir().join(format!("semops-inference-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("o.ttl");
+    std::fs::write(
+        &file,
+        "@prefix ex: <http://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+         ex:A a owl:Class . ex:B a owl:Class . ex:A owl:disjointWith ex:B .
+         ex:p a owl:ObjectProperty ; rdfs:domain ex:A .
+         ex:x a ex:B ; ex:p ex:y .",
+    )
+    .expect("write");
+    let file = file.to_str().expect("path");
+    let rea_001 = |args: &[&str]| -> bool {
+        let mut all = vec!["check", file, "--format", "json", "--fail-on", "never"];
+        all.extend_from_slice(args);
+        let (_, json, _) = semops(&all);
+        let findings: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+        findings
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["check_id"] == "REA-001" && f["focus_node"] == "http://example.org/x")
+    };
+    assert!(
+        !rea_001(&[]),
+        "the asserted triples say only that ex:x is a B"
+    );
+    assert!(
+        rea_001(&["--inference", "rdfs"]),
+        "the domain makes it an A too"
+    );
+    assert!(rea_001(&["--inference", "owl-rl"]));
 }

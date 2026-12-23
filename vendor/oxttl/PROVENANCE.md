@@ -1,7 +1,7 @@
 # Provenance
 
 This is **oxttl 0.2.5** from the [Oxigraph](https://github.com/oxigraph/oxigraph) project, as
-published on [crates.io](https://crates.io/crates/oxttl/0.2.5), with the three changes below.
+published on [crates.io](https://crates.io/crates/oxttl/0.2.5), with the four changes below.
 The workspace `Cargo.toml` puts it in place of the registry crate with `[patch.crates-io]`,
 so `oxrdfio` and every crate here resolve this copy.
 
@@ -127,6 +127,33 @@ recognizer already recovers at the next line. Two cases are as they were, or clo
 The lexer is shared with N3, so an N3 short string left open also ends at its line. The tests
 are the five after the first group in `semops_recovery_tests`, the case added to
 `holos-engine`'s `document` tests, and a `holos-wasm` smoke check.
+
+### SPARQL-style directives: a dot after one, and recovery from one
+
+`src/terse.rs` ([pwin/SemopsSystem#120](https://github.com/pwin/SemopsSystem/issues/120)).
+Written without `@`, `PREFIX`, `BASE` and `VERSION` take no closing `.`, and RDF 1.2 Turtle
+and TriG refuse one. Since most documents start with `@prefix ... .` lines, the dot is an
+easy slip, but upstream reported it as `. is not a valid subject or graph name`, which says
+nothing about the directive. And after an error inside such a directive, recovery skipped to
+the next `.`, which a directive of that form does not have, so the statement after it was
+lost too: after `VERSION 1.2`, unquoted, the `@prefix` line below was skipped, and its prefix
+then reported undeclared.
+
+- A SPARQL-style directive now pushes a state, `SparqlDirectiveEnd`, below its own. A `.`
+  there is reported as `PREFIX takes no closing dot; @prefix ex: <...> . is the form that has
+  one` (and likewise for `BASE` and `VERSION`), and consumed, so the next statement is read
+  with no second error.
+- An error in a directive's terms goes through `directive_error`. In a SPARQL-style
+  directive, recovery ends at the line's end, through the field `after_directive_error`, as
+  after a lexer error that ran to its line. When the token that failed is on a new line (the
+  field `line_jumped`, kept by the wrapper), the directive was left incomplete at its line's
+  end, and the token is read again as the start of the next statement: a bare `VERSION`
+  followed by an `@prefix` line keeps the prefix.
+- A SPARQL-style directive written over several lines, which the grammar allows, is read as
+  before: the line ends only matter after an error.
+
+The tests are the four at the end of `semops_recovery_tests`, the `VERSION` cases under the
+`rdf-12` feature.
 
 ### RDF 1.2's version directive in N-Triples and N-Quads
 

@@ -259,3 +259,19 @@ def test_rows_that_cannot_be_made(tmp_path):
     triples = m.triplify(bad, strict=False)
     assert triples.height == 2 and not triples.filter(pl.col("subject") == "<http://example.com/bo>").height
     assert m.run_csv(csv, format="ntriples", strict=False).count("\n") == 2
+
+
+def test_run_csv_normalizes_column_names_and_takes_a_sample(tmp_path):
+    # The command's -n/--normalize and --test N (#40).
+    csv = tmp_path / "people.csv"
+    csv.write_text("id,name\n1,Ada\n2,Bo\n3,Cy\n")
+    upper = tarka_rdf.Mapping.tarql(
+        "PREFIX ex: <http://example.com/> CONSTRUCT { ?s ex:name ?NAME } "
+        "WHERE { BIND (IRI(CONCAT('http://example.com/p', ?ID)) AS ?s) }"
+    )
+    # Without normalize the columns are id and name, so ?ID and ?NAME bind nothing.
+    assert upper.run_csv(csv, format="ntriples", strict=False).strip() == ""
+    assert upper.run_csv(csv, format="ntriples", normalize=True).count("\n") == 3
+    sample = upper.run_csv(csv, format="ntriples", normalize=True, test=2)
+    assert sample.count("\n") == 2
+    assert "p3" not in sample

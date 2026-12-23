@@ -981,6 +981,29 @@ def test_query_sees_the_entailment_graph_through_default_graph():
         s.query(q, default_graph=[holosdb.BlankNode("g")])
 
 
+def test_the_reads_take_a_list_of_graphs():
+    s = Store()
+    s.load_text(
+        f"@prefix ex: <{EX}> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+        "ex:Dog rdfs:subClassOf ex:Animal . ex:rex a ex:Dog .\n"
+    )
+    s.load_text(f"<{EX}rex> a <{EX}Cat> .", graph=f"{EX}other")
+    s.entail()
+    rex, rdf_type = holosdb.IRI(f"{EX}rex"), f"{RDF_NS}type"
+    both = [holosdb.DEFAULT_GRAPH, holosdb.IRI(ENTAILED)]
+    assert set(s.objects(rex, rdf_type, graph=both)) == {f"{EX}Dog", f"{EX}Animal"}
+    # A tuple works as a list does; other graphs stay out; every graph is still None.
+    assert set(s.objects(rex, rdf_type, graph=tuple(both))) == {f"{EX}Dog", f"{EX}Animal"}
+    assert f"{EX}Cat" in set(s.objects(rex, rdf_type))
+    # A triple in two of the graphs is one triple; a graph the store has never seen adds none.
+    s.add(rex, rdf_type, holosdb.IRI(f"{EX}Animal"))
+    found = s.triples(rex, rdf_type, None, graph=both + [f"{EX}nowhere"])
+    assert len(found) == 2
+    assert s.subjects(rdf_type, holosdb.IRI(f"{EX}Animal"), graph=both) == [f"{EX}rex"]
+    # A str is one graph's IRI, not a sequence of one-letter graphs.
+    assert s.objects(rex, rdf_type, graph=f"{EX}other") == [f"{EX}Cat"]
+
+
 def test_a_str_object_that_reads_as_an_iri_warns_and_stays_a_literal():
     s = Store()
     s.add(f"{EX}rex", f"{RDF_NS}type", f"<{EX}Dog>")
@@ -1207,3 +1230,30 @@ def test_owl_bounds_finds_an_inconsistency():
     assert b["consistency"] == "inconsistent"
     assert "functional data property" in b["lower"]["contradiction"]
     assert "query" not in b
+
+
+def test_canonical_nquads_and_their_hash_identify_the_dataset():
+    # #55: the same restriction, its blank node labelled two ways, is one dataset.
+    turtle = (
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . "
+        ":Parent rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :hasChild ] ."
+    )
+    ntriples = (
+        "_:z <http://www.w3.org/2002/07/owl#onProperty> <https://example.org/hasChild> .\n"
+        "<https://example.org/Parent> <http://www.w3.org/2000/01/rdf-schema#subClassOf> _:z .\n"
+        "_:z <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> "
+        "<http://www.w3.org/2002/07/owl#Restriction> .\n"
+    )
+    a, b = Store(), Store()
+    a.load_text(turtle)
+    b.load_text(ntriples, format="nt")
+    assert a.serialize(format="nquads", canonical=True) == b.serialize(format="nquads", canonical=True)
+    assert "_:c14n0" in a.serialize(format="nquads", canonical=True)
+    assert a.canonical_hash() == b.canonical_hash()
+    assert len(a.canonical_hash("sha384")) == 96
+    with pytest.raises(ValueError, match="nquads"):
+        a.serialize(format="turtle", canonical=True)
+    with pytest.raises(ValueError, match="sha256"):
+        a.canonical_hash("md5")
+

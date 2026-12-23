@@ -211,9 +211,17 @@ jobs:
   # left alone, not replaced: a rebuild is not byte-for-byte the same, and a published
   # checksum must keep matching its download. SHA256SUMS keeps its lines and gains the new
   # archives'.
+  # The tarka Manual's EPUB and A4 PDF, which every page of its web edition links to on the
+  # release (#116). Built by tarka-manual.yml, which also builds them on any change to the
+  # manual.
+  tarka-manual:
+    uses: ./.github/workflows/tarka-manual.yml
+    with:
+      version: ${{ inputs.tag || github.ref_name }}
+
   publish:
     name: publish the release
-    needs: binaries
+    needs: [binaries, tarka-manual]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -228,11 +236,15 @@ jobs:
           pattern: binaries-*
           merge-multiple: true
           path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: tarka-manual
+          path: dist
       - name: Create the release, or add to it
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          notes="The \`semops\` binary for Linux (x86_64, aarch64), macOS (Apple Silicon, Intel) and Windows (x64). It is also holos-server, holos, shacl and tarka when run under those names; the Unix archives include those names as links. Each engine's commands are also built on their own, in the holos-, shacl- and tarka- archives, for anyone who wants one engine. Verify a download against SHA256SUMS. The container image is ${IMAGE}:${version}."
+          notes="The \`semops\` binary for Linux (x86_64, aarch64), macOS (Apple Silicon, Intel) and Windows (x64). It is also holos-server, holos, shacl and tarka when run under those names; the Unix archives include those names as links. Each engine's commands are also built on their own, in the holos-, shacl- and tarka- archives, for anyone who wants one engine. Verify a download against SHA256SUMS. The container image is ${IMAGE}:${version}. The tarka Manual is attached as an EPUB and an A4 PDF."
           cd dist
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             sha256sum * > SHA256SUMS

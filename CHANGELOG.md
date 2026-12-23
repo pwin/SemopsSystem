@@ -86,13 +86,96 @@ and `tarka/`, for their history before the workspace.
     depends on `holos-owl`.
 - `semops check` runs REA-010, REA-011 and REA-012 from the profile report: one Info finding
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
-  shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
-  a DL reasoner.
+  shape.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
   `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
   workspace version, and CI's lint job runs it, so a release cannot move one without the other.
+- The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
+  `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
+  ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,
+  `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
+  no longer loses the types. CI checks the copies against the engines' own stubs, and
+  type-checks a program against the installed wheel.
+- `semops serve`: `default-graph-uri` and `named-graph-uri` in the form body of a URL-encoded
+  `POST /query` scope the query, as SPARQL 1.1 Protocol 2.1.2 puts them there. They were read
+  only from the query string, so a form's dataset was dropped and the query ran over the whole
+  store with no error (#37). Updates already read `using-graph-uri` from the body.
+- tarka in Python: `Mapping.run_csv(..., normalize=False, test=None)` takes the command's
+  `-n/--normalize` (upper-case the column names) and `--test N` (map only the first N rows),
+  so a caller no longer needs `semops map run` as a subprocess for them (#40).
+- RDFC-1.0, the W3C's RDF Dataset Canonicalization (#55). `semops canonicalize` (`holos
+  canonicalize`) writes files as one dataset in canonical N-Quads: blank nodes relabelled
+  `_:c14n0`, `_:c14n1` and so on, one statement per line, sorted. `--hash sha256` or `sha384`
+  writes the dataset's hash, the same however its blank nodes were labelled, which a lock on
+  a closure with OWL restrictions needs. In Python, `Store.serialize(format="nquads",
+  canonical=True)` and `Store.canonical_hash()`.
+  - Tested against the W3C `rdf-canon` suite, which `scripts/fetch-testsuites.sh` now
+    fetches: all 64 evaluation tests byte for byte, the 21 blank-node map tests (one with
+    SHA-384), and the poison dataset, given up on at a time limit (`--time-limit`, 60 s by
+    default).
+  - A dataset with an RDF 1.2 triple term is refused: RDFC-1.0 is defined for RDF 1.1.
+  - The relabelling is oxrdf's RDFC-1.0; `holos_engine::canonical` writes the canonical
+    N-Quads and the hash.
+- `semops check` runs 56 of the registry's 61 checks: REA-020, REA-021 and REA-022, written for
+  an external OWL 2 DL reasoner, now run from HOLOS's own reasoning, under every engine (#57).
+  REA-020 is an inconsistent ontology, found by the lower OWL 2 bound or by OWL 2 EL
+  classification; REA-021 each unsatisfiable class EL classification finds (sound always,
+  complete in OWL 2 EL); REA-022, Info, says what that reasoning left undecided, so the reader
+  knows when a DL reasoner is still worth running. The five TARQL checks are what is left.
+- `semops check --inference rdfs|owl-rl` adds the RDFS or OWL 2 RL closure before the checks
+  run, so REA-001 and the other queries see what follows as well as what is said (#57). With
+  `--data`, the closure of the two together goes with the data. The default stays `none`.
+- `semops diff` checks a release's version claims against the change (#58):
+  - an `owl:backwardCompatibleWith` when the change is major;
+  - an `owl:versionInfo` that names a different version from `owl:versionIRI`;
+  - a version number that moved by less than the change calls for, or went backwards.
+
+  A failed claim is a section of the text report and `version_claims` in the JSON. With
+  `--fail-on` given, it exits 1. The suite's own sections and `diff.json` keys are unchanged.
+- Python: the graph reads (`triples`, `subjects`, `predicates`, `objects`, `value`, `items`)
+  take a list of graphs as `graph`, read as their union, as `query(default_graph=[...])`
+  already did. `graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` is what was
+  asserted and what `entail()` concluded, without other named graphs. This was the last part
+  of #60; `prefixes()` in document order, `query(default_graph=...)` and the warning for an
+  object `str` that reads as an IRI came in 0.34.1 (#64).
+- The tarka Manual's EPUB and A4 PDF are attached to each release, as its README says and as
+  every page of its web edition links (#116). A new workflow, `tarka-manual.yml`, builds the
+  site, the EPUB and the PDF whenever the manual changes. The release calls it with the
+  version, which the title page then shows in place of the build date, and attaches
+  `The-tarka-Manual-vX.Y.Z.epub` and `-A4.pdf`. `build-site.mjs` also builds outside a git
+  checkout, from a source archive, by walking `examples/` when git has no answer.
+- semops-wasm's TypeScript declarations type what were the last `any`s (#117):
+  `Report.results` is `ValidationResult[]`, `check()` returns a `CheckReport` (with `Finding`,
+  and its `severity` parameter is `Record<string, Severity>`), and `listChecks()` returns
+  `CheckInfo[]`. `owlProfile()`, `owlClassify()` and `owlBounds()` return `ProfileReport`,
+  `Classification` and `BoundsReport`. CI's TypeScript host compile uses them all.
+- `entail --entail-profile owl-rl` (and `Store.entail("owl-rl")` in Python and the wasm
+  packages) reports three data contradictions it missed (#118):
+  - two different values for a functional data property (`prp-fp`), such as `1921` and `1923`,
+    or `"a"` and `"b"`;
+  - more values than a data property's maximum cardinality of 1 allows (`cls-maxc2`);
+  - an ill-typed literal such as `"abc"^^xsd:integer` (`dt-not-type`).
+
+  OWL 2 RL's rules would conclude `owl:sameAs` and `owl:differentFrom` between literals, which
+  RDF cannot hold, so the values are compared directly, by value: `1` and `"01"^^xsd:integer`
+  are one value, and so is one instant written in two time zones. HermiT and JFact find the
+  same ontologies inconsistent. `semops check` reports a maximum cardinality broken by data as
+  `REA-006`, and leaves the other two to `LOG-002` and `DAT-001`, which already report them.
+  `holos-owl` gains a public `literal` module, `ill_typed` and `value_key`, which the bounds
+  and the closure share.
+- Turtle and TriG (#120):
+  - A `.` after a SPARQL-style `PREFIX`, `BASE` or `VERSION` is reported as `PREFIX takes no
+    closing dot; @prefix ex: <...> . is the form that has one`, rather than `. is not a valid
+    subject or graph name`. The statement after it is read.
+  - An error inside one of those directives no longer takes the next line: after `VERSION
+    1.2`, unquoted, or a bare `VERSION`, the `@prefix` line below is read, and no spurious
+    "prefix not declared" follows.
+  - A Turtle or TriG document written from a graph with a triple term starts with `VERSION
+    "1.2"`: `holos dump`, `Store.dump()` and `serialize()` in Python, and `serialize()` and
+    `dump()` in the wasm packages. A 1.1 parser then fails on the version rather than at the
+    first `<<(`. A graph RDF 1.1 can hold is written without it.
 
 ## 0.35.0, 10 December 2026
 

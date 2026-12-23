@@ -1486,6 +1486,8 @@ dependencies = [
  "rstar 0.12.2",
  "rustc-hash",
  "semops-functions",
+ "serde_json",
+ "sha2 0.10.9",
  "sparesults",
  "spareval",
  "spargebra",
@@ -1518,6 +1520,7 @@ version = "0.35.0"
 dependencies = [
  "oxrdf",
  "oxrdfio",
+ "oxsdatatypes",
  "rustc-hash",
 ]
 

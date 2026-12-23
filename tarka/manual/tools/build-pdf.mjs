@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { assemble } from './assemble.mjs';
-import { AUTHOR, BUILD, MANUAL, SUBTITLE, TITLE } from './book.mjs';
+import { AUTHOR, BUILD, EDITION, MANUAL, SUBTITLE, TITLE } from './book.mjs';
 
 const PANDOC = process.env.PANDOC || 'C:/Program Files/Pandoc/pandoc.exe';
 const TYPST = process.env.TYPST || 'C:/Program Files/typst/typst.exe';
@@ -73,7 +73,7 @@ const chapters = assemble();
 console.log('[3/4] generating the index');
 const indexMd = buildIndex(chapters);
 
-const date = new Date().toISOString().slice(0, 10);
+const date = EDITION;
 const meta = `---
 title: "${TITLE}"
 subtitle: "${SUBTITLE}"
