@@ -209,6 +209,21 @@ pub fn attribute(findings: &mut [Finding], origins: &Origins) {
         return;
     }
     for f in findings.iter_mut() {
+        // An OWL 2 RL clash: the origins of the triples it rests on.
+        if !f.premises.is_empty() {
+            let found: BTreeSet<String> = f
+                .premises
+                .iter()
+                .flat_map(|t| {
+                    origins.of_triple(&t.subject, t.predicate.as_str(), &[&text(&t.object)])
+                })
+                .collect();
+            if !found.is_empty() {
+                f.origins = found.into_iter().collect();
+                f.basis = Some("premises");
+                continue;
+            }
+        }
         let focus: NamedOrBlankNode = if f.focus_is_blank {
             let label = f.focus_node.strip_prefix("_:").unwrap_or(&f.focus_node);
             match BlankNode::new(label) {
@@ -263,6 +278,7 @@ mod tests {
             focus_is_blank: false,
             origins: vec![],
             basis: None,
+            premises: Vec::new(),
         }
     }
 

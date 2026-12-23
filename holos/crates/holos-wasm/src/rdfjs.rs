@@ -127,8 +127,19 @@ export interface UpdateReport {
   graphsCreated: number;
   graphsDropped: number;
 }
-/** One contradiction the OWL 2 RL rules found, with the terms the rule matched. */
-export interface Inconsistency { rule: string; message: string; terms: Term[] }
+/**
+ * A triple a contradiction rests on: asserted, in `graphs` (`"default"` for the default
+ * graph), entailed by the rules, or implied by the schema.
+ */
+export interface Premise {
+  subject: Term;
+  predicate: Term;
+  object: Term;
+  status: "asserted" | "entailed" | "implied";
+  graphs: string[];
+}
+/** One contradiction the OWL 2 RL rules found, with the terms the rule matched and its premises. */
+export interface Inconsistency { rule: string; message: string; terms: Term[]; premises: Premise[] }
 /** What `entail` returns. */
 export interface EntailReport {
   added: number;

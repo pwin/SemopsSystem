@@ -172,6 +172,7 @@ pub fn check(data: &[Triple], registry: &crate::Registry) -> Result<Vec<Finding>
             focus_is_blank,
             origins: Vec::new(),
             basis: None,
+            premises: Vec::new(),
         });
     }
     Ok(findings)

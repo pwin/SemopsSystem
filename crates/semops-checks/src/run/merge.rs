@@ -37,14 +37,23 @@ pub struct Finding {
     /// checked came from one place; left out of JSON then.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub origins: Vec<String>,
-    /// What `origins` were taken from: `triple`, the finding's own triple, or `focus`, the
+    /// What `origins` were taken from: `premises`, the asserted triples of the OWL 2 RL
+    /// clash behind REA-005 and REA-006; `triple`, the finding's own triple; or `focus`, the
     /// triples describing its focus node. `None` when there are no origins.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub basis: Option<&'static str>,
+    /// The asserted triples an OWL 2 RL clash rests on, for REA-005 and REA-006: what
+    /// [`super::origins::attribute`] reads. Not reported.
+    #[serde(skip)]
+    pub premises: Vec<oxrdf::Triple>,
 }
 
 /// What a message calls a focus node with no name, as the portable queries do.
 pub const ANONYMOUS_FOCUS: &str = "[a blank node]";
+
+/// The predicate a result's premises are written with, as triple terms: a name of this
+/// crate's own, read here and never reported.
+pub(super) const PREMISE: &str = "https://semantechs.co.uk/ontology-quality/premise";
 
 const SH: &str = "http://www.w3.org/ns/shacl#";
 
@@ -276,6 +285,13 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 focus_is_blank,
                 origins: Vec::new(),
                 basis: None,
+                premises: results
+                    .objects_for_subject_predicate(result, NamedNodeRef::new_unchecked(PREMISE))
+                    .filter_map(|o| match o {
+                        TermRef::Triple(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect(),
             }
         })
         .collect()

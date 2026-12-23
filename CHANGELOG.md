@@ -213,6 +213,18 @@ and `tarka/`, for their history before the workspace.
   - When everything comes from one place, findings have no origins.
   - `so.check` and `so.check_text` in Python, and `check()` in the wasm packages, give the
     same keys. Text has no file, so only its named graphs are origins.
+- An OWL 2 RL contradiction names its premises, decision 0017's second step (#53).
+  - The premises are the triples that matched the rule, rebuilt from the rule and its terms
+    after the closure, so the closure itself costs nothing more.
+  - Each premise is asserted (with the graphs it is in), entailed, or implied by the schema,
+    such as a disjointness read from `owl:AllDisjointClasses`. An entailed premise is not
+    followed back to what entailed it; that is for a later `--explain`.
+  - `entail`'s text report lists them under each inconsistency. `entail --format json` gives
+    each inconsistency `terms` and `premises`. So does `Store.entail()` in Python and in the
+    wasm packages, with the terms as term objects; `holos_engine::entailment::Clash` gains
+    `premises`.
+  - In `semops check`, REA-005 and REA-006 take their origins from their premises, with
+    basis `premises`. A contradiction between two modules then names both.
 
 ## 0.35.0, 10 December 2026
 

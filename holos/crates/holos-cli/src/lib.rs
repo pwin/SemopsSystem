@@ -75,8 +75,10 @@ MAINTENANCE
                              exits 0. Refused under RDFS, which cannot find one.
     --format json            `entail`'s report as JSON on standard output: profile, graph,
                              added, rounds, consistencyChecked, inconsistencyCount (null
-                             when not checked) and inconsistencies, each a rule and a
-                             message -- the keys Python's `Store.entail()` returns.
+                             when not checked) and inconsistencies, each a rule, a
+                             message, its terms, and its premises: each triple the rule
+                             matched, asserted (with its graphs), entailed or implied --
+                             the keys Python's `Store.entail()` returns.
     --force                  Run `compact` even when the headroom estimate says it will
                              not fit. The estimate is the source store's size on disk, which
                              is generous on purpose: a compaction that reclaims most of a
@@ -878,10 +880,30 @@ fn entail(engine: &mut Engine, opts: &Options) -> Result<Option<bool>> {
     let consistent = report.clash_count == 0;
 
     if opts.report_json {
+        // Each with the terms the rule matched and the triples it rests on (decision 0017):
+        // a premise is asserted, in its graphs, or entailed, or implied by the schema.
         let inconsistencies: Vec<serde_json::Value> = report
             .clashes
             .iter()
-            .map(|c| serde_json::json!({ "rule": c.rule, "message": c.message }))
+            .map(|c| {
+                let premises: Vec<serde_json::Value> = c
+                    .premises
+                    .iter()
+                    .map(|p| {
+                        serde_json::json!({
+                            "triple": p.triple.to_string(),
+                            "status": p.status_name(),
+                            "graphs": p.graph_names(),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "rule": c.rule,
+                    "message": c.message,
+                    "terms": c.terms.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    "premises": premises,
+                })
+            })
             .collect();
         let json = serde_json::json!({
             "profile": match profile { Profile::Rdfs => "rdfs", Profile::OwlRl => "owl-rl" },
@@ -909,6 +931,15 @@ fn entail(engine: &mut Engine, opts: &Options) -> Result<Option<bool>> {
             const SHOWN: usize = 20;
             for clash in report.clashes.iter().take(SHOWN) {
                 println!("    {}: {}", clash.rule, clash.message);
+                for p in &clash.premises {
+                    let graphs = p.graph_names();
+                    let place = if graphs.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" in {}", graphs.join(", "))
+                    };
+                    println!("      {}{place}: {}", p.status_name(), p.triple);
+                }
             }
             if report.clash_count > SHOWN {
                 println!("    ... and {} more", report.clash_count - SHOWN);

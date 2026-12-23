@@ -693,3 +693,41 @@ fn findings_say_which_graph_or_file_they_come_from() {
     let (_, stdout, _) = semops(&["check", hr.to_str().unwrap(), "--fail-on", "never"]);
     assert!(!stdout.contains(" from "), "{stdout}");
 }
+
+/// A contradiction across modules names both: REA-005's origins are its premises' graphs.
+#[test]
+fn an_owl_rl_contradiction_names_the_modules_of_its_premises() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let trig = dir.path().join("closure.trig");
+    std::fs::write(
+        &trig,
+        "@prefix : <https://example.org/m#> .
+         @prefix owl: <http://www.w3.org/2002/07/owl#> .
+         <https://example.org/core/2.0.0> { :a a owl:NamedIndividual ; owl:sameAs :b . }
+         <https://example.org/hr/1.2.0> { :b a owl:NamedIndividual . :a owl:differentFrom :b . }",
+    )
+    .expect("write");
+    let (_, stdout, stderr) = semops(&[
+        "check",
+        trig.to_str().unwrap(),
+        "--fail-on",
+        "never",
+        "--format",
+        "json",
+    ]);
+    let findings: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
+    let rea = findings
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["check_id"] == "REA-005")
+        .unwrap_or_else(|| panic!("REA-005: {stdout}"));
+    assert_eq!(rea["basis"], "premises");
+    assert_eq!(
+        rea["origins"],
+        serde_json::json!([
+            "https://example.org/core/2.0.0",
+            "https://example.org/hr/1.2.0"
+        ])
+    );
+}

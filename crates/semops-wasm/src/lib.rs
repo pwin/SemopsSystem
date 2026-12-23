@@ -102,8 +102,11 @@ export interface Finding {
    * when unknown, or when every triple came from one graph.
    */
   origins?: string[];
-  /** What `origins` were taken from: the finding's own triple, or its focus node's description. */
-  basis?: "triple" | "focus";
+  /**
+   * What `origins` were taken from: the asserted premises of the OWL 2 RL contradiction
+   * behind REA-005 or REA-006, the finding's own triple, or its focus node's description.
+   */
+  basis?: "premises" | "triple" | "focus";
 }
 
 /** A portable query that did not run: its check found nothing, which is not passing. */

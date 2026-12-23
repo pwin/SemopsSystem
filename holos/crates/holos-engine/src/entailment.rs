@@ -116,6 +116,65 @@ pub struct Clash {
     /// they come in value order: IRIs and literals by lexical form, blank nodes last. So the
     /// same data names the same terms however it is written.
     pub terms: Vec<oxrdf::Term>,
+    /// The triples that matched the rule's body, rebuilt from the rule and its terms after
+    /// the closure: for `cax-dw`, *x* `rdf:type` *C1*, *x* `rdf:type` *C2* and *C1*
+    /// `owl:disjointWith` *C2*. Each says whether it was asserted, and in which graphs, or
+    /// entailed, or only implied (decision 0017).
+    pub premises: Vec<Premise>,
+}
+
+/// A triple a clash rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Premise {
+    /// The triple, as the rule reads it. A symmetric axiom is given the way round it was
+    /// stated.
+    pub triple: oxrdf::Triple,
+    /// Where it came from.
+    pub status: PremiseStatus,
+}
+
+/// Where a [`Premise`] came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PremiseStatus {
+    /// Stated in these graphs, the default graph among them as
+    /// [`oxrdf::GraphName::DefaultGraph`]. The entailment graph is not among them.
+    Asserted(Vec<oxrdf::GraphName>),
+    /// Concluded by the rules, in this run or written to the entailment graph by an earlier
+    /// one. Which rule concluded it is not followed back.
+    Entailed,
+    /// Neither stated nor written as a triple, but read from the schema: a disjointness from
+    /// `owl:AllDisjointClasses`, a difference from `owl:AllDifferent`, and so on. The triple is
+    /// the axiom's two-term form.
+    Implied,
+}
+
+impl Premise {
+    /// `asserted`, `entailed` or `implied`, as the reports write it.
+    #[must_use]
+    pub fn status_name(&self) -> &'static str {
+        match self.status {
+            PremiseStatus::Asserted(_) => "asserted",
+            PremiseStatus::Entailed => "entailed",
+            PremiseStatus::Implied => "implied",
+        }
+    }
+
+    /// The graphs an asserted premise is in, as the reports write them: an IRI bare, a blank
+    /// node as `_:label`, and the default graph as `default`. Empty for any other premise.
+    #[must_use]
+    pub fn graph_names(&self) -> Vec<String> {
+        match &self.status {
+            PremiseStatus::Asserted(graphs) => graphs
+                .iter()
+                .map(|g| match g {
+                    oxrdf::GraphName::DefaultGraph => "default".to_owned(),
+                    oxrdf::GraphName::NamedNode(n) => n.as_str().to_owned(),
+                    oxrdf::GraphName::BlankNode(b) => b.to_string(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// What [`materialise_profile`] did.
@@ -403,7 +462,7 @@ pub fn materialise_profile(
         }
         Profile::OwlRl => {
             let known = read_all(engine)?;
-            let closure = owl_rl::closure(engine, &known, budget)?;
+            let closure = owl_rl::closure(engine, &known, budget, graph)?;
             let added = write(engine, session, graph, closure.fresh, &known)?;
             Ok(Report {
                 added,

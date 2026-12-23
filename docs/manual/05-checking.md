@@ -233,6 +233,8 @@ as given on the command line. In a closure each module version is a named graph,
 origin is the module version. `--format json` gives each finding `origins`, a list, and
 `basis`, what they were taken from:
 
+- `premises`: for REA-005 and REA-006, which come from OWL 2 RL contradictions, the triples
+  the contradiction rests on (below);
 - `triple`: the finding's own triple, its focus node, path and value, as for the label with
   no language tag;
 - `focus`: otherwise, the triples that describe the focus node, as for the missing
@@ -241,9 +243,30 @@ origin is the module version. `--format json` gives each finding `origins`, a li
 When everything checked comes from one place, a single file, findings have no origins: each
 would name it. The CSV keeps the suite's columns, without origins. `so.check` and
 `so.check_text` in Python, and `check()` in the wasm packages, give the same keys; text has no
-file, so only its named graphs are origins. Decision 0017 sets out the rest, still to come:
-the premises of an OWL 2 RL contradiction, profile violations traced to their axioms, and
-SARIF locations in each module's own file.
+file, so only its named graphs are origins.
+
+A contradiction the OWL 2 RL rules find lists its *premises*, the triples that matched the
+rule, each asserted (and in which graphs), entailed by the rules, or implied by the schema
+(a disjointness read from `owl:AllDisjointClasses`, say). With the disjointness in one module
+and the data in another:
+
+```sh
+semops entail --data modules.trig --entail-profile owl-rl
+```
+
+```{.output}
+    cax-dw: <https://example.org/m#x> is an instance of <https://example.org/m#A> and of <https://example.org/m#B>, which are disjoint
+      entailed: <https://example.org/m#x> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/m#A>
+      asserted in https://example.org/hr/1.2.0: <https://example.org/m#x> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/m#B>
+      asserted in https://example.org/core/2.0.0: <https://example.org/m#A> <http://www.w3.org/2002/07/owl#disjointWith> <https://example.org/m#B>
+```
+
+An entailed premise says only that: which rule concluded it, from what, is not followed back
+yet. `entail --format json` gives each inconsistency `terms` and `premises` (`triple`,
+`status`, `graphs`, where the default graph is `default`), and so does `Store.entail()` in
+Python and in the wasm packages, with the terms as term objects. Decision 0017 sets out the
+rest, still to come: profile violations traced to their axioms, and SARIF locations in each
+module's own file.
 
 ## Engines
 

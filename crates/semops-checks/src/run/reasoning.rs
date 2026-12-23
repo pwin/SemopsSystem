@@ -149,6 +149,18 @@ pub fn check(triples: &[Triple]) -> Result<Graph, String> {
         for v in values {
             results.insert(TripleRef::new(&result, value.as_ref(), v.as_ref()));
         }
+        // The clash's asserted premises, as triple terms, for the finding's origins
+        // (decision 0017); `merge::extract` reads them and the reports leave them out.
+        let premise = NamedNode::new_unchecked(super::merge::PREMISE);
+        for p in &clash.premises {
+            if p.status_name() == "asserted" {
+                results.insert(TripleRef::new(
+                    &result,
+                    premise.as_ref(),
+                    TermRef::Triple(&p.triple),
+                ));
+            }
+        }
     }
     Ok(results)
 }
