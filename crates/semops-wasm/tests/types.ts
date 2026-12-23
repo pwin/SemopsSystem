@@ -50,6 +50,10 @@ const complete: boolean = report.complete;
 const checks: CheckInfo[] = listChecks();
 const native: (string | undefined)[] = checks.map((c) => c.native);
 const notRun: (string | undefined)[] = checks.map((c) => c.notRun);
+const withQueries: boolean[] = checks.map((c) => c.withQueries);
+// TARQL queries by file name; each finding may say where it is.
+const tarql: CheckReport = check("", "turtle", "both", undefined, undefined, { "q.rq": "CONSTRUCT {} WHERE {}" });
+const place: [string | undefined, number | undefined] = [tarql.findings[0]?.sourceFile, tarql.findings[0]?.line];
 // @ts-expect-error "Fatal" is not a severity
 check("", undefined, undefined, undefined, { "VOC-001": "Fatal" });
 

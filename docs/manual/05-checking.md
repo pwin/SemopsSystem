@@ -1,7 +1,7 @@
 # Checking an ontology {#checking}
 
-`semops check` runs the Ontology Quality Suite's checks, 56 of the registry's 61, over an
-ontology and its data, and exits with a status a build can gate on. The checks are compiled into the command: it
+`semops check` runs the Ontology Quality Suite's 61 checks over an ontology, its data and
+the TARQL queries that map data to it, and exits with a status a build can gate on. The checks are compiled into the command: it
 needs no Python, no network and no files beside the ones you give it.
 
 ## Running it
@@ -29,6 +29,41 @@ gist's `domainIncludes` and `rangeIncludes`, and a domain written as a union), a
 the ontology declares and the data never uses. They report what the suite's data stage
 reports, and their findings carry the source `data`.
 
+Give TARQL queries with `--queries`, as files or folders, and the five TARQL checks run too.
+They read the queries' text rather than the graph:
+
+```sh
+semops check ontology.ttl --queries mappings/
+```
+
+A folder is read for its `*.sparql`, `*.rq`, `*.tarql` and `*.tq` files, and a query file
+among the files is taken as one. The checks compare the queries' `BIND` statements across
+files, and with what their CONSTRUCT templates use:
+
+- **TQL-001** finds a variable minted by structurally different expressions in two files.
+  The same template fed from a differently named column is not reported; a different
+  template mints a different IRI for the same thing.
+- **TQL-002** finds a constructed variable, named `?x_IRI`, that a CONSTRUCT template uses
+  and nothing binds, so every triple using it is dropped.
+- **TQL-003** finds any other unbound variable. It reports at Info, since TARQL binds each
+  CSV column as a variable and only the CSV header can tell a column from a typo.
+- **TQL-004** finds an `?x_IRI` bound to a string rather than an IRI.
+- **TQL-005** finds an `?x_DT` bound to something other than a typed literal.
+
+Each finding says where it is:
+
+```{.output}
+Violation TQL-004  https://semantechs.co.uk/ontology-quality/tarql/data/catalogue_to_rdf.rq/bind/25  ?holder_IRI is built as a string and never converted to an IRI. …
+                   at facts/catalogue_to_rdf.rq:25
+Warning   TQL-001  ?road_IRI  ?road_IRI is bound in 2 query files by 2 structurally different expressions: tarql:expandPrefixedName(CONCAT("exd:_Road_", ?)) [roads_to_rdf.rq]; tarql:expandPrefixedName(CONCAT("exd:_Road_", REPLACE(?, " ", "_"))) [lanes_to_rdf.rq]
+```
+
+They report what the suite's sketch stage reports. TQL-001 to TQL-003 are a port of its
+`bind_analysis.py`. TQL-004 and TQL-005 are its own queries, run over the same BIND facts
+graph: a node per `BIND`, with its target, expression, line and the kind of term it yields.
+The queries are checked beside an ontology, not instead of one, so `semops check` still needs
+an RDF file.
+
 Each finding is one line: its severity, the check, the term it is about, and what is wrong.
 The last line counts them:
 
@@ -42,9 +77,9 @@ Info      QUA-007  https://example.org/bookshop-trail/schema  Ontology … has n
 
 `semops check --list` prints all 61, with their severity, their category and how the
 command runs each: as a SPARQL query (`sparql`), as a SHACL shape (`shacl`), as native code
-that runs whatever `--engine` says (`native`), as native code that runs when the data is given
-with `--data` (`with --data`), or `not run`. The last lines give the reasons for the ones it
-does not run:
+that runs whatever `--engine` says (`native`), when the data is given with `--data`
+(`with --data`), when TARQL queries are given with `--queries` (`with --queries`), or `not
+run`, with the reasons at the end. Every check in the registry runs, given what it reads:
 
 ```{.output}
 STR-001  Violation  structural   sparql+shacl        Undefined class used as rdf:type
@@ -52,12 +87,9 @@ STR-005  Violation  structural   sparql              Property domain value has n
 …
 CNF-003  Violation  conformance  with --data         rdfs:domain violation
 VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
-TQL-004  Violation  tarql        not run             Constructed IRI variable never converted from a string
+TQL-004  Violation  tarql        with --queries      Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 56 run (5 of them only with --data), 5 do not:
-  TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
-  TQL-001, TQL-002, TQL-003: reads TARQL query files, which semops check does not take
-  TQL-004, TQL-005: reads the TARQL BIND facts graph, which semops does not build
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 61 run (5 of them only with --data, 5 only with --queries), 0 do not.
 ```
 
 | Category | Prefix | What it looks at |
@@ -71,7 +103,7 @@ TQL-004  Violation  tarql        not run             Constructed IRI variable ne
 | Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself, (REA-005, REA-006) whatever the OWL 2 RL closure finds contradictory, and (REA-020 to REA-022) an inconsistent ontology or unsatisfiable class, from HOLOS's own OWL 2 reasoning |
 | Vocabulary | `VOC` | An axiom naming a term nobody declares: a superclass, domain, range, restriction, shape target or path, in a namespace the graph declares terms in |
 | Conformance | `CNF` | With `--data`: the data against the ontology's declarations |
-| TARQL | `TQL` | Not run by this command: see `--list` |
+| TARQL | `TQL` | With `--queries`: TARQL queries' `BIND` statements, across files and against their CONSTRUCT templates |
 
 The registry and the checks come from the Ontology Quality Suite, the Python tool, and
 `semops check` reports what it reports: its findings were compared with the suite's, field
@@ -108,20 +140,18 @@ counts an individual that a domain puts in a class disjoint with one it is asser
 `--data`, the closure of the ontology and the data together goes with the data. The default,
 `none`, checks the asserted triples, as the suite does.
 
-Five of the registry's checks do not run here. They read TARQL queries, or a graph built from
-them.
-
-Every run says so on its standard error, whatever the format, so a report is not read as
-all 61 checks':
+A run without `--data` or `--queries` leaves the checks that need them out. It says so on
+its standard error, whatever the format, so a report is not read as all 61 checks':
 
 ```text
 semops: 51 of the registry's 61 checks ran; `semops check --list` names the 10 that did not:
    5  compares a data graph with the ontology, and runs when one is given with --data
-   3  reads TARQL query files, which semops check does not take
-   2  reads the TARQL BIND facts graph, which semops does not build
+   5  reads TARQL query files, and runs when they are given with --queries
 ```
 
-In Python, `check()` and `check_text()` return the same as `not_run`.
+In Python, `check()` and `check_text()` return the same as `not_run`. They take TARQL queries
+too: `check(..., queries=[...])` takes files and folders, and `check_text(..., queries={...})`
+takes query texts by file name, as `check()` in the wasm packages does.
 
 ## Severity and the exit status
 
@@ -203,15 +233,17 @@ In JUnit each of the 61 checks is a test. A check fails when it has findings at 
 `--fail-on`, and its findings are the failure's text. Findings below the gate go in the
 test's output, and a check whose query failed is an error. A check that does not run under
 the chosen `--engine` is skipped, with the reason, rather than shown as passed: the five
-TARQL checks the command never runs, the five conformance checks when there is no `--data`,
-and with `--engine shacl` the checks that have only a query.
+conformance checks when there is no `--data`, the five TARQL checks when there are no
+`--queries`, and with `--engine shacl` the checks that have only a query.
 
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its
 local name after a prefix, and names the node itself as the result's logical location. A
-finding about a blank node points at the first file, with no line. Over a closure, give the
-catalogue too, `--catalog catalog-v001.xml`, and a finding whose origin is a module version
-points at that module's own file instead ([below](#origins)).
+finding about a blank node points at the first file, with no line. A TARQL finding points at
+its query file, and for TQL-004 and TQL-005 at the line of the `BIND`; JSON gives these as
+`source_file` and `line`, and the CSV fills its columns of those names. Over a closure, give
+the catalogue too, `--catalog catalog-v001.xml`, and a finding whose origin is a module
+version points at that module's own file instead ([below](#origins)).
 
 ## Where a finding comes from {#origins}
 

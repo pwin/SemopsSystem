@@ -31,6 +31,8 @@ class Finding(TypedDict):
     sources: list[str]
     origins: list[str]
     basis: Literal["premises", "axiom", "triple", "focus"] | None
+    source_file: str | None
+    line: int | None
 
 class FailedQuery(TypedDict):
     check_id: str
@@ -65,6 +67,7 @@ class CheckInfo(TypedDict):
     shacl: bool
     native: str | None
     with_data: bool
+    with_queries: bool
     runs: bool
     not_run: str | None
 
@@ -75,6 +78,7 @@ def check(
     severity: dict[str, _Severity] | None = None,
     severity_policy: str | None = None,
     stringency: str | None = None,
+    queries: list[str] | None = None,
 ) -> CheckRun: ...
 def check_text(
     text: str,
@@ -86,6 +90,7 @@ def check_text(
     severity: dict[str, _Severity] | None = None,
     severity_policy: str | None = None,
     stringency: str | None = None,
+    queries: dict[str, str] | None = None,
 ) -> CheckRun: ...
 def list_checks() -> list[CheckInfo]: ...
 def main(argv: list[str]) -> int: ...

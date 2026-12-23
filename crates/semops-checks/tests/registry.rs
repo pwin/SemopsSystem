@@ -229,36 +229,46 @@ fn coverage_says_which_checks_run() {
         .collect();
     assert!(portable.iter().all(|id| get(id).sparql));
 
-    let not_run: Vec<&str> = all
-        .iter()
-        .filter(|c| !c.runs())
-        .map(|c| c.id.as_str())
-        .collect();
-    assert_eq!(
-        not_run,
-        ["TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005"]
-    );
-    assert!(
-        all.iter().all(|c| c.runs() == c.not_run.is_none()),
-        "a reason exactly when nothing runs it"
-    );
-    assert!(get("TQL-004").not_run.unwrap().contains("BIND facts graph"));
-    assert!(
-        get("TQL-001")
-            .not_run
-            .unwrap()
-            .contains("TARQL query files")
-    );
+    // Every check runs, given what it reads.
+    assert!(all.iter().all(|c| c.runs() && c.not_run.is_none()));
     // CNF runs, but only with the data given apart.
+    use semops_checks::run::{Engine, Given};
+    let data = Given {
+        data: true,
+        queries: false,
+    };
+    let queries_given = Given {
+        data: false,
+        queries: true,
+    };
     let cnf = get("CNF-003");
     assert!(cnf.with_data && cnf.runs() && cnf.not_run.is_none());
     assert_eq!(cnf.summary(), "with --data");
-    assert!(!cnf.runs_under(semops_checks::run::Engine::Both, false));
-    assert!(cnf.runs_under(semops_checks::run::Engine::Shacl, true));
+    assert!(!cnf.runs_under(Engine::Both, Given::default()));
+    assert!(cnf.runs_under(Engine::Shacl, data));
     assert!(
-        cnf.not_run_under(semops_checks::run::Engine::Both, false)
+        cnf.not_run_under(Engine::Both, Given::default())
             .unwrap()
             .contains("--data")
+    );
+    // TQL runs, but only with TARQL query files: TQL-001 to TQL-003 as native code, TQL-004
+    // and TQL-005 as queries over the BIND facts graph, under every engine.
+    let tql: Vec<&str> = all
+        .iter()
+        .filter(|c| c.with_queries)
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(tql, ["TQL-001", "TQL-002", "TQL-003", "TQL-004", "TQL-005"]);
+    let tql004 = get("TQL-004");
+    assert_eq!(tql004.summary(), "with --queries");
+    assert!(!tql004.sparql && tql004.native.is_none());
+    assert!(tql004.runs_under(Engine::Shacl, queries_given));
+    assert!(!tql004.runs_under(Engine::Both, data));
+    assert!(
+        get("TQL-001")
+            .not_run_under(Engine::Both, data)
+            .unwrap()
+            .contains("--queries")
     );
     // REA-020 to REA-022, from the OWL 2 bounds and EL classification, under every engine.
     assert_eq!(get("REA-020").summary(), "native");
@@ -269,7 +279,7 @@ fn coverage_says_which_checks_run() {
     // REA-005 and REA-006, from the OWL 2 RL closure, under every engine.
     assert_eq!(get("REA-005").summary(), "native");
     assert_eq!(get("REA-006").native, Some("owl-rl"));
-    assert_eq!(all.iter().filter(|c| c.runs()).count(), 56);
+    assert_eq!(all.iter().filter(|c| c.runs()).count(), 61);
     assert_eq!(all.iter().filter(|c| c.with_data).count(), 5);
 }
 
@@ -277,22 +287,35 @@ fn coverage_says_which_checks_run() {
 /// report is not read as every check's.
 #[test]
 fn not_run_names_what_a_run_leaves_out() {
-    use semops_checks::run::{Engine, not_run};
+    use semops_checks::run::{Engine, Given, not_run};
     let registry = Registry::builtin();
-    let ids = |engine, data| -> Vec<String> {
-        not_run(registry, engine, data)
+    let ids = |engine, data, queries| -> Vec<String> {
+        not_run(registry, engine, Given { data, queries })
             .expect("coverage")
             .into_iter()
             .map(|(id, _)| id)
             .collect()
     };
-    // The 5 nothing runs, and without --data the five CNF checks too.
-    assert_eq!(ids(Engine::Both, true).len(), 5);
-    let without = ids(Engine::Both, false);
+    // Given both, everything runs; without --data, the five CNF checks do not, and without
+    // --queries, the five TQL checks.
+    assert!(ids(Engine::Both, true, true).is_empty());
+    assert_eq!(ids(Engine::Both, true, false).len(), 5);
+    let without = ids(Engine::Both, false, false);
     assert_eq!(without.len(), 10);
     assert!(without.iter().any(|id| id == "CNF-001"));
-    // --engine shacl leaves out the checks that have only a query.
-    let shacl = not_run(registry, Engine::Shacl, true).expect("coverage");
+    assert!(without.iter().any(|id| id == "TQL-004"));
+    // --engine shacl leaves out the checks that have only a query, but not TQL-004: a query
+    // over the facts graph, it is the only formulation and runs under every engine.
+    let shacl = not_run(
+        registry,
+        Engine::Shacl,
+        Given {
+            data: true,
+            queries: true,
+        },
+    )
+    .expect("coverage");
+    assert!(shacl.iter().all(|(id, _)| !id.starts_with("TQL")));
     assert!(shacl.len() > 10);
     let (_, why) = shacl
         .iter()

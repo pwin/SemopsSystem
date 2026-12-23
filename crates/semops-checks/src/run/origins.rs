@@ -279,6 +279,8 @@ mod tests {
             origins: vec![],
             basis: None,
             grounds: None,
+            source_file: None,
+            line: None,
         }
     }
 

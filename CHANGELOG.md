@@ -239,6 +239,29 @@ and `tarka/`, for their history before the workspace.
     (`loadOrder`, `dependencies`, `files`), plus `exit`, `materialised` and `lock`.
   - The policy may be a TOML or JSON file or a dict, as the workbook's notebook holds it.
   - Typed by `closure.pyi`.
+- `semops check --queries PATH` runs the five TARQL checks, TQL-001 to TQL-005, over TARQL
+  CONSTRUCT queries (#59). With them, all 61 of the registry's checks run.
+  - A path is a file, or a folder read for its `*.sparql`, `*.rq`, `*.tarql` and `*.tq` files.
+    A query file among the files is taken as one.
+  - TQL-001 to TQL-003 are a port of the suite's `bind_analysis.py`: a variable minted by
+    structurally different expressions across files, a constructed `?x_IRI` never bound, any
+    other unbound variable (Info).
+  - TQL-004 and TQL-005 are the suite's own queries, run over the BIND facts graph built as
+    the suite builds it: an `?x_IRI` bound to a string, and an `?x_DT` that is not typed.
+  - On the suite's two fixture folders, the findings and the facts graph are the suite's,
+    field for field and triple for triple. The comment masker passes the fixture the suite and
+    the VS Code extension share.
+  - Findings gain `source_file` and `line` where the check knows them. The TARQL checks do, and
+    the CSV now fills its `source_file` and `line` columns. SARIF points at the query file and
+    line, and the text report adds an `at file:line` line.
+  - In Python, `check(..., queries=[...])` takes files and folders, and `check_text(...,
+    queries={...})` takes query texts by file name. `check()` in the wasm packages takes the
+    same object as an optional last argument. `list_checks()` and `listChecks()` gain
+    `with_queries` (`withQueries`).
+  - In `semops-checks`, `Coverage::runs_under`, `not_run_under` and `run::not_run` take a
+    `Given { data, queries }` in place of the `data` flag.
+  - Not yet: #59's checks of a query against the ontology (stale PREFIX namespaces, terms a
+    CONSTRUCT builds that the ontology does not declare).
 
 ## 0.35.0, 10 December 2026
 

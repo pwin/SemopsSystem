@@ -224,6 +224,13 @@ enum Command {
         /// and range violations, declared classes the data never uses. Repeatable.
         #[arg(long, num_args = 1..)]
         data: Vec<PathBuf>,
+        /// TARQL CONSTRUCT queries to review: files, or folders read for their *.sparql,
+        /// *.rq, *.tarql and *.tq files. TQL-001 to TQL-005 compare the queries' BIND
+        /// statements across files, and with what their CONSTRUCT templates use: a variable
+        /// minted differently in two files, a constructed variable never bound, an ?x_IRI
+        /// left a string. Query files among the FILES are taken as these. Repeatable.
+        #[arg(long, num_args = 1.., value_name = "PATH")]
+        queries: Vec<PathBuf>,
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
         /// The least severe finding that fails the run.
@@ -454,6 +461,8 @@ struct Options {
     inference: run::Inference,
     /// A module catalogue, for SARIF locations in the modules' own files.
     catalog: Option<PathBuf>,
+    /// TARQL query files and folders, for TQL-001 to TQL-005.
+    queries: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -971,6 +980,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
         Command::Check {
             files,
             data,
+            queries,
             format,
             fail_on,
             severity,
@@ -998,6 +1008,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     engine: engine.into(),
                     inference: inference.into(),
                     catalog,
+                    queries,
                 },
             )
         }
@@ -1024,12 +1035,15 @@ fn list_checks() -> Result<()> {
     }
     let running = coverage.iter().filter(|c| c.runs()).count();
     let with_data = coverage.iter().filter(|c| c.with_data).count();
+    let with_queries = coverage.iter().filter(|c| c.with_queries).count();
+    let left = coverage.len() - running;
     writeln!(
         stdout,
-        "{} checks, from {}; {running} run ({with_data} of them only with --data), {} do not:",
+        "{} checks, from {}; {running} run ({with_data} of them only with --data, {with_queries} \
+         only with --queries), {left} do not{}",
         registry.checks().len(),
         semops_checks::SUITE,
-        coverage.len() - running
+        if left == 0 { "." } else { ":" }
     )?;
     // Grouped by reason, in the order the reasons first appear.
     let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
@@ -1095,10 +1109,33 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         engine,
         inference,
         catalog,
+        queries,
     } = options;
+    // Query files among the FILES go to the TARQL checks with --queries.
+    let (query_files, files): (Vec<PathBuf>, Vec<PathBuf>) = files
+        .iter()
+        .cloned()
+        .partition(|f| run::tarql::is_query_file(f));
     if files.is_empty() {
-        bail!("no files to check");
+        if query_files.is_empty() && queries.is_empty() {
+            bail!("no files to check");
+        }
+        bail!(
+            "no RDF files to check: the TARQL checks run beside the ontology's, so give the \
+             ontology too"
+        );
     }
+    let query_paths: Vec<&std::path::Path> = queries
+        .iter()
+        .chain(&query_files)
+        .map(PathBuf::as_path)
+        .collect();
+    // Read before the checks run, so a missing query file fails at once.
+    let query_sources = run::tarql::read(&query_paths)?;
+    let given = run::Given {
+        data: !data.is_empty(),
+        queries: !query_sources.is_empty(),
+    };
     // Each module version's file, for SARIF locations in the modules' own files.
     let modules: std::collections::BTreeMap<String, PathBuf> = match &catalog {
         Some(path) => semops_closure::catalog::load(path)?.into_iter().collect(),
@@ -1135,6 +1172,13 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
+    if given.queries {
+        report.extend(run::tarql::check(
+            &query_sources,
+            registry,
+            &semops_checks::queries(),
+        )?);
+    }
     run::attribute(&mut report.findings, &origins);
     let changes = report.set_severities(&severities);
     if let Some(applied_by) = &applied_by {
@@ -1173,22 +1217,14 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         Format::Junit => {
             let coverage = run::coverage(registry)?;
             buffer.extend_from_slice(
-                reports::junit(
-                    &report,
-                    registry,
-                    &coverage,
-                    engine,
-                    !data.is_empty(),
-                    threshold,
-                    rank,
-                )
-                .as_bytes(),
+                reports::junit(&report, registry, &coverage, engine, given, threshold, rank)
+                    .as_bytes(),
             );
         }
         Format::Sarif => {
             serde_json::to_writer_pretty(
                 &mut buffer,
-                &reports::sarif(&report, registry, files, &modules),
+                &reports::sarif(&report, registry, &files, &modules),
             )?;
             buffer.push(b'\n');
         }
@@ -1202,7 +1238,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
 
     // What did not run, on standard error, so no format's report reads as every check's. One
     // line per reason; `--list` names the checks.
-    let skipped = run::not_run(registry, engine, !data.is_empty())?;
+    let skipped = run::not_run(registry, engine, given)?;
     if !skipped.is_empty() {
         let total = registry.checks().len();
         eprintln!(
@@ -1273,6 +1309,12 @@ fn write_text(out: &mut impl Write, report: &Run) -> Result<()> {
             };
             writeln!(out, "{:<18} from {}{described}", "", f.origins.join(", "))?;
         }
+        if let Some(file) = &f.source_file {
+            match f.line {
+                Some(line) => writeln!(out, "{:<18} at {file}:{line}", "")?,
+                None => writeln!(out, "{:<18} in {file}", "")?,
+            }
+        }
     }
     let count = |s: &str| report.findings.iter().filter(|f| f.severity == s).count();
     writeln!(
@@ -1317,8 +1359,8 @@ fn write_csv(out: &mut impl Write, findings: &[Finding]) -> Result<()> {
             &f.message,
             f.remediation.as_deref().unwrap_or(""),
             &f.sources.join("+"),
-            "",
-            "",
+            f.source_file.as_deref().unwrap_or(""),
+            &f.line.map(|l| l.to_string()).unwrap_or_default(),
         ])?;
     }
     writer.flush()?;

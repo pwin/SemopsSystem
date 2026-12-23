@@ -4119,6 +4119,7 @@ dependencies = [
  "oxrdf",
  "oxrdfio",
  "oxsdatatypes",
+ "regex",
  "serde",
  "serde_json",
  "shacl",

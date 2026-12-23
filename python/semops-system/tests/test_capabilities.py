@@ -72,9 +72,10 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
     by_id = {c["id"]: c for c in checks}
     assert by_id["STR-001"]["sparql"] and by_id["STR-001"]["shacl"] and by_id["STR-001"]["runs"]
     assert by_id["VOC-001"]["native"] == "vocabulary" and by_id["VOC-001"]["runs"]
-    assert not by_id["TQL-004"]["runs"] and "BIND facts graph" in by_id["TQL-004"]["not_run"]
+    assert by_id["TQL-004"]["with_queries"] and by_id["TQL-004"]["runs"]
     assert all((c["not_run"] is None) == c["runs"] for c in checks)
-    assert sum(c["runs"] for c in checks) == 56
+    assert sum(c["runs"] for c in checks) == 61
+    assert [c["id"] for c in checks if c["with_queries"]] == [f"TQL-00{i}" for i in range(1, 6)]
     assert by_id["REA-012"]["native"] == "owl-profile" and by_id["REA-012"]["runs"]
     assert [c["id"] for c in checks if c["with_data"]] == [f"CNF-00{i}" for i in range(1, 6)]
     run = so.check_text(ONTOLOGY, "ttl")
@@ -454,4 +455,40 @@ def test_a_run_says_which_checks_it_did_not_run():
     assert len(without) == 10 and "CNF-001" in without
     data = "@prefix ex: <https://example.org/> .\nex:a a ex:Person .\n"
     with_data = so.check_text(ONTOLOGY_TEXT, data=data)["not_run"]
-    assert len(with_data) == 5 and all(c["reason"] for c in with_data)
+    assert len(with_data) == 5 and all("--queries" in c["reason"] for c in with_data)
+    both = so.check_text(ONTOLOGY_TEXT, data=data, queries={"q.rq": TARQL_QUERY})["not_run"]
+    assert both == []
+
+
+# A TARQL query with one of each: an ?x_IRI left a string (TQL-004), an ?x_DT left untyped
+# (TQL-005), an ?x_IRI never bound (TQL-002) and a column (TQL-003).
+TARQL_QUERY = """prefix ex: <https://example.org/>
+CONSTRUCT { ?item_IRI ex:heldBy ?holder_IRI ; ex:copies ?copies_DT ; ex:owner ?owner_IRI ; ex:title ?title }
+WHERE {
+  BIND(CONCAT("ex:_Holder_", ?holderid) AS ?holder_IRI)
+  BIND(STR(?copycount) AS ?copies_DT)
+  BIND(IRI(CONCAT("https://example.org/", ?id)) AS ?item_IRI)
+}
+"""
+
+
+def test_tarql_queries_are_reviewed_beside_the_ontology(tmp_path):
+    def tql(run):
+        return sorted((f["check_id"], f["focus_node"].rsplit("/", 1)[-1]) for f in run["findings"] if f["check_id"].startswith("TQL"))
+
+    expected = [("TQL-002", "?owner_IRI"), ("TQL-003", "?title"), ("TQL-004", "4"), ("TQL-005", "5")]
+    run = so.check_text(ONTOLOGY_TEXT, queries={"catalogue.rq": TARQL_QUERY})
+    assert run["complete"], run["failed"]
+    assert tql(run) == expected
+    (tql004,) = [f for f in run["findings"] if f["check_id"] == "TQL-004"]
+    assert (tql004["source_file"], tql004["line"]) == ("catalogue.rq", 4)
+    assert all(f["source_file"] is None for f in run["findings"] if not f["check_id"].startswith("TQL"))
+    # Files, or a folder read for its query files.
+    (tmp_path / "catalogue.rq").write_text(TARQL_QUERY, encoding="utf-8")
+    (tmp_path / "o.ttl").write_text(ONTOLOGY_TEXT, encoding="utf-8")
+    run = so.check(str(tmp_path / "o.ttl"), queries=[str(tmp_path)])
+    assert tql(run) == expected
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(OSError, match="no query files"):
+        so.check(str(tmp_path / "o.ttl"), queries=[str(empty)])
