@@ -88,6 +88,19 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- RDFC-1.0, the W3C's RDF Dataset Canonicalization (#55). `semops canonicalize` (`holos
+  canonicalize`) writes files as one dataset in canonical N-Quads: blank nodes relabelled
+  `_:c14n0`, `_:c14n1` and so on, one statement per line, sorted. `--hash sha256` or `sha384`
+  writes the dataset's hash, the same however its blank nodes were labelled, which a lock on
+  a closure with OWL restrictions needs. In Python, `Store.serialize(format="nquads",
+  canonical=True)` and `Store.canonical_hash()`.
+  - Tested against the W3C `rdf-canon` suite, which `scripts/fetch-testsuites.sh` now
+    fetches: all 64 evaluation tests byte for byte, the 21 blank-node map tests (one with
+    SHA-384), and the poison dataset, given up on at a time limit (`--time-limit`, 60 s by
+    default).
+  - A dataset with an RDF 1.2 triple term is refused: RDFC-1.0 is defined for RDF 1.1.
+  - The relabelling is oxrdf's RDFC-1.0; `holos_engine::canonical` writes the canonical
+    N-Quads and the hash.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).

@@ -9,7 +9,7 @@ names is that command.
 | `semops` | Is | Its own help |
 |---|---|---|
 | `semops serve` | `holos-server` | `semops serve --help` |
-| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules`, `profile`, `classify`, `bounds` | `holos load`, `holos query` and the rest | `semops query --help` |
+| `semops load`, `query`, `update`, `stats`, `dump`, `backup`, `compact`, `entail`, `rules`, `profile`, `classify`, `bounds`, `canonicalize` | `holos load`, `holos query` and the rest | `semops query --help` |
 | `semops validate` | `shacl` | `semops validate --help` |
 | `semops map` | `tarka` | `semops map --help`, `semops map run --help` |
 | `semops check` | The ontology quality checks, `semops` only | `semops check --help` |

@@ -465,6 +465,36 @@ anonymous class expression, such as a restriction, is not seen. Imports are not 
 or `patch`) exits 1 when the bump reaches that level, which makes a build stop a breaking
 change to a published ontology. The default is `never`.
 
+## Canonical form and hashes {#canonicalize}
+
+```sh
+semops canonicalize --data closure.ttl --hash sha256
+```
+
+A lock that records a hash of an ontology closure has to get the same hash every time the
+closure is rebuilt. A hash of a Turtle file does not: an OWL restriction is a blank node,
+and a blank node's label changes from one parse to the next. `semops canonicalize` writes
+the files as one dataset in the W3C's canonical form, RDFC-1.0 (RDF Dataset
+Canonicalization). The blank nodes are relabelled by the algorithm, `_:c14n0`, `_:c14n1`
+and so on, each statement goes on its own line, and the lines are sorted. The same dataset
+gives the same text however it was written, so the text's hash identifies it.
+
+- Without `--hash`, the command writes the canonical N-Quads.
+- With `--hash sha256` (or `sha384`), it writes the hash in hexadecimal.
+- Each file's blank nodes are its own, as RDF scopes them.
+- It is tested against the W3C `rdf-canon` suite: every evaluation test byte for byte, every
+  blank-node map, and its poison dataset.
+
+Two limits:
+
+- **A triple term is refused.** RDFC-1.0 is defined for RDF 1.1, and how an RDF 1.2 triple
+  term is canonicalised is not yet specified.
+- **There is a time limit.** A dataset built to make the algorithm take exponential time,
+  a "poison" dataset, is given up on after `--time-limit` seconds (60 by default).
+
+In Python, `Store.serialize(format="nquads", canonical=True)` and `Store.canonical_hash()`
+do the same for a store.
+
 ## Repairing {#repair}
 
 Twelve of the 61 checks have a repair: a SPARQL Update that fixes the finding, with the

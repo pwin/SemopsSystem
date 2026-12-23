@@ -236,6 +236,47 @@ fn partial_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Every quad `view` can see, in RDFC-1.0 canonical N-Quads, blank nodes relabelled with
+/// `hash` (see [`crate::canonical`]): the same text for the same dataset however it was
+/// loaded, so its digest identifies the store's contents.
+///
+/// # Errors
+///
+/// [`EngineError::BadRequest`] for a store with an RDF 1.2 triple term, which RDFC-1.0 does
+/// not define; otherwise a failure reading the store.
+pub fn canonical(
+    view: &DatasetView<'_>,
+    hash: crate::canonical::Hash,
+) -> Result<String, EngineError> {
+    let QueryResults::Solutions(solutions) = Engine::query(view, EVERY_QUAD, None)? else {
+        return Err(EngineError::BadRequest(
+            "the dump query did not return solutions".to_owned(),
+        ));
+    };
+    let mut quads = Vec::new();
+    for solution in solutions {
+        let solution = solution?;
+        let (Some(s), Some(Term::NamedNode(p)), Some(o)) =
+            (solution.get("s"), solution.get("p"), solution.get("o"))
+        else {
+            continue;
+        };
+        let subject = match s {
+            Term::NamedNode(n) => NamedOrBlankNode::NamedNode(n.clone()),
+            Term::BlankNode(b) => NamedOrBlankNode::BlankNode(b.clone()),
+            _ => continue,
+        };
+        let graph_name = match solution.get("g") {
+            Some(Term::NamedNode(n)) => GraphName::NamedNode(n.clone()),
+            Some(Term::BlankNode(b)) => GraphName::BlankNode(b.clone()),
+            _ => GraphName::DefaultGraph,
+        };
+        quads.push(Quad::new(subject, p.clone(), o.clone(), graph_name));
+    }
+    crate::canonical::canonical_nquads(quads.iter().map(Quad::as_ref), hash)
+        .map_err(|e| EngineError::BadRequest(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

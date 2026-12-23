@@ -407,6 +407,26 @@ impl PyStore {
         f(guard.as_ref().ok_or_else(closed)?)
     }
 
+    /// What `principal` under `policy` may read, in RDFC-1.0 canonical N-Quads.
+    fn canonical_text(
+        &self,
+        py: Python<'_>,
+        hash: holos_engine::canonical::Hash,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<String> {
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        py.detach(move || {
+            let outer = self.engine.read().map_err(|_| poisoned())?;
+            let guard = outer.as_ref().ok_or_else(closed)?;
+            let session = CoreSession::open(guard.store(), core_principal, core_policy)
+                .map_err(|e| PolicyError::new_err(e.to_string()))?;
+            let view = guard.view(&session);
+            holos_engine::dump::canonical(&view, hash).map_err(|e| map_engine_error(&e))
+        })
+    }
+
     fn with_engine_mut<R>(&self, f: impl FnOnce(&mut Engine) -> PyResult<R>) -> PyResult<R> {
         let mut guard = self.engine.write().map_err(|_| poisoned())?;
         f(guard.as_mut().ok_or_else(closed)?)
@@ -999,7 +1019,13 @@ impl PyStore {
     /// The store as RDF text, as `dump` writes it to a file: Turtle by default (or `format`),
     /// declaring `prefixes`, `{prefix: namespace}`, and writing names in them short. A
     /// graph-only format refuses a store with named graphs.
-    #[pyo3(signature = (*, format="turtle", prefixes=None, principal=None, policy=None))]
+    ///
+    /// `canonical=True` writes RDFC-1.0 canonical N-Quads instead (W3C RDF Dataset
+    /// Canonicalization): blank nodes relabelled `_:c14n0`, `_:c14n1`, ... by the algorithm,
+    /// one statement per line, sorted, the same text for the same dataset however it was
+    /// loaded. It needs `format="nquads"`, and refuses a store with an RDF 1.2 triple term,
+    /// which RDFC-1.0 does not define. `canonical_hash()` gives the text's hash.
+    #[pyo3(signature = (*, format="turtle", prefixes=None, principal=None, policy=None, canonical=false))]
     fn serialize(
         &self,
         py: Python<'_>,
@@ -1007,8 +1033,22 @@ impl PyStore {
         prefixes: Option<&Bound<'_, PyDict>>,
         principal: Option<PyPrincipal>,
         policy: Option<PyPolicy>,
+        canonical: bool,
     ) -> PyResult<String> {
         let rdf_format = format_by_name(format)?;
+        if canonical {
+            if rdf_format != oxrdfio::RdfFormat::NQuads {
+                return Err(PyValueError::new_err(
+                    "canonical=True writes RDFC-1.0 canonical N-Quads: give format=\"nquads\"",
+                ));
+            }
+            return self.canonical_text(
+                py,
+                holos_engine::canonical::Hash::Sha256,
+                principal,
+                policy,
+            );
+        }
         let prefixes = graph::prefix_pairs(prefixes)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
@@ -1023,6 +1063,27 @@ impl PyStore {
                     .map_err(|e| map_engine_error(&e))?;
             String::from_utf8(bytes).map_err(|e| HolosError::new_err(e.to_string()))
         })
+    }
+
+    /// The hash of the store's RDFC-1.0 canonical N-Quads, in lowercase hexadecimal: a hash of
+    /// the dataset, the same however it was loaded and its blank nodes labelled, as a lock on
+    /// a closure needs. `algorithm` is `"sha256"` (the default) or `"sha384"`, which is also
+    /// what the canonicalisation hashes with. A store with an RDF 1.2 triple term is refused.
+    #[pyo3(signature = (algorithm="sha256", *, principal=None, policy=None))]
+    fn canonical_hash(
+        &self,
+        py: Python<'_>,
+        algorithm: &str,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<String> {
+        let hash = holos_engine::canonical::Hash::parse(algorithm).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown algorithm {algorithm:?}: expected \"sha256\" or \"sha384\""
+            ))
+        })?;
+        let text = self.canonical_text(py, hash, principal, policy)?;
+        Ok(holos_engine::canonical::digest(&text, hash))
     }
 
     /// Run a SPARQL 1.2 query.
