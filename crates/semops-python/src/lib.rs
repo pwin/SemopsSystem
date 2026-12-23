@@ -12,6 +12,8 @@
 //! `semops_system/__init__.py` presents them as `semops_system.holos`, `.shacl` and
 //! `.tarka`, the names the bridge release used, so code written against it keeps working.
 
+mod closure;
+
 use oxrdf::Triple;
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
@@ -309,6 +311,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pymodule!(holosdb::_holosdb))?;
     m.add_wrapped(wrap_pymodule!(shacl_py::shacl))?;
     m.add_wrapped(wrap_pymodule!(tarka_py::tarka_py))?;
+    m.add_wrapped(wrap_pymodule!(closure::closure))?;
     m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(check_text, m)?)?;
     m.add_function(wrap_pyfunction!(list_checks, m)?)?;

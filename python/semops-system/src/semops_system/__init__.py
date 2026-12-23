@@ -6,6 +6,7 @@
     shapes = so.shacl.Shapes.from_turtle(...)   # the SHACL engine on its own
     mapping = so.tarka.Mapping.tarql(...)       # tabular data to RDF 1.1
     run = so.check("ontology.ttl")              # the 61 ontology quality checks
+    report = so.closure.check(entry, "catalog-v001.xml", "import-policy.toml")  # modules
 
 One extension module, ``semops_system._native``, holds all of it, built from one commit of
 the SemOps System workspace. ``holos``, ``shacl`` and ``tarka`` are the modules the
@@ -28,6 +29,7 @@ from ._native import check, check_text, list_checks
 holos = _native._holosdb
 shacl = _native.shacl
 tarka = _native.tarka_rdf
+closure = _native.closure
 
 __version__: str = _native.__version__
 
@@ -41,7 +43,7 @@ ENGINES: dict[str, str] = {
 
 # Registered as submodules, so `import semops_system.holos` and
 # `from semops_system.shacl import Shapes` work as well as attribute access.
-for _name, _module in (("holos", holos), ("shacl", shacl), ("tarka", tarka)):
+for _name, _module in (("holos", holos), ("shacl", shacl), ("tarka", tarka), ("closure", closure)):
     sys.modules[f"{__name__}.{_name}"] = _module
 del _name, _module
 
@@ -50,6 +52,7 @@ __all__ = [
     "__version__",
     "check",
     "check_text",
+    "closure",
     "holos",
     "list_checks",
     "shacl",

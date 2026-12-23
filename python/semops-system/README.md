@@ -51,7 +51,7 @@ applies as it stands:
 and runs each check as a SHACL shape and as a SPARQL query, merging the findings.
 `so.check_text(text, format)` does the same for text, and `so.list_checks()` lists the
 registry, each check with how `check` runs it (`sparql`, `shacl`, `native`), and `runs` and
-`not_run` for the 8 that only the suite or the extension runs. With `data`, a list of
+`not_run` for the 5 that only the suite or the extension runs. With `data`, a list of
 files, the data is also checked against the ontology the paths give (CNF-001 to CNF-005,
 `with_data` in the list), as `semops check --data` does; `check_text(text, data=...)` takes
 the data as text, so data held in memory needs no file. `severity`, such as
@@ -71,6 +71,23 @@ class hierarchy, unsatisfiable classes, consistency and the types of individuals
 `so.holos.owl_bounds(paths, query=None)` and `owl_bounds_text(text)` give lower and upper
 bounds on what an OWL 2 DL ontology entails about its individuals, as `semops bounds` does,
 and answer a monotone SPARQL query over both, with certain and undecided answers.
+
+`so.closure` is `semops closure`, for modular ontologies. `so.closure.catalog(root)` writes
+the OASIS XML catalogue from each release file's `owl:versionIRI`.
+`so.closure.check(entry, catalog, policy)` resolves the entry's import closure and applies
+the governance policy (a TOML or JSON file, or a dict), returning the report the workbook's
+`ontology_closure.py` gave, each finding with the module it is about. With `out=` and
+`lock=` it writes the closure (`closure.trig` and `closure.ttl`) and a lock. And
+`so.closure.verify(lock, catalog)` checks a lock against the catalogue and the files.
+
+```python
+report = so.closure.check(
+    "https://example.org/ontologies/hr/2026.1", "catalog-v001.xml", "import-policy.toml",
+    out="build/hr-2026.1", lock="locks/hr-2026.1.lock.json",
+)
+report["valid"], report["loadOrder"], report["materialised"]["canonical"]
+so.closure.verify("locks/hr-2026.1.lock.json", "catalog-v001.xml")["valid"]
+```
 
 ## The `semops` command
 

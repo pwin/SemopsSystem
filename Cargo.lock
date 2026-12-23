@@ -4178,6 +4178,8 @@ dependencies = [
  "pyo3",
  "semops",
  "semops-checks",
+ "semops-closure",
+ "serde_json",
  "shacl-python",
  "spareval",
  "tarka-python",

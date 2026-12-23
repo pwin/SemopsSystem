@@ -197,9 +197,8 @@ and `tarka/`, for their history before the workspace.
     tool's, byte for byte. The closures with gist's restrictions are the same graphs; their
     bytes change from build to build, the tool's own included, which is what the canonical
     hash is for.
-  - Not yet: SARIF output, and `so.closure` in Python. The tool's `reason`, `prefixes` and
-    `dl` are `semops entail`, `bounds`, `profile` and `check`; its `extract` stays with
-    ROBOT.
+  - Not yet: SARIF output for a closure report. The tool's `reason`, `prefixes` and `dl` are
+    `semops entail`, `bounds`, `profile` and `check`; its `extract` stays with ROBOT.
 - `semops check` says where each finding comes from, the first step of decision 0017
   (#53).
   - TriG and N-Quads keep their graph names. A triple's origins are the named graphs that
@@ -233,6 +232,13 @@ and `tarka/`, for their history before the workspace.
   line where its focus node is written there, rather than at the merged closure. That is the
   file code scanning should annotate. Each SARIF result also carries `origins` and `basis`
   among its properties.
+- `so.closure` in Python (`semops_system.closure`): `catalog(root)`, `check(entry, catalog,
+  policy, out=..., lock=...)` and `verify(lock, catalog)`, as `semops closure` does them
+  (#56, decision 0016's last step).
+  - Each returns a dict. `check`'s is the workbook tool's report, with its keys
+    (`loadOrder`, `dependencies`, `files`), plus `exit`, `materialised` and `lock`.
+  - The policy may be a TOML or JSON file or a dict, as the workbook's notebook holds it.
+  - Typed by `closure.pyi`.
 
 ## 0.35.0, 10 December 2026
 
