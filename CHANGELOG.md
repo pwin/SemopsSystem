@@ -88,22 +88,17 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
-- Turtle and TriG (#120):
-  - A `.` after a SPARQL-style `PREFIX`, `BASE` or `VERSION` is reported as `PREFIX takes no
-    closing dot; @prefix ex: <...> . is the form that has one`, rather than `. is not a valid
-    subject or graph name`. The statement after it is read.
-  - An error inside one of those directives no longer takes the next line: after `VERSION
-    1.2`, unquoted, or a bare `VERSION`, the `@prefix` line below is read, and no spurious
-    "prefix not declared" follows.
-  - A Turtle or TriG document written from a graph with a triple term starts with `VERSION
-    "1.2"`: `holos dump`, `Store.dump()` and `serialize()` in Python, and `serialize()` and
-    `dump()` in the wasm packages. A 1.1 parser then fails on the version rather than at the
-    first `<<(`. A graph RDF 1.1 can hold is written without it.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
   `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
   workspace version, and CI's lint job runs it, so a release cannot move one without the other.
+- The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
+  `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
+  ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,
+  `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
+  no longer loses the types. CI checks the copies against the engines' own stubs, and
+  type-checks a program against the installed wheel.
 
 ## 0.35.0, 10 December 2026
 
