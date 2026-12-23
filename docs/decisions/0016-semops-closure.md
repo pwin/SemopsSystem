@@ -1,10 +1,9 @@
 # 0016. `semops closure`: modular ontologies, resolved, governed, materialised and locked
 
-Status: **proposed**, 23 December 2026, for
-[#56](https://github.com/pwin/SemopsSystem/issues/56). The issue asks for the command's shape
-to be agreed here before it is built. Four of the questions at the end are agreed: the
-names, the policy format, folding `reason`, `prefixes` and `dl` into existing commands, and
-lock compatibility. One, `extract`, is still open.
+Status: **accepted**, 23 December 2026, for
+[#56](https://github.com/pwin/SemopsSystem/issues/56). The issue asked for the command's
+shape to be agreed here before it is built. The five questions the proposal raised were
+agreed on 23 December 2026, and are recorded at the end.
 
 ## Context
 
@@ -61,7 +60,7 @@ Since the workbook was written, SemOps has gained `semops profile` (#113), `semo
 (#123) and the OWL 2 RL data contradictions (#118). These cover most of what `dl` used ROBOT
 for. `extract` still needs ROBOT.
 
-## Decision (proposed)
+## Decision
 
 **One command, `semops closure`, with the tool's core subcommands, and the rest folded into
 the commands that already do the job.**
@@ -79,7 +78,7 @@ the commands that already do the job.**
 - **The catalogue stays OASIS XML**, so Protégé, ROBOT and the OWL API keep reading the same
   file. `catalog` generates it from the release headers. A hand-written entry is read, and
   is not rewritten.
-- **The policy moves to TOML, and the tool's JSON is still read** (agreed). `--policy` takes
+- **The policy moves to TOML, and the tool's JSON is still read.** `--policy` takes
   `import-policy.toml`, or the tool's `import-policy.json` with `policyVersion` 2, chosen by
   extension. Both hold the same thing: layers, series with their layer and namespace, rules
   and thresholds. The TOML keeps the JSON's keys and nesting, so the two convert one to one,
@@ -97,7 +96,7 @@ the commands that already do the job.**
 - **The lock is `lockfileVersion` 3.** It keeps version 2's fields and adds `canonical`, the
   RDFC-1.0 canonical N-Quads SHA-256 of the closure dataset (#55). `verify` checks members by
   file hash and the closure by canonical hash, so a rebuild that renames blank nodes still
-  verifies. A version 2 lock is still verified, by file hash only, with a note (agreed).
+  verifies. A version 2 lock is still verified, by file hash only, with a note.
 - **Python gets the same as `so.closure`**: `catalog()`, `check()` returning the findings and
   the resolved closure, and `verify()`. The notebook can then drop the script.
 - **Exit status as the tool's:** 0 pass; 1 a rule failed; 2 an import could not be resolved
@@ -113,9 +112,9 @@ the commands that already do the job.**
 3. #53: graph names kept through `check` and `entail`, so findings name module versions.
 4. `so.closure` in Python, then the workbook moved onto it.
 
-## Questions to agree
+## Questions agreed
 
-Agreed on 23 December 2026:
+The proposal left five questions open. They were agreed on 23 December 2026:
 
 1. **The names.** `semops closure catalog|check|verify`, rather than `semops modules ...` or
    `semops imports ...`.
@@ -130,11 +129,8 @@ Agreed on 23 December 2026:
    `verify` keeps verifying a version 2 lock by file hash, with a note that it has no
    canonical hash, rather than refusing it. Existing collections' locks keep working, and
    rewriting a lock with `closure check --lock` moves it to version 3.
-
-Still open:
-
-5. **`extract`.** Leave it to ROBOT, as proposed? Or plan native STAR and BOT locality modules?
-   Locality-based extraction is what decision note 0015 explores.
+5. **`extract`.** Left to ROBOT (`robot extract`, STAR, BOT, TOP, MIREOT and subset), rather
+   than built natively. This decision does not plan native locality-based modules.
 
 ## Consequences
 
