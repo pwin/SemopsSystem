@@ -93,10 +93,12 @@ and `tarka/`, for their history before the workspace.
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
   `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
   workspace version, and CI's lint job runs it, so a release cannot move one without the other.
-- `semops serve`: `default-graph-uri` and `named-graph-uri` in the form body of a URL-encoded
-  `POST /query` scope the query, as SPARQL 1.1 Protocol 2.1.2 puts them there. They were read
-  only from the query string, so a form's dataset was dropped and the query ran over the whole
-  store with no error (#37). Updates already read `using-graph-uri` from the body.
+- The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
+  `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
+  ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,
+  `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
+  no longer loses the types. CI checks the copies against the engines' own stubs, and
+  type-checks a program against the installed wheel.
 
 ## 0.35.0, 10 December 2026
 
