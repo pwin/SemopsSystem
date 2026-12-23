@@ -1,0 +1,33 @@
+# The ontology the TARQL fixtures' CONSTRUCT templates are checked against, as the suite's
+# sketch stage checks them (CNF-001 to CNF-005 over the sketch). Each finding is seeded once.
+@prefix ex:   <https://example.org/roads/> .
+@prefix cat:  <https://example.org/catalogue/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/roads> a owl:Ontology .
+
+# CNF-001: lanes_to_rdf.rq types its lanes ex:Lane, which is not declared here.
+ex:Road a owl:Class .
+ex:Surface a owl:Class .
+# CNF-005: no query builds a junction.
+ex:Junction a owl:Class .
+
+ex:partOf a owl:ObjectProperty ;
+    rdfs:range ex:Road .
+# CNF-003: roads_to_rdf.rq gives ex:hasSurface to an ex:Road.
+ex:hasSurface a owl:ObjectProperty ;
+    rdfs:domain ex:Surface .
+# CNF-002: lanes_to_rdf.rq uses ex:hasDirection, which is not declared here.
+
+cat:Item a owl:Class .
+cat:Holder a owl:Class .
+cat:title a owl:DatatypeProperty .
+cat:heldBy a owl:ObjectProperty ;
+    rdfs:domain cat:Item ;
+    rdfs:range cat:Holder .
+cat:published a owl:DatatypeProperty ;
+    rdfs:range xsd:date .
+cat:copies a owl:DatatypeProperty ;
+    rdfs:range xsd:integer .

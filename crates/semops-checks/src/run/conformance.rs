@@ -25,8 +25,10 @@
 //! - The built-in OWL and RDFS types are never undeclared classes, and the RDFS and SKOS
 //!   annotation and schema predicates are never undeclared properties.
 //!
-//! One difference: the suite's data stage also drops the prefix-legend triples its TARQL
-//! visualiser writes, which no input to this command has.
+//! The suite's sketch stage runs the same checks over what a set of TARQL queries' CONSTRUCT
+//! templates build, labelled `sketch` rather than `data` ([`check_as`], from
+//! [`super::tarql::check`]). Its data stage also drops the prefix-legend triples its TARQL
+//! visualiser writes, which no input here has.
 
 use super::Finding;
 use oxrdf::vocab::{rdf, rdfs};
@@ -280,11 +282,19 @@ fn text(term: &Term) -> String {
 
 /// The findings for `data` against `ontology`'s declarations.
 #[must_use]
+pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
+    check_as(ontology, data, SOURCE)
+}
+
+/// [`check`], with the findings' source, and the graph their messages name, `label`: the
+/// suite's `conformance_to_rows(conformance, label)`, which its sketch stage calls with
+/// `sketch`.
+#[must_use]
 #[allow(
     clippy::too_many_lines,
     reason = "check_conformance and conformance_to_rows, one after the other, as in the suite"
 )]
-pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
+pub fn check_as(ontology: &[Triple], data: &[Triple], label: &str) -> Vec<Finding> {
     let g: Graph = ontology.iter().collect();
     let d = declarations(&g);
     let meta = meta_types();
@@ -395,7 +405,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
         value: None,
         message,
         remediation: Some(remediation.to_owned()),
-        sources: vec![SOURCE.to_owned()],
+        sources: vec![label.to_owned()],
         focus_is_blank: matches!(focus, Term::BlankNode(_)),
         origins: Vec::new(),
         basis: None,
@@ -416,7 +426,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
             c,
             None,
             format!(
-                "Class {} is used with rdf:type in the {SOURCE} graph but is never declared \
+                "Class {} is used with rdf:type in the {label} graph but is never declared \
                  owl:Class/rdfs:Class in the ontology.",
                 text(c)
             ),
@@ -433,7 +443,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
             p,
             None,
             format!(
-                "Property {} is used in the {SOURCE} graph but is never declared as a property \
+                "Property {} is used in the {label} graph but is never declared as a property \
                  in the ontology.",
                 text(p)
             ),
@@ -451,7 +461,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
             format!(
                 "{} uses property {} but its type doesn't match (or descend from) any of the \
                  property's declared domain classes -- rdfs:domain, or gist-style \
-                 domainIncludes -- in the {SOURCE} graph.",
+                 domainIncludes -- in the {label} graph.",
                 text(s),
                 text(p)
             ),
@@ -470,7 +480,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
             format!(
                 "Value {} of property {} doesn't match any of the property's declared range \
                  classes/datatypes -- rdfs:range, or gist-style rangeIncludes -- in the \
-                 {SOURCE} graph.",
+                 {label} graph.",
                 text(o),
                 text(p)
             ),
@@ -492,7 +502,7 @@ pub fn check(ontology: &[Triple], data: &[Triple]) -> Vec<Finding> {
             c,
             None,
             format!(
-                "Class {} is declared in the ontology but the {SOURCE} graph never uses it as an \
+                "Class {} is declared in the ontology but the {label} graph never uses it as an \
                  rdf:type.",
                 text(c)
             ),

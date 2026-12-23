@@ -58,11 +58,26 @@ Violation TQL-004  https://semantechs.co.uk/ontology-quality/tarql/data/catalogu
 Warning   TQL-001  ?road_IRI  ?road_IRI is bound in 2 query files by 2 structurally different expressions: tarql:expandPrefixedName(CONCAT("exd:_Road_", ?)) [roads_to_rdf.rq]; tarql:expandPrefixedName(CONCAT("exd:_Road_", REPLACE(?, " ", "_"))) [lanes_to_rdf.rq]
 ```
 
-They report what the suite's sketch stage reports. TQL-001 to TQL-003 are a port of its
+What the CONSTRUCT templates build is checked against the ontology too, by CNF-001 to
+CNF-005, as `--data` is. Each template is read as Turtle, with each variable an entity named
+after it, so the checks find a class or a property the templates use and the ontology does not
+declare, a type that breaks a property's domain, and a class no template builds. These
+findings carry the source `sketch`, and their messages name the sketch graph:
+
+```{.output}
+Violation CNF-003  https://tarqlviz.org/road_IRI  https://tarqlviz.org/road_IRI uses property https://example.org/roads/hasSurface but its type doesn't match (or descend from) any of the property's declared domain classes -- rdfs:domain, or gist-style domainIncludes -- in the sketch graph.
+Warning   CNF-002  https://example.org/roads/hasDirection  Property https://example.org/roads/hasDirection is used in the sketch graph but is never declared as a property in the ontology.
+```
+
+A variable is an entity in the query's own `:` namespace, or in `https://tarqlviz.org/` when
+the query declares none, so `?road_IRI` above is `https://tarqlviz.org/road_IRI`. A variable
+the template does not type has nothing to judge it by, and gives no domain or range finding.
+
+All of this is what the suite's sketch stage reports. TQL-001 to TQL-003 are a port of its
 `bind_analysis.py`. TQL-004 and TQL-005 are its own queries, run over the same BIND facts
 graph: a node per `BIND`, with its target, expression, line and the kind of term it yields.
-The queries are checked beside an ontology, not instead of one, so `semops check` still needs
-an RDF file.
+The sketch is its `tarql_visualiser`'s, read the same way. The queries are checked beside an
+ontology, not instead of one, so `semops check` still needs an RDF file.
 
 Each finding is one line: its severity, the check, the term it is about, and what is wrong.
 The last line counts them:
@@ -77,19 +92,19 @@ Info      QUA-007  https://example.org/bookshop-trail/schema  Ontology … has n
 
 `semops check --list` prints all 61, with their severity, their category and how the
 command runs each: as a SPARQL query (`sparql`), as a SHACL shape (`shacl`), as native code
-that runs whatever `--engine` says (`native`), when the data is given with `--data`
-(`with --data`), when TARQL queries are given with `--queries` (`with --queries`), or `not
-run`, with the reasons at the end. Every check in the registry runs, given what it reads:
+that runs whatever `--engine` says (`native`), when the data or TARQL queries are given
+(`with --data/--queries`), only when TARQL queries are given (`with --queries`), or `not run`,
+with the reasons at the end. Every check in the registry runs, given what it reads:
 
 ```{.output}
-STR-001  Violation  structural   sparql+shacl        Undefined class used as rdf:type
-STR-005  Violation  structural   sparql              Property domain value has no declared type
+STR-001  Violation  structural   sparql+shacl          Undefined class used as rdf:type
+STR-005  Violation  structural   sparql                Property domain value has no declared type
 …
-CNF-003  Violation  conformance  with --data         rdfs:domain violation
-VOC-001  Warning    vocabulary   native              Undeclared term referenced by an axiom
-TQL-004  Violation  tarql        with --queries      Constructed IRI variable never converted from a string
+CNF-003  Violation  conformance  with --data/--queries rdfs:domain violation
+VOC-001  Warning    vocabulary   native                Undeclared term referenced by an axiom
+TQL-004  Violation  tarql        with --queries        Constructed IRI variable never converted from a string
 …
-61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 61 run (5 of them only with --data, 5 only with --queries), 0 do not.
+61 checks, from ontology-quality-suite 0.28.0 (d9300e6); 61 run (5 of them only with --data or --queries, 5 only with --queries), 0 do not.
 ```
 
 | Category | Prefix | What it looks at |
@@ -102,7 +117,7 @@ TQL-004  Violation  tarql        with --queries      Constructed IRI variable ne
 | Efficiency | `EFF` | The shape of the graph: deep class chains, blank node ratios, fan-out from one subject |
 | Reasoning | `REA` | Contradictions among individuals: one in two disjoint classes, an asymmetric property both ways, an irreflexive property on itself, (REA-005, REA-006) whatever the OWL 2 RL closure finds contradictory, and (REA-020 to REA-022) an inconsistent ontology or unsatisfiable class, from HOLOS's own OWL 2 reasoning |
 | Vocabulary | `VOC` | An axiom naming a term nobody declares: a superclass, domain, range, restriction, shape target or path, in a namespace the graph declares terms in |
-| Conformance | `CNF` | With `--data`: the data against the ontology's declarations |
+| Conformance | `CNF` | With `--data`, the data, and with `--queries`, what the queries' CONSTRUCT templates build, against the ontology's declarations |
 | TARQL | `TQL` | With `--queries`: TARQL queries' `BIND` statements, across files and against their CONSTRUCT templates |
 
 The registry and the checks come from the Ontology Quality Suite, the Python tool, and
@@ -145,7 +160,7 @@ its standard error, whatever the format, so a report is not read as all 61 check
 
 ```text
 semops: 51 of the registry's 61 checks ran; `semops check --list` names the 10 that did not:
-   5  compares a data graph with the ontology, and runs when one is given with --data
+   5  compares a data graph, or what TARQL queries build, with the ontology, and runs when one is given with --data or --queries
    5  reads TARQL query files, and runs when they are given with --queries
 ```
 
@@ -233,8 +248,8 @@ In JUnit each of the 61 checks is a test. A check fails when it has findings at 
 `--fail-on`, and its findings are the failure's text. Findings below the gate go in the
 test's output, and a check whose query failed is an error. A check that does not run under
 the chosen `--engine` is skipped, with the reason, rather than shown as passed: the five
-conformance checks when there is no `--data`, the five TARQL checks when there are no
-`--queries`, and with `--engine shacl` the checks that have only a query.
+conformance checks when there is neither `--data` nor `--queries`, the five TARQL checks when
+there are no `--queries`, and with `--engine shacl` the checks that have only a query.
 
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its

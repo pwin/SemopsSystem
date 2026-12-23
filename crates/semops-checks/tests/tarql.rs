@@ -6,7 +6,8 @@
 //! facts graph, and that graph's triples. `drift/` and `facts/` are the suite's
 //! `examples/tarql_drift` and `examples/tarql_facts`, which seed each check once;
 //! `strip-comments-cases.json` is the comment masker's fixture, which the suite and the VS
-//! Code extension also carry.
+//! Code extension also carry. `expected/sketch-<set>.json` is the suite's sketch stage over each
+//! folder with `ontology.ttl`: its CNF rows, and the sketch graph's triples.
 
 use semops_checks::run::tarql::{self, Source};
 use semops_checks::{Registry, queries};
@@ -59,7 +60,7 @@ fn expected(set: &str) -> Expected {
 }
 
 fn rows(set: &str) -> Vec<Row> {
-    let run = tarql::check(&sources(set), Registry::builtin(), &queries()).expect("run");
+    let run = tarql::check(&sources(set), &[], Registry::builtin(), &queries()).expect("run");
     assert!(run.complete(), "{:?}", run.queries);
     assert_eq!(
         run.queries
@@ -70,6 +71,11 @@ fn rows(set: &str) -> Vec<Row> {
     );
     run.findings
         .into_iter()
+        .filter(|f| {
+            f.check_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("TQL"))
+        })
         .map(|f| Row {
             check_id: f.check_id.expect("claimed"),
             category: f.category.expect("category"),
@@ -177,7 +183,7 @@ fn one(text: &str) -> Vec<semops_checks::run::Finding> {
         path: "q.rq".to_owned(),
         text: text.to_owned(),
     };
-    tarql::check(&[source], Registry::builtin(), &queries())
+    tarql::check(&[source], &[], Registry::builtin(), &queries())
         .expect("run")
         .findings
 }
@@ -295,4 +301,119 @@ fn a_folder_is_read_for_its_query_files() {
     let error = tarql::read(&[fixtures().join("expected").as_path()]).expect_err("no queries");
     assert!(error.to_string().contains("no query files"), "{error}");
     assert!(tarql::is_query_file(Path::new("a/B.RQ")) && !tarql::is_query_file(Path::new("o.ttl")));
+}
+
+#[derive(Deserialize)]
+struct Sketch {
+    rows: Vec<CnfRow>,
+    sketch: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, PartialEq, PartialOrd)]
+struct CnfRow {
+    check_id: String,
+    severity: String,
+    focus_node: String,
+    path: Option<String>,
+    value: Option<String>,
+    message: String,
+    remediation: String,
+    sources: Vec<String>,
+}
+
+fn sketch_expected(set: &str) -> Sketch {
+    let path = fixtures().join(format!("expected/sketch-{set}.json"));
+    serde_json::from_str(&std::fs::read_to_string(path).expect("expected")).expect("json")
+}
+
+#[test]
+fn the_sketch_is_the_suites() {
+    for set in ["drift", "facts"] {
+        let mut ours: Vec<String> = tarql::sketch(&sources(set))
+            .expect("sketch")
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        ours.sort();
+        assert_eq!(ours, sketch_expected(set).sketch, "{set}");
+    }
+}
+
+#[test]
+fn the_sketch_is_checked_against_the_ontology_as_the_suite_checks_it() {
+    let ontology_path = fixtures().join("ontology.ttl");
+    let ontology = semops_checks::run::load(&[ontology_path.as_path()]).expect("ontology");
+    for set in ["drift", "facts"] {
+        let run =
+            tarql::check(&sources(set), &ontology, Registry::builtin(), &queries()).expect("run");
+        assert!(run.complete(), "{:?}", run.queries);
+        let mut ours: Vec<CnfRow> = run
+            .findings
+            .into_iter()
+            .filter(|f| {
+                f.check_id
+                    .as_deref()
+                    .is_some_and(|id| id.starts_with("CNF"))
+            })
+            .map(|f| CnfRow {
+                check_id: f.check_id.expect("claimed"),
+                severity: f.severity,
+                focus_node: f.focus_node,
+                path: f.path,
+                value: f.value,
+                message: f.message,
+                remediation: f.remediation.expect("remediation"),
+                sources: f.sources,
+            })
+            .collect();
+        let mut theirs = sketch_expected(set).rows;
+        let key = |r: &CnfRow| (r.check_id.clone(), r.focus_node.clone());
+        ours.sort_by_key(key);
+        theirs.sort_by_key(key);
+        assert_eq!(ours, theirs, "{set}");
+    }
+}
+
+#[test]
+fn a_template_that_is_not_turtle_leaves_the_sketch_checks_unrun() {
+    let run = one("CONSTRUCT { $a a <https://example.org/T> } WHERE { BIND(1 AS $a) }");
+    assert!(run.iter().all(|f| {
+        f.check_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with("TQL"))
+    }));
+    let source = Source {
+        path: "q.rq".to_owned(),
+        text: "CONSTRUCT { $a a <https://example.org/T> } WHERE { BIND(1 AS $a) }".to_owned(),
+    };
+    let run = tarql::check(&[source], &[], Registry::builtin(), &queries()).expect("run");
+    let unrun: Vec<&str> = run
+        .queries
+        .iter()
+        .filter(|q| q.error.is_some())
+        .map(|q| q.id.as_str())
+        .collect();
+    assert_eq!(
+        unrun,
+        ["CNF-001", "CNF-002", "CNF-003", "CNF-004", "CNF-005"]
+    );
+    assert!(!run.complete());
+}
+
+#[test]
+fn a_template_is_ended_as_turtle_ends_a_statement() {
+    let sketch = |template: &str| {
+        let source = Source {
+            path: "q.rq".to_owned(),
+            text: format!(
+                "PREFIX ex: <https://example.org/>
+CONSTRUCT {{ {template} }} WHERE {{}}"
+            ),
+        };
+        tarql::sketch(&[source]).expect("sketch").len()
+    };
+    // No final `.`, a dangling `;`, and a comment after the last triple.
+    assert_eq!(sketch("?a ex:p ?b"), 1);
+    assert_eq!(sketch("?a ex:p ?b ; ex:q ?c ;"), 2);
+    assert_eq!(sketch("?a ex:p ?b # a comment, then nothing"), 1);
 }

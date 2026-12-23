@@ -1,0 +1,96 @@
+{
+  "rows": [
+    {
+      "check_id": "CNF-001",
+      "severity": "Warning",
+      "focus_node": "https://example.org/roads/Lane",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Lane is used with rdf:type in the sketch graph but is never declared owl:Class/rdfs:Class in the ontology.",
+      "remediation": "Declare the class in the ontology, or fix the typo/undeclared-vocabulary use.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-002",
+      "severity": "Warning",
+      "focus_node": "https://example.org/roads/hasDirection",
+      "path": null,
+      "value": null,
+      "message": "Property https://example.org/roads/hasDirection is used in the sketch graph but is never declared as a property in the ontology.",
+      "remediation": "Declare the property in the ontology, or fix the typo/undeclared-vocabulary use.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-003",
+      "severity": "Violation",
+      "focus_node": "https://tarqlviz.org/road_IRI",
+      "path": "https://example.org/roads/hasSurface",
+      "value": null,
+      "message": "https://tarqlviz.org/road_IRI uses property https://example.org/roads/hasSurface but its type doesn't match (or descend from) any of the property's declared domain classes -- rdfs:domain, or gist-style domainIncludes -- in the sketch graph.",
+      "remediation": "Fix the subject's type, or add/relax the property's declared domain (rdfs:domain or domainIncludes).",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/catalogue/Holder",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/catalogue/Holder is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/catalogue/Item",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/catalogue/Item is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/roads/Junction",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Junction is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    },
+    {
+      "check_id": "CNF-005",
+      "severity": "Info",
+      "focus_node": "https://example.org/roads/Surface",
+      "path": null,
+      "value": null,
+      "message": "Class https://example.org/roads/Surface is declared in the ontology but the sketch graph never uses it as an rdf:type.",
+      "remediation": "Expected for classes outside this batch/sketch's scope; investigate only if the class should always be populated.",
+      "sources": [
+        "sketch"
+      ]
+    }
+  ],
+  "sketch": [
+    "<https://tarqlviz.org/lane_IRI> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/roads/Lane>",
+    "<https://tarqlviz.org/lane_IRI> <https://example.org/roads/hasDirection> <https://tarqlviz.org/direction_IRI>",
+    "<https://tarqlviz.org/lane_IRI> <https://example.org/roads/partOf> <https://tarqlviz.org/road_IRI>",
+    "<https://tarqlviz.org/road_IRI> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/roads/Road>",
+    "<https://tarqlviz.org/road_IRI> <http://www.w3.org/2000/01/rdf-schema#label> <https://tarqlviz.org/roadname>",
+    "<https://tarqlviz.org/road_IRI> <https://example.org/roads/hasSurface> <https://tarqlviz.org/surface_IRI>"
+  ]
+}

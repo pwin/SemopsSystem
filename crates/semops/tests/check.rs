@@ -195,12 +195,14 @@ fn the_registry_can_be_listed() {
         row("TQL-004")
     );
     assert!(
-        row("CNF-003").contains(" with --data "),
+        row("CNF-003").contains(" with --data/--queries "),
         "{}",
         row("CNF-003")
     );
     assert!(
-        stdout.contains("61 run (5 of them only with --data, 5 only with --queries), 0 do not."),
+        stdout.contains(
+            "61 run (5 of them only with --data or --queries, 5 only with --queries), 0 do not."
+        ),
         "{stdout}"
     );
 }
@@ -646,9 +648,10 @@ fn tarql_queries_are_reviewed_beside_the_ontology() {
         "{row}"
     );
 
-    // JUnit runs them; SARIF points at the query file and line.
+    // JUnit runs them, and CNF too, over what the templates build; SARIF points at the query
+    // file and line.
     let (_, xml, _) = semops(&["check", domain, facts, "--format", "junit"]);
-    assert!(xml.contains("skipped=\"5\""), "only the CNF checks: {xml}");
+    assert!(xml.contains("skipped=\"0\""), "{xml}");
     let (_, sarif, _) = semops(&["check", domain, facts, "--format", "sarif"]);
     let sarif: serde_json::Value = serde_json::from_str(&sarif).expect("json");
     let result = sarif["runs"][0]["results"]
@@ -661,6 +664,37 @@ fn tarql_queries_are_reviewed_beside_the_ontology() {
     let physical = &result["locations"][0]["physicalLocation"];
     assert_eq!(physical["artifactLocation"]["uri"], shown(facts).as_str());
     assert_eq!(physical["region"]["startLine"], 25);
+
+    // What the templates build is checked against the ontology, as the suite's sketch stage
+    // checks it: lanes_to_rdf.rq uses ex:hasDirection, which the ontology does not declare.
+    let ontology = fixture("tarql/ontology.ttl");
+    let (_, json, _) = semops(&[
+        "check",
+        ontology.to_str().expect("path"),
+        "--queries",
+        drift,
+        "--format",
+        "json",
+        "--fail-on",
+        "never",
+    ]);
+    let findings: serde_json::Value = serde_json::from_str(&json).expect("json");
+    let cnf002 = findings
+        .as_array()
+        .expect("findings")
+        .iter()
+        .find(|f| f["check_id"] == "CNF-002")
+        .expect("CNF-002");
+    assert_eq!(
+        cnf002["focus_node"],
+        "https://example.org/roads/hasDirection"
+    );
+    assert_eq!(cnf002["sources"], serde_json::json!(["sketch"]));
+    assert!(
+        cnf002["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("in the sketch graph"))
+    );
 
     // The queries are reviewed beside an ontology, not instead of one.
     let (code, _, stderr) = semops(&["check", facts]);

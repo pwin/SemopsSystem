@@ -1025,7 +1025,7 @@ fn list_checks() -> Result<()> {
     for (check, how) in registry.checks().iter().zip(&coverage) {
         writeln!(
             stdout,
-            "{:<8} {:<10} {:<12} {:<19} {}",
+            "{:<8} {:<10} {:<12} {:<21} {}",
             check.id,
             check.default_severity,
             check.category,
@@ -1039,8 +1039,8 @@ fn list_checks() -> Result<()> {
     let left = coverage.len() - running;
     writeln!(
         stdout,
-        "{} checks, from {}; {running} run ({with_data} of them only with --data, {with_queries} \
-         only with --queries), {left} do not{}",
+        "{} checks, from {}; {running} run ({with_data} of them only with --data or --queries, \
+         {with_queries} only with --queries), {left} do not{}",
         registry.checks().len(),
         semops_checks::SUITE,
         if left == 0 { "." } else { ":" }
@@ -1152,6 +1152,18 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
     // Where each triple came from, a named graph or a file, for each finding's origins.
     let (mut triples, mut origins) = run::load_with_origins(&paths)?;
+    // The TARQL checks, the sketch's conformance among them, read the ontology as asserted,
+    // as the suite's sketch stage does.
+    let tarql = if given.queries {
+        Some(run::tarql::check(
+            &query_sources,
+            &triples,
+            registry,
+            &semops_checks::queries(),
+        )?)
+    } else {
+        None
+    };
     let mut report = if data.is_empty() {
         let entailed = run::infer(&triples, inference)?;
         triples.extend(entailed);
@@ -1172,12 +1184,8 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
-    if given.queries {
-        report.extend(run::tarql::check(
-            &query_sources,
-            registry,
-            &semops_checks::queries(),
-        )?);
+    if let Some(tarql) = tarql {
+        report.extend(tarql);
     }
     run::attribute(&mut report.findings, &origins);
     let changes = report.set_severities(&severities);

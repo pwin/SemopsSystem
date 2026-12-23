@@ -269,7 +269,7 @@ struct JsRun {
 /// the registry's default, as `semops check --severity` does. `queries`, an object of TARQL
 /// query texts by file name, is reviewed as `semops check --queries` reviews files: TQL-001 to
 /// TQL-005 compare the queries' BIND statements across files and with their CONSTRUCT
-/// templates.
+/// templates, and CNF-001 to CNF-005 check what the templates build against the ontology.
 ///
 /// Returns `{ findings, failed, complete }`. Each finding carries `checkId`, `category`,
 /// `title`, `severity` (`Violation`, `Warning` or `Info`), `focusNode`, `focusIsBlank`,
@@ -328,6 +328,7 @@ pub fn check(
         outcome.extend(
             run::tarql::check(
                 &queries,
+                &triples,
                 semops_checks::Registry::builtin(),
                 &semops_checks::queries(),
             )
@@ -399,7 +400,8 @@ struct JsCheck<'a> {
 /// description, remediation, sparql, shacl, native, withData, withQueries, runs, notRun }`
 /// each. `withData` checks (CNF-001 to CNF-005) need the data given apart from the ontology,
 /// which [`check`], reading one text, cannot do: `semops check --data` and the Python
-/// `check(data=...)` run them. `withQueries` checks (TQL-001 to TQL-005) run when [`check`]
+/// `check(data=...)` run them; they also check what TARQL `queries` build, so [`check`] runs
+/// them when it is given those. `withQueries` checks (TQL-001 to TQL-005) run when [`check`]
 /// is given TARQL `queries`. The rest say how [`check`] runs it: whether it has a SPARQL and
 /// a SHACL formulation, the source name of the native code that runs it under every engine
 /// (or `undefined`), and why nothing runs it (or `undefined`). A check that only the Python

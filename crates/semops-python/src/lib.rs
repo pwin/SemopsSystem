@@ -135,6 +135,7 @@ fn run_checks<'py>(
             if !queries.is_empty() {
                 outcome.extend(run::tarql::check(
                     queries,
+                    triples,
                     registry,
                     &semops_checks::queries(),
                 )?);
@@ -209,7 +210,8 @@ fn parse_text(
 /// `queries`, a list of TARQL query files or folders (read for their `*.sparql`, `*.rq`,
 /// `*.tarql` and `*.tq` files), is reviewed as `semops check --queries` reviews it: TQL-001
 /// to TQL-005 compare the queries' BIND statements across files and with their CONSTRUCT
-/// templates.
+/// templates, and CNF-001 to CNF-005 check what the templates build against the ontology,
+/// with the source `sketch`.
 ///
 /// `severity`, a dict such as `{"VOC-001": "Violation"}`, sets a check's severity over the
 /// registry's default, as `semops check --severity` does, and `"off"` drops its findings.
@@ -315,7 +317,8 @@ fn check_text<'py>(
 /// `default_severity`, `title`, `description`, `remediation`, and how `check` runs it:
 /// `sparql` and `shacl` (whether it has that formulation), `native` (the source name of the
 /// native code that runs it under every engine, or `None`), `with_data` (it runs only when
-/// `check` is given `data`), `with_queries` (only when it is given TARQL `queries`), `runs`,
+/// `check` is given `data`, or TARQL `queries`, whose CONSTRUCT templates it checks as data),
+/// `with_queries` (only when it is given TARQL `queries`), `runs`,
 /// and `not_run` (why nothing runs it, or `None`). The registry could also list checks that
 /// only the Python suite or the VS Code extension runs; `runs` would be `False` for those.
 #[pyfunction]
