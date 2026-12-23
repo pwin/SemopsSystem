@@ -162,7 +162,8 @@ jobs:
           # The wheel this run built, and only that one: with --find-links alone, pip may take
           # a wheel of the same version from PyPI instead, and test the release before this one.
           python -m pip install --no-index --find-links dist --no-deps semops-system
-          python -m pip install "polars>=1.30" "pytest>=8"
+          # mypy for tests/test_typing.py, which type-checks a program against the stubs.
+          python -m pip install "polars>=1.30" "pytest>=8" "mypy>=1.10"
           python -c "import semops_system, sys; assert 'polars' not in sys.modules, 'polars loaded at import'"
           python -m pip show semops-system
           python -c "import semops_system as so; print(so.__version__, len(so.list_checks()), 'checks')"
