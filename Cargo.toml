@@ -219,6 +219,9 @@ rstar = "0.12"
 rocksdb = { version = "0.24", default-features = false, features = ["lz4", "bindgen-runtime"] }
 tempfile = "3"
 thiserror = "2"
+# The dataset hash of RDFC-1.0 canonical N-Quads (holos_engine::canonical). oxrdf's
+# `rdfc-10` already depends on it.
+sha2 = "0.10"
 # HTTP for tarka's Graph Store Protocol client; rustls, so there is no system TLS library to find
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 

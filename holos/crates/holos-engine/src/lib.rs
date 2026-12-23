@@ -22,6 +22,7 @@
 pub mod admit;
 pub mod bindjoin;
 pub mod boundjoin;
+pub mod canonical;
 pub mod crs;
 pub mod distinct;
 pub mod document;

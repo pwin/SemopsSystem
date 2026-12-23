@@ -4,6 +4,7 @@
 #
 #   holos/testsuites/rdf-tests    W3C RDF 1.1/1.2 and SPARQL 1.0/1.1/1.2
 #   holos/testsuites/data-shapes  W3C SHACL 1.0 and 1.2, for HOLOS's two validators
+#   holos/testsuites/rdf-canon    W3C RDF Dataset Canonicalization, RDFC-1.0
 #
 # Pinned, not HEAD. The W3C suites change: between the baselines (August 2026) and November
 # 2026 the RDF 1.2 suite was reorganised from 1405 tests to 380 and the SHACL 1.2 suite
@@ -23,6 +24,7 @@ root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
 RDF_TESTS_COMMIT=8af71fed933539d09d5f4658fb1ea7ba4c8e30b9    # 2026-08-21
 DATA_SHAPES_COMMIT=7a293f5aed6876910a59fac22502eb2309f2357c  # 2026-08-24
+RDF_CANON_COMMIT=5ffaaa13c0e19a2a2f9e60d0ecd9efaf3edab633    # 2026-12-22
 
 # fetch <url> <dest> <commit> <sparse paths...>
 fetch() {
@@ -49,3 +51,5 @@ fetch https://github.com/w3c/rdf-tests.git "$root/holos/testsuites/rdf-tests" \
   "$RDF_TESTS_COMMIT" rdf sparql
 fetch https://github.com/w3c/data-shapes.git "$root/holos/testsuites/data-shapes" \
   "$DATA_SHAPES_COMMIT" data-shapes-test-suite shacl12-test-suite
+fetch https://github.com/w3c/rdf-canon.git "$root/holos/testsuites/rdf-canon" \
+  "$RDF_CANON_COMMIT" tests

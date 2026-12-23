@@ -56,8 +56,25 @@ fn the_help_lists_every_command() {
     let r = semops(&["--help"]);
     assert_eq!(r.code, 0);
     for command in [
-        "serve", "load", "query", "update", "validate", "map", "stats", "dump", "backup",
-        "compact", "entail", "rules", "profile", "classify", "bounds", "check", "diff", "repair",
+        "serve",
+        "load",
+        "query",
+        "update",
+        "validate",
+        "map",
+        "stats",
+        "dump",
+        "backup",
+        "compact",
+        "entail",
+        "rules",
+        "profile",
+        "classify",
+        "bounds",
+        "canonicalize",
+        "check",
+        "diff",
+        "repair",
     ] {
         assert!(
             r.stdout.contains(&format!("  {command} ")),

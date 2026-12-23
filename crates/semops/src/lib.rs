@@ -74,6 +74,10 @@ enum Command {
     /// Write a store out as RDF (holos dump).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Dump(Forward),
+    /// Write RDF files in RDFC-1.0 canonical N-Quads, or their dataset hash (holos
+    /// canonicalize).
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Canonicalize(Forward),
     /// Checkpoint a store (holos backup). With `--to <blob URL>`, upload the checkpoint.
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Backup(Forward),
@@ -419,6 +423,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
         Command::Map(f) => ("map", f),
         Command::Stats(f) => ("stats", f),
         Command::Dump(f) => ("dump", f),
+        Command::Canonicalize(f) => ("canonicalize", f),
         Command::Backup(f) => ("backup", f),
         Command::Compact(f) => ("compact", f),
         Command::Entail(f) => ("entail", f),

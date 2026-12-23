@@ -1230,3 +1230,30 @@ def test_owl_bounds_finds_an_inconsistency():
     assert b["consistency"] == "inconsistent"
     assert "functional data property" in b["lower"]["contradiction"]
     assert "query" not in b
+
+
+def test_canonical_nquads_and_their_hash_identify_the_dataset():
+    # #55: the same restriction, its blank node labelled two ways, is one dataset.
+    turtle = (
+        "@prefix : <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . "
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . "
+        ":Parent rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :hasChild ] ."
+    )
+    ntriples = (
+        "_:z <http://www.w3.org/2002/07/owl#onProperty> <https://example.org/hasChild> .\n"
+        "<https://example.org/Parent> <http://www.w3.org/2000/01/rdf-schema#subClassOf> _:z .\n"
+        "_:z <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> "
+        "<http://www.w3.org/2002/07/owl#Restriction> .\n"
+    )
+    a, b = Store(), Store()
+    a.load_text(turtle)
+    b.load_text(ntriples, format="nt")
+    assert a.serialize(format="nquads", canonical=True) == b.serialize(format="nquads", canonical=True)
+    assert "_:c14n0" in a.serialize(format="nquads", canonical=True)
+    assert a.canonical_hash() == b.canonical_hash()
+    assert len(a.canonical_hash("sha384")) == 96
+    with pytest.raises(ValueError, match="nquads"):
+        a.serialize(format="turtle", canonical=True)
+    with pytest.raises(ValueError, match="sha256"):
+        a.canonical_hash("md5")
+
