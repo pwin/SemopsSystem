@@ -206,8 +206,24 @@ ontology set never declares, as CNF-001 and CNF-002 find them over the sketch. I
 followed, so give every file to be considered: a folder is read for its `*.ttl`, `*.owl`,
 `*.rdf`, `*.xml`, `*.n3` and `*.nt` files.
 
+Last come the IRIs the queries' WHERE clauses name that the ontology set does not declare.
+The suite's tool does not read WHERE clauses; this applies VOC-001's rule to them:
+
+```{.output}
+1 IRI(s) named in a WHERE clause but not declared in the ontology set:
+  [undeclared_iri] alignment/holders_to_rdf.rq: <https://example.org/catalogue/Lender>
+```
+
+Each query is parsed as SPARQL, and its triple patterns, property paths, `VALUES` tables and
+the constants in its expressions are read. A function's name, a literal's datatype and a
+graph's name are not terms the query uses, and are left out. Declared means the subject of an
+`rdf:type` in the ontology set. Only a namespace the ontology set declares other terms in
+counts, so a term from an outside vocabulary, such as `tarql:` or `xsd:`, is left alone. A
+query that does not parse is listed as not checked (`[unparsed]`), rather than passed.
+
 The exit status is 0 whatever the report says, unless `--fail-on-mismatch` is given, when
-anything reported makes it 1. `--format json` gives the report with the suite's field names,
+anything reported makes it 1. `--format json` gives the report with the suite's field names, and
+`undeclared_iris` and `unparsed_queries` for the WHERE clauses,
 and `so.prefix_alignment(queries, ontology)` in Python returns the same as a dict, with the
 text under `text`.
 

@@ -15,7 +15,7 @@ default = ["run"]
 # on the SHACL engine, or both), checks literals, and merges the findings as the Python
 # suite does. Without it the crate is the embedded data
 # and a typed registry, for a build (WASM, a Python wheel) that brings its own engine.
-run = ["dep:holos-engine", "dep:holos-store", "dep:holos-security", "dep:holos-owl", "dep:oxrdfio", "dep:spareval", "dep:oxsdatatypes", "dep:shacl", "dep:regex"]
+run = ["dep:holos-engine", "dep:holos-store", "dep:holos-security", "dep:holos-owl", "dep:oxrdfio", "dep:spareval", "dep:oxsdatatypes", "dep:shacl", "dep:regex", "dep:spargebra"]
 
 [dependencies]
 # Both already in the tree (geojson, the WASM crates), so no new supply chain.
@@ -34,3 +34,6 @@ oxsdatatypes = { workspace = true, optional = true }
 shacl = { workspace = true, optional = true }
 # The TARQL checks' query-text parse; already in the tree (semops-functions, holos-shacl).
 regex = { workspace = true, optional = true }
+# The SPARQL parser, for the IRIs a query's WHERE clause names (`semops prefix-alignment`);
+# already in the tree through spareval and holos-engine.
+spargebra = { workspace = true, optional = true }

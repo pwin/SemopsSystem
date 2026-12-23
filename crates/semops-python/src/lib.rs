@@ -355,12 +355,15 @@ fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
 /// `*.owl`, `*.rdf`, `*.xml`, `*.n3` and `*.nt` files. Each `PREFIX` a query declares is
 /// compared with the ontology files' prefixes, leaving out `rdf`, `rdfs`, `owl`, `xsd`, `xml`
 /// and `ignore_prefixes`; then the classes and properties the CONSTRUCT templates build that
-/// the ontology set never declares are listed.
+/// the ontology set never declares are listed, and the IRIs the WHERE clauses name that it does
+/// not declare, in a namespace it declares other terms in.
 ///
 /// Returns a dict with the suite's field names: `prefix_misalignments` (each `tarql_file`,
 /// `prefix`, `tarql_namespace`, `kind` and `detail`, the kind `namespace_mismatch`,
 /// `prefix_name_mismatch` or `undeclared_namespace`), `undeclared_terms` (each `kind`,
-/// `class` or `property`, `term` and `detail`), `is_clean`, and `text`, the report as the
+/// `class` or `property`, `term` and `detail`), then `undeclared_iris` (each `tarql_file`,
+/// `iri` and `detail`), `unparsed_queries` (each `tarql_file` and `error`: a query not read as
+/// SPARQL, whose WHERE clause was not checked), `is_clean`, and `text`, the report as the
 /// command prints it. A file that cannot be read is an `OSError`; a template that is not Turtle
 /// once its variables are entities, a `ValueError`.
 #[pyfunction]

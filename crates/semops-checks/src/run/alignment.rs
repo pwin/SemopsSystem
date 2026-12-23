@@ -16,12 +16,26 @@
 //!   CONSTRUCT templates build and the ontology set never declares, from the
 //!   [`super::tarql::sketch`] and the conformance checks' declarations, as `CNF-001` and
 //!   `CNF-002` find them.
+//! - **IRIs in WHERE clauses** ([`undeclared_iris`]), which the suite's tool does not read:
+//!   each IRI a query's WHERE clause names, in a triple pattern, a property path, a `VALUES`
+//!   table or an expression, that the ontology set does not declare, in a namespace it declares
+//!   other terms in. That is `VOC-001`'s rule, applied to the query: declared means the subject
+//!   of an `rdf:type`, and a namespace the ontology declares nothing in, an outside vocabulary
+//!   such as `tarql:` or `xsd:`, is left alone. A function's name and a literal's datatype are
+//!   not terms the query uses, and are not read. A query that does not parse as SPARQL is
+//!   listed, as not checked.
 //!
 //! Imports are not followed: every file to be considered is given, as in the suite.
 
 use super::Error;
 use super::tarql::{SKETCH, Source};
-use oxrdf::Triple;
+use oxrdf::vocab::rdf;
+use oxrdf::{NamedOrBlankNode, Term, Triple};
+use spargebra::algebra::{
+    AggregateExpression, Expression, GraphPattern, OrderExpression, PropertyPathExpression,
+};
+use spargebra::term::{GroundTerm, NamedNodePattern, TermPattern, TriplePattern};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// The prefixes left out of the comparison: the structural vocabularies every query declares.
@@ -167,16 +181,22 @@ pub struct UndeclaredTerm {
     pub detail: String,
 }
 
-/// Both comparisons, as the suite's `check_tarql_ontology_alignment` gives them.
+/// The suite's two comparisons, as its `check_tarql_ontology_alignment` gives them, and the
+/// IRIs the WHERE clauses name.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Report {
     pub prefix_misalignments: Vec<Misalignment>,
     pub undeclared_terms: Vec<UndeclaredTerm>,
+    pub undeclared_iris: Vec<UndeclaredIri>,
+    /// The queries whose WHERE clauses could not be read. One makes the report not clean:
+    /// nothing found in a query not read is not nothing wrong.
+    pub unparsed_queries: Vec<Unparsed>,
     pub is_clean: bool,
 }
 
 impl Report {
-    /// The report as the suite's `format_alignment_report` writes it.
+    /// The report as the suite's `format_alignment_report` writes it, then the IRIs the WHERE
+    /// clauses name and the queries not read.
     #[must_use]
     pub fn text(&self) -> String {
         if self.is_clean {
@@ -221,6 +241,28 @@ impl Report {
                 properties
                     .iter()
                     .map(|t| format!("  [undeclared_property] {}", t.term)),
+            );
+        }
+        if !self.undeclared_iris.is_empty() {
+            lines.push(format!(
+                "{} IRI(s) named in a WHERE clause but not declared in the ontology set:",
+                self.undeclared_iris.len()
+            ));
+            lines.extend(
+                self.undeclared_iris
+                    .iter()
+                    .map(|i| format!("  [undeclared_iri] {}: <{}>", i.tarql_file, i.iri)),
+            );
+        }
+        if !self.unparsed_queries.is_empty() {
+            lines.push(format!(
+                "{} quer(y/ies) not read as SPARQL, so their WHERE clauses were not checked:",
+                self.unparsed_queries.len()
+            ));
+            lines.extend(
+                self.unparsed_queries
+                    .iter()
+                    .map(|u| format!("  [unparsed] {}: {}", u.tarql_file, u.error)),
             );
         }
         lines.join("\n")
@@ -344,7 +386,7 @@ pub fn undeclared_terms(
     Ok(classes.chain(properties).collect())
 }
 
-/// Both comparisons over `queries` and `ontology`, leaving out `ignore`.
+/// Every comparison over `queries` and `ontology`, leaving `ignore` out of the prefixes'.
 ///
 /// # Errors
 ///
@@ -352,10 +394,16 @@ pub fn undeclared_terms(
 pub fn check(queries: &[Source], ontology: &Ontology, ignore: &[String]) -> Result<Report, Error> {
     let prefix_misalignments = prefix_misalignments(queries, ontology, ignore);
     let undeclared_terms = undeclared_terms(queries, ontology)?;
+    let (undeclared_iris, unparsed_queries) = undeclared_iris(queries, ontology);
     Ok(Report {
-        is_clean: prefix_misalignments.is_empty() && undeclared_terms.is_empty(),
+        is_clean: prefix_misalignments.is_empty()
+            && undeclared_terms.is_empty()
+            && undeclared_iris.is_empty()
+            && unparsed_queries.is_empty(),
         prefix_misalignments,
         undeclared_terms,
+        undeclared_iris,
+        unparsed_queries,
     })
 }
 
@@ -367,4 +415,267 @@ pub fn ignored(more: &[String]) -> Vec<String> {
         .map(|p| (*p).to_owned())
         .chain(more.iter().cloned())
         .collect()
+}
+
+/// An IRI a query's WHERE clause names that the ontology set does not declare.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct UndeclaredIri {
+    /// The query file, as given.
+    pub tarql_file: String,
+    pub iri: String,
+    pub detail: String,
+}
+
+/// A query that does not parse as SPARQL, so its WHERE clause was not read.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Unparsed {
+    pub tarql_file: String,
+    pub error: String,
+}
+
+fn push(out: &mut Vec<String>, iri: &str) {
+    out.push(iri.to_owned());
+}
+
+fn triple_iris(triple: &TriplePattern, out: &mut Vec<String>) {
+    term_iris(&triple.subject, out);
+    if let NamedNodePattern::NamedNode(n) = &triple.predicate {
+        push(out, n.as_str());
+    }
+    term_iris(&triple.object, out);
+}
+
+fn term_iris(term: &TermPattern, out: &mut Vec<String>) {
+    match term {
+        TermPattern::NamedNode(n) => push(out, n.as_str()),
+        TermPattern::Triple(t) => triple_iris(t, out),
+        _ => {}
+    }
+}
+
+fn ground_iris(term: &GroundTerm, out: &mut Vec<String>) {
+    match term {
+        GroundTerm::NamedNode(n) => push(out, n.as_str()),
+        GroundTerm::Triple(t) => {
+            push(out, t.subject.as_str());
+            push(out, t.predicate.as_str());
+            ground_iris(&t.object, out);
+        }
+        GroundTerm::Literal(_) => {}
+    }
+}
+
+fn path_iris(path: &PropertyPathExpression, out: &mut Vec<String>) {
+    match path {
+        PropertyPathExpression::NamedNode(n) => push(out, n.as_str()),
+        PropertyPathExpression::Reverse(p)
+        | PropertyPathExpression::ZeroOrMore(p)
+        | PropertyPathExpression::OneOrMore(p)
+        | PropertyPathExpression::ZeroOrOne(p) => path_iris(p, out),
+        PropertyPathExpression::Sequence(a, b) | PropertyPathExpression::Alternative(a, b) => {
+            path_iris(a, out);
+            path_iris(b, out);
+        }
+        PropertyPathExpression::NegatedPropertySet(set) => {
+            for n in set {
+                push(out, n.as_str());
+            }
+        }
+    }
+}
+
+/// The IRIs an expression names: its constants, not a function's name or a literal's datatype.
+fn expression_iris(expression: &Expression, out: &mut Vec<String>) {
+    match expression {
+        Expression::NamedNode(n) => push(out, n.as_str()),
+        Expression::Or(a, b)
+        | Expression::And(a, b)
+        | Expression::Equal(a, b)
+        | Expression::SameTerm(a, b)
+        | Expression::Greater(a, b)
+        | Expression::GreaterOrEqual(a, b)
+        | Expression::Less(a, b)
+        | Expression::LessOrEqual(a, b)
+        | Expression::Add(a, b)
+        | Expression::Subtract(a, b)
+        | Expression::Multiply(a, b)
+        | Expression::Divide(a, b) => {
+            expression_iris(a, out);
+            expression_iris(b, out);
+        }
+        Expression::In(a, list) => {
+            expression_iris(a, out);
+            for e in list {
+                expression_iris(e, out);
+            }
+        }
+        Expression::UnaryPlus(a) | Expression::UnaryMinus(a) | Expression::Not(a) => {
+            expression_iris(a, out);
+        }
+        Expression::Exists(pattern) => pattern_iris(pattern, out),
+        Expression::If(a, b, c) => {
+            expression_iris(a, out);
+            expression_iris(b, out);
+            expression_iris(c, out);
+        }
+        Expression::Coalesce(list) | Expression::FunctionCall(_, list) => {
+            for e in list {
+                expression_iris(e, out);
+            }
+        }
+        Expression::Literal(_) | Expression::Variable(_) | Expression::Bound(_) => {}
+    }
+}
+
+/// The IRIs a graph pattern names, in its triple patterns, paths, `VALUES` tables and
+/// expressions. A graph's or a service's name is where to look, not a term, and is not read.
+fn pattern_iris(pattern: &GraphPattern, out: &mut Vec<String>) {
+    match pattern {
+        GraphPattern::Bgp { patterns } => {
+            for triple in patterns {
+                triple_iris(triple, out);
+            }
+        }
+        GraphPattern::Path {
+            subject,
+            path,
+            object,
+        } => {
+            term_iris(subject, out);
+            path_iris(path, out);
+            term_iris(object, out);
+        }
+        GraphPattern::Join { left, right }
+        | GraphPattern::Union { left, right }
+        | GraphPattern::Minus { left, right } => {
+            pattern_iris(left, out);
+            pattern_iris(right, out);
+        }
+        GraphPattern::LeftJoin {
+            left,
+            right,
+            expression,
+        } => {
+            pattern_iris(left, out);
+            pattern_iris(right, out);
+            if let Some(e) = expression {
+                expression_iris(e, out);
+            }
+        }
+        GraphPattern::Filter { expr, inner } => {
+            expression_iris(expr, out);
+            pattern_iris(inner, out);
+        }
+        GraphPattern::Extend {
+            inner, expression, ..
+        } => {
+            pattern_iris(inner, out);
+            expression_iris(expression, out);
+        }
+        GraphPattern::Values { bindings, .. } => {
+            for term in bindings.iter().flatten().flatten() {
+                ground_iris(term, out);
+            }
+        }
+        GraphPattern::OrderBy { inner, expression } => {
+            pattern_iris(inner, out);
+            for order in expression {
+                match order {
+                    OrderExpression::Asc(e) | OrderExpression::Desc(e) => expression_iris(e, out),
+                }
+            }
+        }
+        GraphPattern::Group {
+            inner, aggregates, ..
+        } => {
+            pattern_iris(inner, out);
+            for (_, aggregate) in aggregates {
+                if let AggregateExpression::FunctionCall { expr, .. } = aggregate {
+                    expression_iris(expr, out);
+                }
+            }
+        }
+        GraphPattern::Graph { inner, .. }
+        | GraphPattern::Service { inner, .. }
+        | GraphPattern::Project { inner, .. }
+        | GraphPattern::Distinct { inner }
+        | GraphPattern::Reduced { inner }
+        | GraphPattern::Slice { inner, .. } => pattern_iris(inner, out),
+        // A lateral join, when spargebra is built with SEP-0006.
+        #[allow(unreachable_patterns)]
+        _ => {}
+    }
+}
+
+/// The IRIs `query`'s WHERE clause names, each once, in IRI order; an error for a query that
+/// does not parse.
+///
+/// # Errors
+///
+/// The parser's message.
+pub fn where_iris(query: &Source) -> Result<BTreeSet<String>, String> {
+    let base = format!("file:///{}", query.path.trim_start_matches('/'));
+    let parser = spargebra::SparqlParser::new();
+    let parser = parser.clone().with_base_iri(base).unwrap_or(parser);
+    let parsed = parser.parse_query(&query.text).map_err(|e| e.to_string())?;
+    let pattern = match &parsed {
+        spargebra::Query::Select { pattern, .. }
+        | spargebra::Query::Construct { pattern, .. }
+        | spargebra::Query::Describe { pattern, .. }
+        | spargebra::Query::Ask { pattern, .. } => pattern,
+    };
+    let mut iris = Vec::new();
+    pattern_iris(pattern, &mut iris);
+    Ok(iris.into_iter().collect())
+}
+
+/// Each IRI the queries' WHERE clauses name that the ontology set does not declare, in a
+/// namespace it declares other terms in, as `VOC-001` reads an axiom; and the queries that do
+/// not parse, whose WHERE clauses were not read.
+#[must_use]
+pub fn undeclared_iris(
+    queries: &[Source],
+    ontology: &Ontology,
+) -> (Vec<UndeclaredIri>, Vec<Unparsed>) {
+    let declared: BTreeSet<&str> = ontology
+        .triples
+        .iter()
+        .filter(|t| t.predicate.as_ref() == rdf::TYPE && matches!(t.object, Term::NamedNode(_)))
+        .filter_map(|t| match &t.subject {
+            NamedOrBlankNode::NamedNode(n) => Some(n.as_str()),
+            NamedOrBlankNode::BlankNode(_) => None,
+        })
+        .collect();
+    let known: BTreeSet<&str> = declared
+        .iter()
+        .map(|iri| super::vocabulary::namespace(iri))
+        .collect();
+    let mut found = Vec::new();
+    let mut unparsed = Vec::new();
+    for query in queries {
+        match where_iris(query) {
+            Ok(iris) => {
+                for iri in iris {
+                    let namespace = super::vocabulary::namespace(&iri);
+                    if declared.contains(iri.as_str()) || !known.contains(namespace) {
+                        continue;
+                    }
+                    found.push(UndeclaredIri {
+                        tarql_file: query.path.clone(),
+                        detail: format!(
+                            "<{iri}> is named in the WHERE clause, but the ontology set declares no \
+                             term with that IRI, though it declares others in <{namespace}>: \
+                             likely a typo, or a term from an ontology that was not given."
+                        ),
+                        iri,
+                    });
+                }
+            }
+            Err(error) => unparsed.push(Unparsed {
+                tarql_file: query.path.clone(),
+                error,
+            }),
+        }
+    }
+    (found, unparsed)
 }

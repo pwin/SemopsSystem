@@ -38,7 +38,15 @@ fn the_report_is_the_suite_tools() {
         &std::fs::read_to_string(fixtures().join("expected/alignment.json")).expect("expected"),
     )
     .expect("json");
-    assert_eq!(stdout.trim_end(), expected["text"].as_str().expect("text"));
+    // The suite's report, then the IRIs the WHERE clauses name, which its tool does not read.
+    assert_eq!(
+        stdout.trim_end(),
+        format!(
+            "{}\n1 IRI(s) named in a WHERE clause but not declared in the ontology set:\n  \
+             [undeclared_iri] alignment/holders_to_rdf.rq: <https://example.org/catalogue/Lender>",
+            expected["text"].as_str().expect("text")
+        )
+    );
 }
 
 #[test]
@@ -66,6 +74,11 @@ fn it_fails_only_when_asked_and_reads_json_too() {
         report["undeclared_terms"][0]["term"],
         "https://example.org/catalogue/branch"
     );
+    assert_eq!(
+        report["undeclared_iris"][0]["iri"],
+        "https://example.org/catalogue/Lender"
+    );
+    assert_eq!(report["unparsed_queries"], serde_json::json!([]));
     // Leaving the prefix out leaves the undeclared property, so it still fails.
     let (code, stdout, _) = semops(&[
         "prefix-alignment",

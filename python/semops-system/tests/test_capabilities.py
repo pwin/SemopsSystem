@@ -514,6 +514,11 @@ def test_prefix_alignment_reports_as_the_suite_tool_does():
         }
     ]
     assert report["text"].startswith("1 prefix/namespace misalignment(s):")
+    # The WHERE clause names catalogue:Lender, which the ontology does not declare.
+    assert [(i["tarql_file"].rsplit("/", 1)[-1], i["iri"]) for i in report["undeclared_iris"]] == [
+        ("holders_to_rdf.rq", "https://example.org/catalogue/Lender")
+    ]
+    assert report["unparsed_queries"] == []
     ignored = so.prefix_alignment(
         [str(tarql / "alignment")], [str(tarql / "ontology.ttl")], ignore_prefixes=["catalogue"]
     )

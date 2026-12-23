@@ -283,6 +283,14 @@ and `tarka/`, for their history before the workspace.
   - `rdf`, `rdfs`, `owl`, `xsd` and `xml` are left out, and `--ignore-prefix` leaves out more.
   - Then the classes and properties the CONSTRUCT templates build that the ontology set never
     declares, from the sketch.
+  - Then the IRIs the queries' WHERE clauses name that the ontology set does not declare, in a
+    namespace it declares other terms in. That is VOC-001's rule, applied to the queries; the
+    suite's tool does not read WHERE clauses.
+    - Each query is parsed as SPARQL (spargebra). Its triple patterns, property paths,
+      `VALUES` tables and expression constants are read. Function names, literal datatypes and
+      graph names are not.
+    - A query that does not parse is listed as not checked and makes the report not clean.
+    - JSON gains `undeclared_iris` and `unparsed_queries`.
   - Exit status 0, or 1 with `--fail-on-mismatch` when anything is reported. `--format json`
     uses the suite's field names. In Python, `prefix_alignment(queries, ontology,
     ignore_prefixes=...)` returns the same as a dict, with the text under `text`.

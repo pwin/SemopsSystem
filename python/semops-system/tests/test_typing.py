@@ -81,6 +81,7 @@ def test_a_type_checker_sees_the_types(tmp_path: Path):
             with_queries: bool = so.list_checks()[0]["with_queries"]
             line: int | None = run["findings"][0]["line"] if run["findings"] else None
             aligned: bool = so.prefix_alignment(["q.rq"], ["o.ttl"], ignore_prefixes=["ex"])["is_clean"]
+            named: list[str] = [i["iri"] for i in so.prefix_alignment(["q.rq"], ["o.ttl"])["undeclared_iris"]]
             wrong: str = store.load_text("x")  # an int is not a str
             """
         )

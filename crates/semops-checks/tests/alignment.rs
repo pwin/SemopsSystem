@@ -93,7 +93,94 @@ fn the_report_is_the_suites() {
         .collect();
     assert_eq!(terms, expected.undeclared_terms);
     assert_eq!(report.is_clean, expected.is_clean);
-    assert_eq!(relative(&report.text()), expected.text);
+    // The suite's report, then what its tool does not read: the IRIs the WHERE clauses name.
+    // holders_to_rdf.rq names catalogue:Lender, which the ontology does not declare, beside
+    // catalogue:Item, which it does; the drift and facts queries name only tarql: and xsd:
+    // terms, outside vocabularies the ontology declares nothing in.
+    let iris: Vec<(&str, &str)> = report
+        .undeclared_iris
+        .iter()
+        .map(|i| (i.tarql_file.as_str(), i.iri.as_str()))
+        .collect();
+    assert_eq!(
+        iris,
+        [(
+            "alignment/holders_to_rdf.rq",
+            "https://example.org/catalogue/Lender"
+        )]
+    );
+    assert!(report.unparsed_queries.is_empty());
+    assert_eq!(
+        relative(&report.text()),
+        format!(
+            "{}\n1 IRI(s) named in a WHERE clause but not declared in the ontology set:\n  \
+             [undeclared_iri] alignment/holders_to_rdf.rq: <https://example.org/catalogue/Lender>",
+            expected.text
+        )
+    );
+}
+
+fn source(text: &str) -> Source {
+    Source {
+        path: "q.rq".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn a_where_clause_is_read_for_the_terms_it_names() {
+    let iris = alignment::where_iris(&source(
+        r#"PREFIX ex: <https://example.org/o#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+CONSTRUCT { ?s ex:built ex:InTemplate }
+WHERE {
+  ?s a ex:Pattern ; ex:path/ex:step ?o .
+  VALUES ?v { ex:Valued }
+  FILTER(?o != ex:Filtered && ?n = "1"^^ex:Datatype)
+  BIND(ex:function(?o) AS ?f)
+  GRAPH ex:graph { ?s ex:inGraph ?x }
+  FILTER EXISTS { ?s ex:existing ?y }
+  { SELECT ?s WHERE { ?s ex:selected ?z } }
+}"#,
+    ))
+    .expect("parses");
+    let named: Vec<&str> = iris
+        .iter()
+        .map(|i| i.trim_start_matches("https://example.org/o#"))
+        .collect();
+    // Patterns, paths, VALUES, constants and nested patterns; not the template, a function's
+    // name, a literal's datatype or a graph's name.
+    assert_eq!(
+        named,
+        [
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+            "Filtered",
+            "Pattern",
+            "Valued",
+            "existing",
+            "inGraph",
+            "path",
+            "selected",
+            "step",
+        ]
+    );
+}
+
+#[test]
+fn a_query_that_does_not_parse_is_listed_as_not_checked() {
+    let ontology = Ontology::read(&[fixtures().join("ontology.ttl").as_path()]).expect("ontology");
+    let broken = source(
+        "PREFIX ex: <https://example.org/roads/>\nCONSTRUCT { ?a a ex:Road } WHERE { ?a undeclared:p ?b }",
+    );
+    let report = alignment::check(&[broken], &ontology, &alignment::ignored(&[])).expect("report");
+    assert_eq!(report.unparsed_queries.len(), 1);
+    assert_eq!(report.unparsed_queries[0].tarql_file, "q.rq");
+    assert!(!report.is_clean, "a query not read is not a clean one");
+    assert!(
+        report.text().contains("[unparsed] q.rq: "),
+        "{}",
+        report.text()
+    );
 }
 
 #[test]

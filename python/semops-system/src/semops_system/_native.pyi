@@ -107,9 +107,20 @@ class UndeclaredTerm(TypedDict):
     term: str
     detail: str
 
+class UndeclaredIri(TypedDict):
+    tarql_file: str
+    iri: str
+    detail: str
+
+class UnparsedQuery(TypedDict):
+    tarql_file: str
+    error: str
+
 class AlignmentReport(TypedDict):
     prefix_misalignments: list[PrefixMisalignment]
     undeclared_terms: list[UndeclaredTerm]
+    undeclared_iris: list[UndeclaredIri]
+    unparsed_queries: list[UnparsedQuery]
     is_clean: bool
     text: str
 

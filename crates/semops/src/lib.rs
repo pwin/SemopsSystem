@@ -173,7 +173,10 @@ enum Command {
     /// namespace it declares under another prefix (prefix_name_mismatch), and a namespace it
     /// never mentions (undeclared_namespace). rdf, rdfs, owl, xsd and xml are left out. Then
     /// the classes and properties the CONSTRUCT templates build that the ontology set never
-    /// declares. Imports are not followed: give every file to be considered.
+    /// declares, and the IRIs the WHERE clauses name that it does not declare, in a namespace
+    /// it declares other terms in (VOC-001's rule; the suite's tool does not read WHERE
+    /// clauses). A query that does not parse as SPARQL is listed as not checked, and counts as
+    /// a mismatch. Imports are not followed: give every file to be considered.
     ///
     /// Exit status: 0, or 1 with --fail-on-mismatch when anything is reported; 2 when a file
     /// cannot be read.
