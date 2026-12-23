@@ -99,12 +99,6 @@ and `tarka/`, for their history before the workspace.
   `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
   no longer loses the types. CI checks the copies against the engines' own stubs, and
   type-checks a program against the installed wheel.
-- Python: the graph reads (`triples`, `subjects`, `predicates`, `objects`, `value`, `items`)
-  take a list of graphs as `graph`, read as their union, as `query(default_graph=[...])`
-  already did. `graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` is what was
-  asserted and what `entail()` concluded, without other named graphs. This was the last part
-  of #60; `prefixes()` in document order, `query(default_graph=...)` and the warning for an
-  object `str` that reads as an IRI came in 0.34.1 (#64).
 
 ## 0.35.0, 10 December 2026
 
