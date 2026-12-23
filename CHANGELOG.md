@@ -88,6 +88,12 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- The tarka Manual's EPUB and A4 PDF are attached to each release, as its README says and as
+  every page of its web edition links (#116). A new workflow, `tarka-manual.yml`, builds the
+  site, the EPUB and the PDF whenever the manual changes. The release calls it with the
+  version, which the title page then shows in place of the build date, and attaches
+  `The-tarka-Manual-vX.Y.Z.epub` and `-A4.pdf`. `build-site.mjs` also builds outside a git
+  checkout, from a source archive, by walking `examples/` when git has no answer.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
