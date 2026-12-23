@@ -71,6 +71,14 @@ pub fn check(triples: &[Triple]) -> Graph {
             ] {
                 results.insert(TripleRef::new(&result, p, o));
             }
+            // The axiom's triples, as triple terms, for the finding's origins (decision 0017);
+            // `merge::extract` reads them and the reports leave them out.
+            let axiom = NamedNode::new_unchecked(super::merge::AXIOM);
+            for &ix in &record.triples {
+                if let Some(t) = ontology.triples.get(ix) {
+                    results.insert(TripleRef::new(&result, axiom.as_ref(), TermRef::Triple(t)));
+                }
+            }
         }
     }
     results

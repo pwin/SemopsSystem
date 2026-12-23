@@ -104,6 +104,16 @@ test('the quality checks run', () => {
   assert.ok(mine.length > 0 && mine.every((f) => f.severity === 'Info'));
   const others = (r) => r.findings.filter((f) => f.checkId !== first.checkId).map((f) => f.severity);
   assert.deepStrictEqual(others(lowered).sort(), others(run).sort());
+  // TriG's named graphs are each finding's origins (decision 0017); one graph gives none.
+  assert.ok(run.findings.every((f) => f.origins === undefined && f.basis === undefined));
+  const modules = `@prefix : <https://example.org/m#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<https://example.org/core/1.0> { :Person a owl:Class ; rdfs:label "Person"@en . }
+<https://example.org/hr/1.0> { :Employee a owl:Class ; rdfs:label "employee " . }`;
+  const sty = semops.check(modules, 'trig').findings.find((f) => f.checkId === 'STY-003');
+  assert.deepStrictEqual(sty.origins, ['https://example.org/hr/1.0']);
+  assert.strictEqual(sty.basis, 'triple');
 });
 
 // The geometry functions are the engine's, so this checks they cross to wasm32 and that

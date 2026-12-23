@@ -57,7 +57,7 @@
 //! term it is the same as, so a clique of `n` names multiplies what is said about it by `n`.
 //! The budget is what stops that, as it stops a deep hierarchy under RDFS.
 
-use super::{Clash, Rdfs, Triple};
+use super::{Clash, Premise, PremiseStatus, Rdfs, Triple};
 use crate::{Engine, EngineError};
 use holos_core::{vocab, Tag, TermId};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -1299,8 +1299,19 @@ fn data_clashes(g: &Graph, v: &Vocab, sc: &Schema, order: &ByValue<'_>) -> Vec<F
     found
 }
 
-/// A clash as the report gives it: the rule, the message, and the terms decoded.
-fn clash(engine: &Engine, found: &Found) -> Clash {
+/// What a clash needs to say where its premises came from.
+struct Provenance<'a> {
+    g: &'a Graph,
+    v: &'a Vocab,
+    /// What this run concluded.
+    fresh: FxHashSet<Triple>,
+    /// The graph the closure is written to, whose triples an earlier run concluded.
+    target: Option<TermId>,
+}
+
+/// A clash as the report gives it: the rule, the message, the terms decoded, and the
+/// premises.
+fn clash(engine: &Engine, found: &Found, provenance: &Provenance<'_>) -> Clash {
     Clash {
         rule: found.rule,
         message: describe(engine, found),
@@ -1309,7 +1320,154 @@ fn clash(engine: &Engine, found: &Found) -> Clash {
             .iter()
             .filter_map(|&id| engine.store().decode_term(id).ok().flatten())
             .collect(),
+        premises: premise_patterns(found, provenance.g, provenance.v)
+            .iter()
+            .filter_map(|alternatives| premise(engine, alternatives, provenance))
+            .collect(),
     }
+}
+
+/// The body of `found`'s rule, bound to its terms: one entry per premise, each the ways it
+/// can be written (a symmetric axiom either way round), the first the one to report when
+/// none is in the closure. A premise read from a list or a structure (the members of an
+/// `owl:AllDisjointClasses`, a negative property assertion) is given by its two-term form, or
+/// left out when it has none.
+fn premise_patterns(found: &Found, g: &Graph, v: &Vocab) -> Vec<Vec<Triple>> {
+    let t = &found.terms;
+    let both = |s: TermId, p: TermId, o: TermId| vec![(s, p, o), (o, p, s)];
+    let one = |s: TermId, p: TermId, o: TermId| vec![(s, p, o)];
+    // A restriction's cardinality triple, whichever of the two properties it uses.
+    let cardinality = |r: TermId| -> Option<Vec<Triple>> {
+        [v.max_cardinality, v.max_qualified_cardinality]
+            .into_iter()
+            .flatten()
+            .find_map(|p| g.objects(r, p).first().map(|&o| vec![(r, p, o)]))
+    };
+    let typed = |x: TermId, class: Option<TermId>| class.map(|c| one(x, v.ty, c));
+    match (found.rule, t.as_slice()) {
+        ("cls-nothing2", &[x]) => vec![one(x, v.ty, v.nothing)],
+        ("cax-dw", &[x, c1, c2]) => vec![
+            one(x, v.ty, c1),
+            one(x, v.ty, c2),
+            both(c1, v.disjoint_with, c2),
+        ],
+        ("cls-com", &[x, c1, c2]) => [
+            Some(one(x, v.ty, c1)),
+            Some(one(x, v.ty, c2)),
+            v.complement_of.map(|co| both(c1, co, c2)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        ("eq-diff1" | "eq-diff2", &[x, y]) => {
+            let mut out = Vec::new();
+            if x != y {
+                out.push(both(x, v.same_as, y));
+            }
+            out.push(both(x, v.different_from, y));
+            out
+        }
+        ("prp-irp", &[x, p]) => [typed(p, v.irreflexive), Some(one(x, p, x))]
+            .into_iter()
+            .flatten()
+            .collect(),
+        ("prp-asyp", &[x, p, y]) => [
+            typed(p, v.asymmetric),
+            Some(one(x, p, y)),
+            Some(one(y, p, x)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        ("prp-pdw", &[x, p1, p2, y]) => [
+            v.property_disjoint_with.map(|pdw| both(p1, pdw, p2)),
+            Some(one(x, p1, y)),
+            Some(one(x, p2, y)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        ("prp-npa" | "dt-not-type", &[x, p, y]) => vec![one(x, p, y)],
+        ("cls-maxc1", &[x, p, y, r]) => [
+            Some(one(x, v.ty, r)),
+            v.on_property.map(|on| one(r, on, p)),
+            cardinality(r),
+            Some(one(x, p, y)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        ("prp-fp", &[x, p, a, b]) => vec![one(p, v.ty, v.functional), one(x, p, a), one(x, p, b)],
+        ("cls-maxc2", &[x, p, a, b, r]) => [
+            Some(one(x, v.ty, r)),
+            v.on_property.map(|on| one(r, on, p)),
+            cardinality(r),
+            Some(one(x, p, a)),
+            Some(one(x, p, b)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// One premise: the first of its `alternatives` in the closure, and where it came from.
+fn premise(
+    engine: &Engine,
+    alternatives: &[Triple],
+    provenance: &Provenance<'_>,
+) -> Option<Premise> {
+    let found = alternatives
+        .iter()
+        .copied()
+        .find(|&(s, p, o)| provenance.g.has(s, p, o));
+    let (s, p, o) = found.or_else(|| alternatives.first().copied())?;
+    let status = match found {
+        None => PremiseStatus::Implied,
+        Some(t) if provenance.fresh.contains(&t) => PremiseStatus::Entailed,
+        Some(_) => {
+            let mut graphs: Vec<Option<TermId>> = engine
+                .store()
+                .quads_for_pattern(Some(s), Some(p), Some(o), holos_store::GraphFilter::Any)
+                .filter_map(Result::ok)
+                .map(|q| q.graph_name)
+                .filter(|g| provenance.target.is_none() || *g != provenance.target)
+                .collect();
+            graphs.sort();
+            graphs.dedup();
+            if graphs.is_empty() {
+                PremiseStatus::Entailed
+            } else {
+                PremiseStatus::Asserted(
+                    graphs
+                        .into_iter()
+                        .filter_map(|g| match g {
+                            None => Some(oxrdf::GraphName::DefaultGraph),
+                            Some(id) => match engine.store().decode_term(id).ok().flatten()? {
+                                oxrdf::Term::NamedNode(n) => Some(n.into()),
+                                oxrdf::Term::BlankNode(b) => Some(b.into()),
+                                _ => None,
+                            },
+                        })
+                        .collect(),
+                )
+            }
+        }
+    };
+    let decode = |id: TermId| engine.store().decode_term(id).ok().flatten();
+    let subject = match decode(s)? {
+        oxrdf::Term::NamedNode(n) => oxrdf::NamedOrBlankNode::from(n),
+        oxrdf::Term::BlankNode(b) => b.into(),
+        _ => return None,
+    };
+    let oxrdf::Term::NamedNode(predicate) = decode(p)? else {
+        return None;
+    };
+    Some(Premise {
+        triple: oxrdf::Triple::new(subject, predicate, decode(o)?),
+        status,
+    })
 }
 
 fn describe(engine: &Engine, found: &Found) -> String {
@@ -1410,7 +1568,9 @@ fn describe(engine: &Engine, found: &Found) -> String {
     }
 }
 
-/// The OWL 2 RL closure of `known`, RDFS's included, and the clashes in it.
+/// The OWL 2 RL closure of `known`, RDFS's included, and the clashes in it. `target` is the
+/// graph the closure is written to (`None` for the default graph): a premise found only
+/// there was concluded by an earlier run.
 ///
 /// # Errors
 ///
@@ -1420,6 +1580,7 @@ pub(super) fn closure(
     engine: &Engine,
     known: &FxHashSet<Triple>,
     budget: usize,
+    target: Option<TermId>,
 ) -> Result<Closure, EngineError> {
     let v = Vocab::new(engine)?;
     let Some(rdfs) = Rdfs::new() else {
@@ -1515,10 +1676,16 @@ pub(super) fn closure(
     let schema = Schema::build(&g, &v, &rdfs, engine);
     let found = clashes(&g, &v, &schema, &ByValue::new(engine));
     let clash_count = found.len();
+    let provenance = Provenance {
+        g: &g,
+        v: &v,
+        fresh: fresh.iter().copied().collect(),
+        target,
+    };
     let clashes = found
         .iter()
         .take(MAX_CLASHES)
-        .map(|f| clash(engine, f))
+        .map(|f| clash(engine, f, &provenance))
         .collect();
     Ok(Closure {
         fresh,

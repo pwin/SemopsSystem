@@ -55,6 +55,8 @@ fn to_python<'py>(py: Python<'py>, outcome: Run) -> PyResult<Bound<'py, PyDict>>
         d.set_item("message", f.message)?;
         d.set_item("remediation", f.remediation)?;
         d.set_item("sources", f.sources)?;
+        d.set_item("origins", f.origins)?;
+        d.set_item("basis", f.basis)?;
         findings.append(d)?;
     }
     let failed = PyList::empty(py);
@@ -102,11 +104,12 @@ fn severities(
 }
 
 /// The checks over `triples`, and `data` against them when there is any, as `semops check
-/// [--data]` runs them.
+/// [--data]` runs them, each finding given its origins.
 fn run_checks<'py>(
     py: Python<'py>,
     triples: &[Triple],
     data: Option<&[Triple]>,
+    origins: &run::Origins,
     engine_name: &str,
     severities: &Severities,
 ) -> PyResult<Bound<'py, PyDict>> {
@@ -121,6 +124,7 @@ fn run_checks<'py>(
             }
         })
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    run::attribute(&mut outcome.findings, origins);
     let changes = outcome.set_severities(severities);
     let result = to_python(py, outcome)?;
     // Every re-mapping, so nothing is relabelled quietly: what the CLI prints.
@@ -149,21 +153,17 @@ fn run_checks<'py>(
     Ok(result)
 }
 
-/// RDF text as triples. `format` is a media type or a file extension.
-fn parse_text(text: &str, format: &str, base: Option<&str>) -> PyResult<Vec<Triple>> {
+/// RDF text as triples, and their origins: the named graphs of TriG or N-Quads. `format` is a
+/// media type or a file extension.
+fn parse_text(
+    text: &str,
+    format: &str,
+    base: Option<&str>,
+) -> PyResult<(Vec<Triple>, run::Origins)> {
     let rdf_format = oxrdfio::RdfFormat::from_extension(format)
         .or_else(|| oxrdfio::RdfFormat::from_media_type(format))
         .ok_or_else(|| PyValueError::new_err(format!("unknown RDF format {format:?}")))?;
-    let mut parser = oxrdfio::RdfParser::from_format(rdf_format);
-    if let Some(base) = base {
-        parser = parser
-            .with_base_iri(base)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    }
-    parser
-        .for_slice(text.as_bytes())
-        .map(|quad| quad.map(Triple::from))
-        .collect::<Result<Vec<_>, _>>()
+    run::origins::parse_with_origins(text.as_bytes(), rdf_format, base)
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
@@ -175,7 +175,9 @@ fn parse_text(text: &str, format: &str, base: Option<&str>) -> PyResult<Vec<Trip
 /// `semops check --data` does: every check reads the two together, and CNF-001 to CNF-005
 /// also compare the data with the ontology's declarations. Returns a dict: `findings`, a
 /// list of dicts (`check_id`, `category`, `title`, `severity`, `focus_node`,
-/// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`); `failed`, the
+/// `focus_is_blank`, `path`, `value`, `message`, `remediation`, `sources`, and `origins` and
+/// `basis`: the named graphs or files what the finding rests on came from, and whether that is
+/// its own `"triple"` or its `"focus"` node's description); `failed`, the
 /// checks whose query did not run; `complete`, false when there are any; and `not_run`, the
 /// registry's checks this run did not run, each a dict of `check_id` and `reason` (without
 /// `data`, the five CNF checks among them), so the findings are not read as every check's.
@@ -204,15 +206,19 @@ fn check<'py>(
     }
     let severities = severities(severity, severity_policy, stringency)?;
     let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
-    let triples = run::load(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
+    let (triples, mut origins) =
+        run::load_with_origins(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
     let data = match data.filter(|d| !d.is_empty()) {
         None => None,
         Some(data) => {
             let data: Vec<&Path> = data.iter().map(Path::new).collect();
-            Some(run::load(&data).map_err(|e| PyIOError::new_err(e.to_string()))?)
+            let (data, data_origins) =
+                run::load_with_origins(&data).map_err(|e| PyIOError::new_err(e.to_string()))?;
+            origins.extend(data_origins);
+            Some(data)
         }
     };
-    run_checks(py, &triples, data.as_deref(), engine, &severities)
+    run_checks(py, &triples, data.as_deref(), &origins, engine, &severities)
 }
 
 /// The quality checks over RDF text rather than files. `format` is a media type or a file
@@ -238,11 +244,16 @@ fn check_text<'py>(
     stringency: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let severities = severities(severity, severity_policy, stringency)?;
-    let triples = parse_text(text, format, base)?;
-    let data = data
-        .map(|d| parse_text(d, data_format.unwrap_or(format), base))
-        .transpose()?;
-    run_checks(py, &triples, data.as_deref(), engine, &severities)
+    let (triples, mut origins) = parse_text(text, format, base)?;
+    let data = match data {
+        None => None,
+        Some(d) => {
+            let (data, data_origins) = parse_text(d, data_format.unwrap_or(format), base)?;
+            origins.extend(data_origins);
+            Some(data)
+        }
+    };
+    run_checks(py, &triples, data.as_deref(), &origins, engine, &severities)
 }
 
 /// The registry's checks, in its order, as dicts: `id`, `category`, `metric`,

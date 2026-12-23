@@ -745,6 +745,11 @@ def test_entail_owl_rl_writes_its_own_graph_and_reports_inconsistencies(tmp_path
     assert clash["rule"] == "cax-dw" and f"{EX}felix" in clash["message"]
     # The terms the rule matched: the individual, then the two disjoint classes.
     assert len(clash["terms"]) == 3 and clash["terms"][0] == f"{EX}felix"
+    # And the triples it rests on, each asserted (in its graphs), entailed or implied.
+    assert str(clash["premises"][-1]["predicate"]).endswith("#disjointWith")
+    assert all(p["subject"] for p in clash["premises"])
+    assert {p["status"] for p in clash["premises"]} <= {"asserted", "entailed", "implied"}
+    assert all(p["graphs"] == ["default"] for p in clash["premises"] if p["status"] == "asserted")
     # Idempotent, and the entailment can be dropped again exactly.
     assert s.entail(profile="owl-rl")["added"] == 0
     s.update(f"DROP GRAPH <{ENTAILED}>")

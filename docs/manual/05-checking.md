@@ -202,14 +202,85 @@ the same whatever the format.
 In JUnit each of the 61 checks is a test. A check fails when it has findings at or above
 `--fail-on`, and its findings are the failure's text. Findings below the gate go in the
 test's output, and a check whose query failed is an error. A check that does not run under
-the chosen `--engine` is skipped, with the reason, rather than shown as passed: the 13 the
-command never runs, the five conformance checks when there is no `--data`, and with
-`--engine shacl` the checks that have only a query.
+the chosen `--engine` is skipped, with the reason, rather than shown as passed: the five
+TARQL checks the command never runs, the five conformance checks when there is no `--data`,
+and with `--engine shacl` the checks that have only a query.
 
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its
 local name after a prefix, and names the node itself as the result's logical location. A
-finding about a blank node points at the first file, with no line.
+finding about a blank node points at the first file, with no line. Over a closure, give the
+catalogue too, `--catalog catalog-v001.xml`, and a finding whose origin is a module version
+points at that module's own file instead ([below](#origins)).
+
+## Where a finding comes from {#origins}
+
+Checked over several files, or over a dataset with named graphs, such as the closure
+`semops closure check` writes ([below](#closure)), each finding says where what it rests on
+came from. The checks still run over everything together; the origins come after:
+
+```sh
+semops check modules.trig
+```
+
+```{.output}
+Warning   QUA-010  https://example.org/m#Employee  Term must have at least one skos:definition.
+                   from https://example.org/hr/1.0 (where its focus node is described)
+Info      STY-003  https://example.org/m#Employee  A label on https://example.org/m#Employee has no language tag.
+                   from https://example.org/hr/1.0
+```
+
+An origin is a named graph, by its IRI, or, for a triple in a file's default graph, the file,
+as given on the command line. In a closure each module version is a named graph, so the
+origin is the module version. `--format json` gives each finding `origins`, a list, and
+`basis`, what they were taken from:
+
+- `premises`: for REA-005 and REA-006, which come from OWL 2 RL contradictions, the triples
+  the contradiction rests on (below);
+- `axiom`: for REA-010 to REA-012, the triples of the axiom outside the profile, so a union
+  in one module's domain names that module, not every module that mentions the property;
+- `triple`: the finding's own triple, its focus node, path and value, as for the label with
+  no language tag;
+- `focus`: otherwise, the triples that describe the focus node, as for the missing
+  definition, which no triple holds.
+
+When everything checked comes from one place, a single file, findings have no origins: each
+would name it. The CSV keeps the suite's columns, without origins. `so.check` and
+`so.check_text` in Python, and `check()` in the wasm packages, give the same keys; text has no
+file, so only its named graphs are origins.
+
+A contradiction the OWL 2 RL rules find lists its *premises*, the triples that matched the
+rule, each asserted (and in which graphs), entailed by the rules, or implied by the schema
+(a disjointness read from `owl:AllDisjointClasses`, say). With the disjointness in one module
+and the data in another:
+
+```sh
+semops entail --data modules.trig --entail-profile owl-rl
+```
+
+```{.output}
+    cax-dw: <https://example.org/m#x> is an instance of <https://example.org/m#A> and of <https://example.org/m#B>, which are disjoint
+      entailed: <https://example.org/m#x> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/m#A>
+      asserted in https://example.org/hr/1.2.0: <https://example.org/m#x> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://example.org/m#B>
+      asserted in https://example.org/core/2.0.0: <https://example.org/m#A> <http://www.w3.org/2002/07/owl#disjointWith> <https://example.org/m#B>
+```
+
+An entailed premise says only that: which rule concluded it, from what, is not followed back
+yet. `entail --format json` gives each inconsistency `terms` and `premises` (`triple`,
+`status`, `graphs`, where the default graph is `default`), and so does `Store.entail()` in
+Python and in the wasm packages, with the terms as term objects.
+
+In SARIF, a finding's origins and basis are among its properties. With `--catalog`, the
+catalogue `semops closure catalog` writes, a finding whose origin is a module version points
+at that module's file, on the line where its focus node is written there, which is the file
+code scanning should annotate:
+
+```sh
+semops check build/hr-2026.1/closure.trig --catalog catalog-v001.xml --format sarif
+```
+
+Without the catalogue, or when the focus node is not written in the module's file, the result
+points at the input, as above.
 
 ## Engines
 

@@ -256,6 +256,11 @@ enum Command {
         /// default, none, checks the asserted triples, as the Ontology Quality Suite does.
         #[arg(long, value_enum, default_value_t = InferenceArg::None)]
         inference: InferenceArg,
+        /// A module catalogue (OASIS XML, as `semops closure catalog` writes it). In SARIF, a
+        /// finding whose origin is a module version the catalogue maps to a file points at
+        /// that file, where its focus node is written, rather than at the merged input.
+        #[arg(long, value_name = "FILE")]
+        catalog: Option<PathBuf>,
         /// Write the report here rather than to standard output.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -447,6 +452,8 @@ struct Options {
     out: Option<PathBuf>,
     engine: run::Engine,
     inference: run::Inference,
+    /// A module catalogue, for SARIF locations in the modules' own files.
+    catalog: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -971,6 +978,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             stringency,
             engine,
             inference,
+            catalog,
             out,
             list,
         } => {
@@ -989,6 +997,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     out,
                     engine: engine.into(),
                     inference: inference.into(),
+                    catalog,
                 },
             )
         }
@@ -1085,10 +1094,16 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         out,
         engine,
         inference,
+        catalog,
     } = options;
     if files.is_empty() {
         bail!("no files to check");
     }
+    // Each module version's file, for SARIF locations in the modules' own files.
+    let modules: std::collections::BTreeMap<String, PathBuf> = match &catalog {
+        Some(path) => semops_closure::catalog::load(path)?.into_iter().collect(),
+        None => std::collections::BTreeMap::new(),
+    };
     let registry = semops_checks::Registry::builtin();
     // Before anything is read, so a misspelt check id or stage fails at once.
     let (severities, applied_by) = severities_for(
@@ -1098,14 +1113,16 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         stringency.as_deref(),
     )?;
     let paths: Vec<&std::path::Path> = files.iter().map(PathBuf::as_path).collect();
-    let mut triples = run::load(&paths)?;
+    // Where each triple came from, a named graph or a file, for each finding's origins.
+    let (mut triples, mut origins) = run::load_with_origins(&paths)?;
     let mut report = if data.is_empty() {
         let entailed = run::infer(&triples, inference)?;
         triples.extend(entailed);
         run::check_with(&triples, registry, &semops_checks::queries(), engine)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
-        let mut data_triples = run::load(&data_paths)?;
+        let (mut data_triples, data_origins) = run::load_with_origins(&data_paths)?;
+        origins.extend(data_origins);
         // The closure of the two together goes with the data: what the ontology's axioms
         // entail about it is what CNF-001 to CNF-005 compare.
         let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
@@ -1118,6 +1135,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             engine,
         )?
     };
+    run::attribute(&mut report.findings, &origins);
     let changes = report.set_severities(&severities);
     if let Some(applied_by) = &applied_by {
         // Printed, always, on the run that did it: a policy that changed what blocks a build
@@ -1168,7 +1186,10 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             );
         }
         Format::Sarif => {
-            serde_json::to_writer_pretty(&mut buffer, &reports::sarif(&report, registry, files))?;
+            serde_json::to_writer_pretty(
+                &mut buffer,
+                &reports::sarif(&report, registry, files, &modules),
+            )?;
             buffer.push(b'\n');
         }
     }
@@ -1244,6 +1265,14 @@ fn write_text(out: &mut impl Write, report: &Run) -> Result<()> {
             },
             f.message
         )?;
+        if !f.origins.is_empty() {
+            let described = if f.basis == Some("focus") {
+                " (where its focus node is described)"
+            } else {
+                ""
+            };
+            writeln!(out, "{:<18} from {}{described}", "", f.origins.join(", "))?;
+        }
     }
     let count = |s: &str| report.findings.iter().filter(|f| f.severity == s).count();
     writeln!(

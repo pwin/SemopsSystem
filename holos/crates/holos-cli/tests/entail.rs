@@ -123,6 +123,16 @@ fn the_json_report_carries_the_clashes() {
     let clashes = report["inconsistencies"].as_array().expect("an array");
     assert_eq!(clashes.len(), 1);
     assert_eq!(clashes[0]["rule"], "cax-dw");
+    // The terms the rule matched, and the triples it rests on, with where they came from.
+    assert_eq!(clashes[0]["terms"].as_array().map(Vec::len), Some(3));
+    let premises = clashes[0]["premises"].as_array().expect("premises");
+    assert_eq!(premises.len(), 3, "{premises:?}");
+    assert!(premises.iter().all(|p| p["triple"].as_str().is_some()
+        && ["asserted", "entailed", "implied"].contains(&p["status"].as_str().unwrap())));
+    assert!(premises[2]["triple"]
+        .as_str()
+        .unwrap()
+        .contains("disjointWith"));
     assert!(clashes[0]["message"]
         .as_str()
         .unwrap()

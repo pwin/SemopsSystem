@@ -617,3 +617,79 @@ fn two_names_of_one_individual_are_one_data_clash() {
     );
     assert_eq!(report.clash_count, 1, "{:?}", report.clashes);
 }
+
+/// Decision 0017: a clash's premises, each asserted (with its graphs), entailed or implied.
+#[test]
+fn a_clash_names_its_premises_and_where_they_came_from() {
+    use entailment::PremiseStatus;
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(
+            format!(
+                "{PREFIXES}
+                 <http://example.com/core/2.0.0> {{ ex:A owl:disjointWith ex:B . }}
+                 <http://example.com/hr/1.2.0> {{ ex:p rdfs:domain ex:A . ex:x ex:p ex:y ; a ex:B . }}"
+            )
+            .as_bytes(),
+            RdfFormat::TriG,
+            None,
+        )
+        .expect("load");
+    let premises = |report: &Report| -> Vec<(String, String)> {
+        let clash = report
+            .clashes
+            .iter()
+            .find(|c| c.rule == "cax-dw")
+            .expect("cax-dw");
+        clash
+            .premises
+            .iter()
+            .map(|p| {
+                let place = match &p.status {
+                    PremiseStatus::Asserted(_) => format!("asserted {}", p.graph_names().join(" ")),
+                    _ => p.status_name().to_owned(),
+                };
+                (p.triple.to_string(), place)
+            })
+            .collect()
+    };
+    let ty = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
+    let expected = |a: &str| {
+        vec![
+            (format!("<http://example.com/x> {ty} <http://example.com/A>"), a.to_owned()),
+            (
+                format!("<http://example.com/x> {ty} <http://example.com/B>"),
+                "asserted http://example.com/hr/1.2.0".to_owned(),
+            ),
+            (
+                "<http://example.com/A> <http://www.w3.org/2002/07/owl#disjointWith> <http://example.com/B>"
+                    .to_owned(),
+                "asserted http://example.com/core/2.0.0".to_owned(),
+            ),
+        ]
+    };
+    assert_eq!(premises(&run(&mut engine)), expected("entailed"));
+    // Run again: the entailed premise is now in the entailment graph, and still entailed.
+    assert_eq!(premises(&run(&mut engine)), expected("entailed"));
+}
+
+#[test]
+fn a_disjointness_from_all_disjoint_classes_is_implied() {
+    let mut engine = load(
+        "ex:x a ex:A , ex:B .
+         [] a owl:AllDisjointClasses ; owl:members ( ex:A ex:B ) .",
+    );
+    let report = run(&mut engine);
+    let clash = report
+        .clashes
+        .iter()
+        .find(|c| c.rule == "cax-dw")
+        .expect("cax-dw");
+    let statuses: Vec<&str> = clash.premises.iter().map(|p| p.status_name()).collect();
+    assert_eq!(statuses, ["asserted", "asserted", "implied"]);
+    assert_eq!(clash.premises[0].graph_names(), ["default"]);
+    assert!(clash.premises[2]
+        .triple
+        .to_string()
+        .contains("disjointWith"));
+}

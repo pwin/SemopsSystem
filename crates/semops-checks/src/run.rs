@@ -29,6 +29,7 @@ pub mod conformance;
 pub mod dl;
 mod literal;
 mod merge;
+pub mod origins;
 pub mod profile;
 pub mod reasoning;
 mod severity;
@@ -36,6 +37,7 @@ mod shacl;
 pub mod vocabulary;
 
 pub use merge::Finding;
+pub use origins::{Origins, attribute, load_with_origins};
 pub use severity::{Change, IMPLICIT_STAGE, LEVELS, OFF, Policy, Severities};
 pub use shacl::shapes_graph;
 
