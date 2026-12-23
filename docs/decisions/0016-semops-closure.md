@@ -2,7 +2,8 @@
 
 Status: **proposed**, 23 December 2026, for
 [#56](https://github.com/pwin/SemopsSystem/issues/56). The issue asks for the command's shape
-to be agreed here before it is built. The questions to settle are listed at the end.
+to be agreed here before it is built. Two of the questions at the end are agreed: the names
+and the policy format. Three are still open.
 
 ## Context
 
@@ -49,7 +50,8 @@ Two neighbouring issues bear on the design:
 
 - **#55, canonical output (RDFC-1.0).** A closure hash taken over a serialisation is unstable
   when the closure has blank nodes, which every closure with OWL restrictions does. A lock
-  that holds needs the canonical N-Quads hash.
+  that holds needs the canonical N-Quads hash. #134 added it: `semops canonicalize --hash
+  sha256`, and `Store.canonical_hash()` in Python.
 - **#53, module provenance.** `semops check` and `entail` should say which module a finding or
   a contradiction comes from. They can, if the closure they read is TriG with one named graph
   per module version, which is what `closure` would write.
@@ -76,9 +78,15 @@ the commands that already do the job.**
 - **The catalogue stays OASIS XML**, so Protégé, ROBOT and the OWL API keep reading the same
   file. `catalog` generates it from the release headers. A hand-written entry is read, and
   is not rewritten.
-- **The policy stays the tool's JSON**, `import-policy.json` with `policyVersion` 2: layers,
-  series with their layer and namespace, rules and thresholds. Existing collections then work
-  unchanged. A JSON Schema for it ships with the command.
+- **The policy moves to TOML, and the tool's JSON is still read** (agreed). `--policy` takes
+  `import-policy.toml`, or the tool's `import-policy.json` with `policyVersion` 2, chosen by
+  extension. Both hold the same thing: layers, series with their layer and namespace, rules
+  and thresholds. The TOML keeps the JSON's keys and nesting, so the two convert one to one,
+  and existing collections work unchanged. TOML matches `versions.toml`, and it allows
+  comments, which a governance policy needs to say why a rule is switched off. One JSON
+  Schema ships with the command and covers both forms, since TOML editors such as Taplo
+  validate against a JSON Schema. `--severity-policy` stays JSON: it is the Ontology Quality
+  Suite's format, shared with the suite.
 - **The rules keep their names and meanings.** The findings go out in the shape `semops check`
   gives, `rule`, `severity`, `message`, plus the module version each concerns, with SARIF as
   an option. That way CI can annotate the module file.
@@ -96,8 +104,9 @@ the commands that already do the job.**
 
 ## Order of work
 
-1. #55: RDFC-1.0 canonical N-Quads and its hash (`holos dump --canonical`, `semops
-   canonicalize`, and `canonical=True` in Python), tested on the W3C `rdf-canon` suite.
+1. #55: RDFC-1.0 canonical N-Quads and its hash, tested on the W3C `rdf-canon` suite. Done
+   in #134: `semops canonicalize` (`holos canonicalize`), and `Store.serialize(canonical=True)`
+   and `Store.canonical_hash()` in Python.
 2. `semops closure catalog`, `check` and `verify`, with lock version 3. The workbook's
    collection is the fixture, and its locks and findings are the expected output.
 3. #53: graph names kept through `check` and `entail`, so findings name module versions.
@@ -105,15 +114,20 @@ the commands that already do the job.**
 
 ## Questions to agree
 
-1. **The names.** Is `semops closure catalog|check|verify` the shape you want? Or should it be
-   `semops modules ...`, or `semops imports ...`?
-2. **The policy format.** Keep `import-policy.json` as it is, as proposed? Or move it to TOML
-   to match `versions.toml` and `--severity-policy`, with the JSON still read?
+Agreed on 23 December 2026:
+
+1. **The names.** `semops closure catalog|check|verify`, rather than `semops modules ...` or
+   `semops imports ...`.
+2. **The policy format.** TOML, with the tool's `import-policy.json` still read, as set out
+   under the decision above.
+
+Still open:
+
 3. **`reason`, `prefixes` and `dl`.** Fold them into `entail`, `bounds`, `profile` and
    `check --queries`, as proposed? Or keep them as `closure` subcommands for a CI script that
    wants one entry point?
 4. **Lock compatibility.** Is a version 3 lock with the canonical hash, still verifying version
-   2 by file hash, right? Or should version 2 locks be refused once #55 lands?
+   2 by file hash, right? Or should version 2 locks be refused, now that #55 has landed?
 5. **`extract`.** Leave it to ROBOT, as proposed? Or plan native STAR and BOT locality modules?
    Locality-based extraction is what decision note 0015 explores.
 
@@ -123,5 +137,6 @@ the commands that already do the job.**
   against the collection the workbook builds.
 - `semops check` and `entail` learn to read named graphs (#53), which other users of TriG
   datasets also get.
-- Until #55 lands, a closure with blank nodes cannot be locked by a stable hash, so step 1 has
-  to come first.
+- #55 has landed (#134), so a closure with blank nodes can be locked by a stable hash from the
+  first version of `closure check`.
+- The `semops` binary gains a TOML parser as a dependency, for the policy.
