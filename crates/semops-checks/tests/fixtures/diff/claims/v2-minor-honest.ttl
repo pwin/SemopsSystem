@@ -1,0 +1,7 @@
+@prefix : <https://example.org/onto/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<https://example.org/onto> a owl:Ontology ;
+    owl:versionIRI <https://example.org/onto/1.3.0> ; owl:versionInfo "Version 1.3 (draft)" ;
+    owl:backwardCompatibleWith <https://example.org/onto/1.2.0> .
+:Person a owl:Class . :Employee a owl:Class ; rdfs:subClassOf :Person . :Team a owl:Class .

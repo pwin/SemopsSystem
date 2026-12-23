@@ -591,3 +591,238 @@ pub fn to_json(d: &Diff, bump: Bump) -> Value {
         "changed_annotation_terms": strs(&d.changed_annotation_terms),
     })
 }
+
+// --- Version claims (pwin/SemopsSystem#58)
+
+/// What a version says about itself in its ontology header: its version IRI and
+/// `owl:versionInfo`, and its compatibility claims.
+#[derive(Clone, Debug, Default)]
+pub struct Claims {
+    /// The ontology's IRI.
+    pub ontology: Option<Iri>,
+    pub version_iri: Option<Iri>,
+    pub version_info: Vec<String>,
+    pub backward_compatible_with: Set,
+}
+
+/// The claims in `triples`: those of the subject typed `owl:Ontology`, or of the first such
+/// subject by IRI when a merged graph has several.
+#[must_use]
+pub fn claims(triples: &[Triple]) -> Claims {
+    let ontology_type = format!("{OWL}Ontology");
+    let headers: Set = triples
+        .iter()
+        .filter(|t| t.predicate.as_str() == RDF_TYPE)
+        .filter(|t| named_object(&t.object) == Some(ontology_type.as_str()))
+        .filter_map(|t| named(&t.subject).map(str::to_owned))
+        .collect();
+    let Some(header) = headers.into_iter().next() else {
+        return Claims::default();
+    };
+    let mut c = Claims {
+        ontology: Some(header.clone()),
+        ..Claims::default()
+    };
+    for t in triples {
+        if named(&t.subject) != Some(header.as_str()) {
+            continue;
+        }
+        match t.predicate.as_str().strip_prefix(OWL) {
+            Some("versionIRI") => {
+                if let Some(iri) = named_object(&t.object) {
+                    c.version_iri = Some(iri.to_owned());
+                }
+            }
+            Some("versionInfo") => c.version_info.push(text(&t.object)),
+            Some("backwardCompatibleWith") => {
+                if let Some(iri) = named_object(&t.object) {
+                    c.backward_compatible_with.insert(iri.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    c.version_info.sort();
+    c
+}
+
+/// A version number written in `text`: the last run of two or three dot-separated numbers,
+/// as in `https://example.org/onto/1.2.0/`, `v1.2` or `Version 1.2.0 (draft)`. A missing
+/// patch number is 0.
+#[must_use]
+pub fn version_in(text: &str) -> Option<(u64, u64, u64)> {
+    let bytes = text.as_bytes();
+    let mut found = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit()
+            || (i > 0 && (bytes[i - 1].is_ascii_digit() || bytes[i - 1] == b'.'))
+        {
+            i += 1;
+            continue;
+        }
+        let mut parts = Vec::new();
+        let mut j = i;
+        loop {
+            let start = j;
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            parts.push(&text[start..j]);
+            if parts.len() < 3
+                && j + 1 < bytes.len()
+                && bytes[j] == b'.'
+                && bytes[j + 1].is_ascii_digit()
+            {
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        if parts.len() >= 2 {
+            let n = |s: &str| s.parse::<u64>().ok();
+            if let (Some(a), Some(b)) = (n(parts[0]), n(parts[1])) {
+                found = Some((a, b, parts.get(2).and_then(|p| n(p)).unwrap_or(0)));
+            }
+        }
+        i = j.max(i + 1);
+    }
+    found
+}
+
+fn version_text((a, b, c): (u64, u64, u64)) -> String {
+    format!("{a}.{b}.{c}")
+}
+
+/// A version's number: from its version IRI, else from its `owl:versionInfo`.
+fn version_of(c: &Claims) -> Option<(u64, u64, u64)> {
+    c.version_iri
+        .as_deref()
+        .and_then(version_in)
+        .or_else(|| c.version_info.iter().find_map(|v| version_in(v)))
+}
+
+/// The bump that takes `old` to `new`.
+fn step(old: (u64, u64, u64), new: (u64, u64, u64)) -> Bump {
+    if new.0 != old.0 {
+        Bump::Major
+    } else if new.1 != old.1 {
+        Bump::Minor
+    } else if new.2 != old.2 {
+        Bump::Patch
+    } else {
+        Bump::None
+    }
+}
+
+/// A version claim the change does not bear out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimProblem {
+    /// `backward-compatible`, `version-info` or `version-step`.
+    pub kind: &'static str,
+    pub message: String,
+}
+
+/// The claims of `new` (and the version numbers of both) that the change from `old`, which
+/// calls for `bump`, does not bear out:
+///
+/// - an `owl:backwardCompatibleWith` when the change is major;
+/// - an `owl:versionInfo` whose version is not the one in `owl:versionIRI`;
+/// - a version number that moved by less than the change calls for, or went backwards.
+#[must_use]
+pub fn check_claims(old: &Claims, new: &Claims, bump: Bump) -> Vec<ClaimProblem> {
+    let mut problems = Vec::new();
+    if bump == Bump::Major {
+        for target in &new.backward_compatible_with {
+            problems.push(ClaimProblem {
+                kind: "backward-compatible",
+                message: format!(
+                    "the new version declares owl:backwardCompatibleWith {target}, but the \
+                     change is major, so it is not"
+                ),
+            });
+        }
+    }
+    for (which, c) in [("old", old), ("new", new)] {
+        let Some(in_iri) = c.version_iri.as_deref().and_then(version_in) else {
+            continue;
+        };
+        for info in &c.version_info {
+            if let Some(in_info) = version_in(info)
+                && in_info != in_iri
+            {
+                problems.push(ClaimProblem {
+                    kind: "version-info",
+                    message: format!(
+                        "the {which} version's owl:versionInfo \"{info}\" says {}, but its \
+                         owl:versionIRI {} says {}",
+                        version_text(in_info),
+                        c.version_iri.as_deref().unwrap_or_default(),
+                        version_text(in_iri)
+                    ),
+                });
+            }
+        }
+    }
+    if let (Some(from), Some(to)) = (version_of(old), version_of(new)) {
+        let moved = step(from, to);
+        if to < from {
+            problems.push(ClaimProblem {
+                kind: "version-step",
+                message: format!(
+                    "the version went backwards, from {} to {}",
+                    version_text(from),
+                    version_text(to)
+                ),
+            });
+        } else if moved < bump {
+            problems.push(ClaimProblem {
+                kind: "version-step",
+                message: format!(
+                    "the version moved from {} to {}, a {} step, but the change calls for a {} \
+                     one",
+                    version_text(from),
+                    version_text(to),
+                    moved.name(),
+                    bump.name()
+                ),
+            });
+        }
+    }
+    problems
+}
+
+/// [`report`], with a section for the version claims the change does not bear out, before
+/// the suggested bump. With none, it is [`report`] exactly, the suite's text.
+#[must_use]
+pub fn report_with_claims(
+    d: &Diff,
+    bump: Bump,
+    old_label: &str,
+    new_label: &str,
+    problems: &[ClaimProblem],
+) -> String {
+    let text = report(d, bump, old_label, new_label);
+    if problems.is_empty() {
+        return text;
+    }
+    let (body, last) = text
+        .rsplit_once("Suggested version bump:")
+        .unwrap_or((text.as_str(), ""));
+    let mut section = String::from("Version claims the change does not bear out:\n");
+    for p in problems {
+        let _ = writeln!(section, "  - {}", p.message);
+    }
+    format!("{body}{section}\nSuggested version bump:{last}")
+}
+
+/// The problems as the JSON report's `version_claims`.
+#[must_use]
+pub fn claims_json(problems: &[ClaimProblem]) -> Value {
+    json!(
+        problems
+            .iter()
+            .map(|p| json!({ "kind": p.kind, "message": p.message }))
+            .collect::<Vec<_>>()
+    )
+}
