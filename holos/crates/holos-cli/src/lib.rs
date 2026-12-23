@@ -41,6 +41,7 @@ USAGE
                    [--max-rounds <N>]
     holos profile  --data <FILE>... [--require <DL|EL|QL|RL>]... [--format json]
     holos classify --data <FILE>... [--format text|json|tsv|ttl] [--fail-on-unsatisfiable]
+    holos canonicalize --data <FILE>... [--hash sha256|sha384] [--time-limit <SECONDS>]
     holos bounds   --data <FILE>... [--query <SPARQL> | --query-file <FILE>]
                    [--format text|json|ttl] [--fail-on-inconsistency]
 
@@ -201,6 +202,18 @@ BOUNDS
                              json: both bounds in full. ttl: what certainly follows, as RDF.
     --fail-on-inconsistency  Exit 1 when the ontology is inconsistent, and 2 when it cannot
                              run.
+CANONICALIZE
+    `canonicalize` reads the --data files as one dataset and writes it in RDFC-1.0
+    canonical N-Quads (W3C RDF Dataset Canonicalization): blank nodes relabelled _:c14n0,
+    _:c14n1, ... by the algorithm, one statement per line, sorted. The same dataset gives
+    the same text however its blank nodes were labelled and its statements ordered, so its
+    hash identifies the dataset, which a lock on a closure with OWL restrictions needs.
+    RDFC-1.0 is defined for RDF 1.1: a dataset with a triple term is refused.
+    --hash <ALG>             Write the canonical text's hash instead, in hexadecimal: sha256
+                             (the specification's default) or sha384, which is also what the
+                             algorithm then hashes with.
+    --time-limit <SECONDS>   Give up after this long (default 60). RDFC-1.0 can take
+                             exponential time on a dataset built for it (a poison dataset).
 VALIDATE
     --shapes <FILE>          Read shapes from a separate file. They are read alongside the
                              data but not kept: nothing of them is in the store afterwards.
@@ -287,6 +300,9 @@ fn run(args: &[String]) -> Result<Option<bool>> {
     }
     if command == "bounds" {
         return bounds(&opts).map(Some);
+    }
+    if command == "canonicalize" {
+        return canonicalize(&opts).map(|()| None);
     }
     if command == "load" && (opts.store.is_none() || opts.data.is_empty()) {
         bail!("`load` puts --data into a persistent --store, and needs both\n\n{USAGE}");
@@ -1748,6 +1764,42 @@ fn bounds(opts: &Options) -> Result<bool> {
     Ok(ok)
 }
 
+/// `holos canonicalize`: the `--data` files as one dataset, in RDFC-1.0 canonical N-Quads, or
+/// with `--hash` the dataset's hash. Each file's blank nodes are its own, as RDF scopes them.
+fn canonicalize(opts: &Options) -> Result<()> {
+    use holos_engine::canonical::{canonical_nquads_within, digest, Hash};
+    if opts.data.is_empty() {
+        bail!("`canonicalize` reads the --data files, and needs at least one\n\n{USAGE}");
+    }
+    let hash = match &opts.hash {
+        None => None,
+        Some(name) => Some(
+            Hash::parse(name)
+                .with_context(|| format!("unknown --hash `{name}`; expected sha256 or sha384"))?,
+        ),
+    };
+    let mut quads = Vec::new();
+    for path in &opts.data {
+        let mut parser = oxrdfio::RdfParser::from_format(format_for(path)?).rename_blank_nodes();
+        if let Some(base) = &opts.base {
+            parser = parser
+                .with_base_iri(base)
+                .with_context(|| format!("--base {base} is not an absolute IRI"))?;
+        }
+        for quad in parser.for_reader(open_data(path)?) {
+            quads.push(quad.with_context(|| format!("reading {path}"))?);
+        }
+    }
+    let limit = std::time::Duration::from_secs(opts.time_limit.unwrap_or(60));
+    let nquads = canonical_nquads_within(quads, hash.unwrap_or_default(), limit)?;
+    let mut out = stdout().lock();
+    match hash {
+        Some(hash) => writeln!(out, "{}", digest(&nquads, hash))?,
+        None => out.write_all(nquads.as_bytes())?,
+    }
+    Ok(())
+}
+
 /// The RDF format a file name implies, seeing through a `.gz` suffix.
 fn format_for(path: &str) -> Result<RdfFormat> {
     holos_engine::source::format_for_path(Path::new(path)).with_context(|| {
@@ -1832,6 +1884,10 @@ struct Options {
     fail_on_unsatisfiable: bool,
     /// `--format` as given, for `holos classify`, whose formats are not all RDF formats.
     format_name: Option<String>,
+    /// `holos canonicalize`: the hash to write instead of the canonical N-Quads.
+    hash: Option<String>,
+    /// `holos canonicalize`: how long, in seconds, before giving up.
+    time_limit: Option<u64>,
 }
 
 /// Newtype so `Options` can derive `Default` — `QueryResultsFormat` has no default.
@@ -2010,6 +2066,8 @@ impl Options {
                 "--report" => o.report = true,
                 "--engine" => o.engine = Some(value(&mut i)?),
                 "--fail-on-unsatisfiable" => o.fail_on_unsatisfiable = true,
+                "--hash" => o.hash = Some(value(&mut i)?),
+                "--time-limit" => o.time_limit = Some(value(&mut i)?.parse()?),
                 "--require" => {
                     let raw = value(&mut i)?;
                     o.require

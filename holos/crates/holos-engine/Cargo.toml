@@ -32,6 +32,7 @@ wkt.workspace = true
 geojson.workspace = true
 sparesults.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
 rustc-hash.workspace = true
 rstar.workspace = true
 oxsdatatypes.workspace = true
@@ -52,6 +53,8 @@ default = []
 rocksdb = ["holos-store/rocksdb"]
 
 [dev-dependencies]
+# The rdf-canon suite's map tests give their expected blank node labels as JSON.
+serde_json = "1"
 flate2.workspace = true
 # The transient-graph tests validate for real: shapes are what that graph is for.
 holos-shacl.workspace = true

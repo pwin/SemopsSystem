@@ -140,6 +140,14 @@ class Store:
         prefixes: dict[str, str] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
+        canonical: bool = False,
+    ) -> str: ...
+    def canonical_hash(
+        self,
+        algorithm: _Choice["sha256", "sha384"] = "sha256",
+        *,
+        principal: Principal | None = None,
+        policy: Policy | None = None,
     ) -> str: ...
     def add(
         self,
