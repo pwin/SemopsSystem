@@ -113,6 +113,14 @@ impl RuleRecognizer for TriGRecognizer {
         results: &mut Vec<Self::Output>,
         errors: &mut Vec<RuleRecognizerError>,
     ) {
+        // SemOps System: a document may end straight after a SPARQL-style directive, whose
+        // end marker is then still on the stack.
+        if matches!(
+            self.stack.last(),
+            Some(TriGState::SparqlDirectiveEnd { .. })
+        ) {
+            self.stack.pop();
+        }
         match &*self.stack {
             [] | [TriGState::TriGDoc] => {
                 debug_assert!(
@@ -1781,6 +1789,19 @@ mod semops_recovery_tests {
         assert_eq!((subjects, messages), (vec!["a".to_owned()], vec![]));
         let (subjects, messages) = read(&format!("@prefix ex:\n  {EX} .\nex:a ex:p ex:b .\n"));
         assert_eq!((subjects, messages), (vec!["a".to_owned()], vec![]));
+    }
+
+    #[test]
+    fn a_document_may_end_straight_after_a_sparql_style_directive() {
+        // W3C's turtle-syntax-base-02 and turtle-syntax-prefix-02: the directive is all.
+        for document in [
+            format!("BASE {EX}\n"),
+            format!("PREFIX ex: {EX}"),
+            format!("BASE {EX}"),
+        ] {
+            let (subjects, messages) = read(&document);
+            assert_eq!((subjects, messages), (vec![], vec![]), "{document}");
+        }
     }
 
     #[test]
