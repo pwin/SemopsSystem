@@ -88,6 +88,13 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
+- `semops diff` checks a release's version claims against the change (#58):
+  - an `owl:backwardCompatibleWith` when the change is major;
+  - an `owl:versionInfo` that names a different version from `owl:versionIRI`;
+  - a version number that moved by less than the change calls for, or went backwards.
+
+  A failed claim is a section of the text report and `version_claims` in the JSON. With
+  `--fail-on` given, it exits 1. The suite's own sections and `diff.json` keys are unchanged.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).

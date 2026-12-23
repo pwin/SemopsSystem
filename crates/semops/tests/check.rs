@@ -341,6 +341,47 @@ fn diff_suggests_a_bump_and_gates_on_it() {
     assert_eq!(code, 2, "{stderr}");
 }
 
+/// #58: a release's version claims, checked against the change.
+#[test]
+fn diff_checks_the_version_claims_and_fails_on_them_when_gating() {
+    let (v1, patch) = (
+        diff_fixture("claims/v1.ttl"),
+        diff_fixture("claims/v2-minor-as-patch.ttl"),
+    );
+    let (code, text, _) = semops(&["diff", &v1, &patch]);
+    assert_eq!(code, 0, "nothing gates without --fail-on");
+    assert!(
+        text.contains("Version claims the change does not bear out:"),
+        "{text}"
+    );
+    // A minor change with a patch-sized version step: under the threshold, but a claim fails.
+    let (code, json, _) = semops(&[
+        "diff",
+        &v1,
+        &patch,
+        "--format",
+        "json",
+        "--fail-on",
+        "major",
+    ]);
+    assert_eq!(code, 1);
+    let value: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    assert_eq!(value["version_claims"][0]["kind"], "version-step");
+    let honest = diff_fixture("claims/v2-minor-honest.ttl");
+    let (code, json, _) = semops(&[
+        "diff",
+        &v1,
+        &honest,
+        "--format",
+        "json",
+        "--fail-on",
+        "major",
+    ]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&json).expect("JSON");
+    assert_eq!(value["version_claims"], serde_json::json!([]));
+}
+
 #[test]
 fn repair_appends_what_it_adds_and_rewrites_only_when_it_must() {
     let dir = std::env::temp_dir().join(format!("semops-repair-{}", std::process::id()));
