@@ -11,6 +11,8 @@ use oxrdf::{BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Te
 use std::collections::HashMap;
 use std::collections::hash_map::Iter;
 
+// SemOps System: four flags, each a separate fact about where recovery stands.
+#[expect(clippy::struct_excessive_bools)]
 pub struct TriGRecognizer {
     stack: Vec<TriGState>,
     cur_subject: Vec<NamedOrBlankNode>,
@@ -26,6 +28,14 @@ pub struct TriGRecognizer {
     /// Added in SemOps System: whether the last thing read was a lexer error, so that a line
     /// jump straight after it can end the statement the error was in.
     after_lexer_error: bool,
+    /// Added in SemOps System: whether a line jump came between the last token and this one.
+    /// A SPARQL-style directive (`PREFIX`, `BASE`, `VERSION`) has no closing `.`, so where one
+    /// is left incomplete, a token on the next line starts the next statement.
+    line_jumped: bool,
+    /// Added in SemOps System: whether the last error was inside a SPARQL-style directive, so
+    /// that recovery ends at its line rather than at the next `.`, which a directive of that
+    /// form does not have.
+    after_directive_error: bool,
 }
 
 #[expect(clippy::partial_pub_fields)]
@@ -69,11 +79,17 @@ impl RuleRecognizer for TriGRecognizer {
         results: &mut Vec<Quad>,
         errors: &mut Vec<RuleRecognizerError>,
     ) -> Self {
-        if std::mem::take(&mut self.after_lexer_error)
-            && matches!(token, TokenOrLineJump::LineJump)
-            && self.stack.is_empty()
-        {
-            self.resume_after(".");
+        let after_lexer_error = std::mem::take(&mut self.after_lexer_error);
+        if matches!(token, TokenOrLineJump::LineJump) {
+            // An error in a SPARQL-style directive, which ends at its line rather than at a
+            // `.`, is recovered from at the line's end, as a lexer error that ran to it is.
+            if self.stack.is_empty()
+                && (after_lexer_error || std::mem::take(&mut self.after_directive_error))
+            {
+                self.resume_after(".");
+                return self;
+            }
+            self.line_jumped = true;
             return self;
         }
         let ends = match &token {
@@ -82,6 +98,7 @@ impl RuleRecognizer for TriGRecognizer {
         };
         let before = errors.len();
         let mut next = self.recognize_token(token, context, results, errors);
+        next.line_jumped = false;
         if let Some(punctuation) = ends {
             if errors.len() > before && next.stack.is_empty() {
                 next.resume_after(punctuation);
@@ -96,6 +113,14 @@ impl RuleRecognizer for TriGRecognizer {
         results: &mut Vec<Self::Output>,
         errors: &mut Vec<RuleRecognizerError>,
     ) {
+        // SemOps System: a document may end straight after a SPARQL-style directive, whose
+        // end marker is then still on the stack.
+        if matches!(
+            self.stack.last(),
+            Some(TriGState::SparqlDirectiveEnd { .. })
+        ) {
+            self.stack.pop();
+        }
         match &*self.stack {
             [] | [TriGState::TriGDoc] => {
                 debug_assert!(
@@ -152,16 +177,24 @@ impl TriGRecognizer {
                     self.cur_graph = GraphName::DefaultGraph;
                     self.stack.push(TriGState::TriGDoc);
                     match token {
+                        // SemOps System: a SPARQL-style directive is followed by
+                        // `SparqlDirectiveEnd`, which says what a `.` after it is.
                         N3Token::PlainKeyword(k) if k.eq_ignore_ascii_case("base") => {
+                            self.stack
+                                .push(TriGState::SparqlDirectiveEnd { keyword: "BASE" });
                             self.stack.push(TriGState::BaseExpectIri);
                             self
                         }
                         N3Token::PlainKeyword(k) if k.eq_ignore_ascii_case("prefix") => {
+                            self.stack
+                                .push(TriGState::SparqlDirectiveEnd { keyword: "PREFIX" });
                             self.stack.push(TriGState::PrefixExpectPrefix);
                             self
                         }
                         #[cfg(feature = "rdf-12")]
                         N3Token::PlainKeyword(k) if k.eq_ignore_ascii_case("version") => {
+                            self.stack
+                                .push(TriGState::SparqlDirectiveEnd { keyword: "VERSION" });
                             self.stack.push(TriGState::VersionExpectVersion);
                             self
                         }
@@ -228,12 +261,39 @@ impl TriGRecognizer {
                         self.recognize_next(TokenOrLineJump::Token(token), context, results, errors)
                     }
                 }
+                // SemOps System: a `.` straight after a SPARQL-style directive is the
+                // commonest slip there, since most documents start with `@prefix ... .` lines.
+                // It is reported as what it is, and consumed, so the next statement is read.
+                TriGState::SparqlDirectiveEnd { keyword } => {
+                    if token == N3Token::Punctuation(".") {
+                        let example = match keyword {
+                            "BASE" => "@base <...> .",
+                            "PREFIX" => "@prefix ex: <...> .",
+                            _ => "@version \"1.2\" .",
+                        };
+                        errors.push(
+                            format!(
+                                "{keyword} takes no closing dot; {example} is the form that has one"
+                            )
+                            .into(),
+                        );
+                        self
+                    } else {
+                        self.recognize_next(TokenOrLineJump::Token(token), context, results, errors)
+                    }
+                }
                 TriGState::BaseExpectIri => {
                     if let N3Token::IriRef(iri) = token {
                         context.lexer_options.base_iri = Some(Iri::parse_unchecked(iri));
                         self
                     } else {
-                        self.error(errors, "The BASE keyword should be followed by an IRI")
+                        self.directive_error(
+                            token,
+                            context,
+                            results,
+                            errors,
+                            "The BASE keyword should be followed by an IRI",
+                        )
                     }
                 }
                 TriGState::PrefixExpectPrefix => match token {
@@ -243,7 +303,10 @@ impl TriGRecognizer {
                         });
                         self
                     }
-                    _ => self.error(
+                    _ => self.directive_error(
+                        token,
+                        context,
+                        results,
                         errors,
                         "The PREFIX keyword should be followed by a prefix like 'ex:'",
                     ),
@@ -253,7 +316,7 @@ impl TriGRecognizer {
                         context.prefixes.insert(name, Iri::parse_unchecked(iri));
                         self
                     } else {
-                        self.error(errors, "The PREFIX declaration should be followed by a prefix and its value as an IRI")
+                        self.directive_error(token, context, results, errors, "The PREFIX declaration should be followed by a prefix and its value as an IRI")
                     }
                 }
                 #[cfg(feature = "rdf-12")]
@@ -261,7 +324,7 @@ impl TriGRecognizer {
                     if let N3Token::String(_) = token {
                         self
                     } else {
-                        self.error(errors, "The VERSION keyword should be followed by a single quoted string like \"1.2\"")
+                        self.directive_error(token, context, results, errors, "The VERSION keyword should be followed by a single quoted string like \"1.2\"")
                     }
                 }
                 // [3] 	triplesOrGraph 	::= 	(labelOrSubject (wrappedGraph | (predicateObjectList '.'))) | (reifiedTriple predicateObjectList? '.')
@@ -1306,6 +1369,8 @@ impl TriGRecognizer {
                 lenient,
                 recovering_in_graph: false,
                 after_lexer_error: false,
+                line_jumped: false,
+                after_directive_error: false,
             },
             TriGRecognizerContext {
                 with_graph_name,
@@ -1324,6 +1389,42 @@ impl TriGRecognizer {
         errors.push(msg.into());
         self.forget_statement();
         self
+    }
+
+    /// Added in SemOps System: an error in a directive's terms. A SPARQL-style directive
+    /// (`PREFIX`, `BASE`, `VERSION`) has no closing `.`, so skipping to the next `.` lost the
+    /// statement after it: a `VERSION 1.2` took the `@prefix` line below it, and the parser
+    /// reported its prefix undeclared. Recovery ends at the directive's line instead; and when
+    /// the token that failed is on a line of its own, the directive was left incomplete at the
+    /// end of its line, and the token starts the next statement, as it is read again.
+    fn directive_error(
+        self,
+        token: N3Token<'_>,
+        context: &mut TriGRecognizerContext,
+        results: &mut Vec<Quad>,
+        errors: &mut Vec<RuleRecognizerError>,
+        msg: impl Into<RuleRecognizerError>,
+    ) -> Self {
+        let sparql_style = matches!(
+            self.stack.last(),
+            Some(TriGState::SparqlDirectiveEnd { .. })
+        );
+        let on_a_new_line = self.line_jumped;
+        let mut next = self.error(errors, msg);
+        if sparql_style {
+            if on_a_new_line {
+                next.line_jumped = false;
+                next.resume_after(".");
+                return next.recognize_next(
+                    TokenOrLineJump::Token(token),
+                    context,
+                    results,
+                    errors,
+                );
+            }
+            next.after_directive_error = true;
+        }
+        next
     }
 
     /// Added in SemOps System, for both kinds of error: forgets the statement the error was
@@ -1349,6 +1450,7 @@ impl TriGRecognizer {
     /// was found in. After a `.` inside a graph block, that is the block's next statement,
     /// in the same graph; after the `}` closing the block, or outside one, the next block.
     fn resume_after(&mut self, punctuation: &str) {
+        self.after_directive_error = false;
         self.stack.push(TriGState::TriGDoc);
         if std::mem::take(&mut self.recovering_in_graph) {
             if punctuation == "." {
@@ -1374,6 +1476,10 @@ impl TriGRecognizer {
 enum TriGState {
     TriGDoc,
     ExpectDot,
+    /// Added in SemOps System: after a SPARQL-style directive, which takes no `.`.
+    SparqlDirectiveEnd {
+        keyword: &'static str,
+    },
     BaseExpectIri,
     PrefixExpectPrefix,
     PrefixExpectIri {
@@ -1609,5 +1715,106 @@ mod semops_recovery_tests {
         let (subjects, errors) =
             turtle("ex:a ex:p ex:o .\nex:c ex:p \"\"\"oops .\nex:d ex:p ex:o .\n");
         assert_eq!((subjects, errors), (vec!["a".to_owned()], 1));
+    }
+
+    // SPARQL-style directives (pwin/SemopsSystem#120).
+
+    /// The subjects a document gives, without the `@prefix` line, and its error messages.
+    fn read(document: &str) -> (Vec<String>, Vec<String>) {
+        let mut subjects = Vec::new();
+        let mut messages = Vec::new();
+        for result in TurtleParser::new().for_slice(document) {
+            match result {
+                Ok(triple) => subjects.push(local(&triple.subject.to_string())),
+                Err(e) => messages.push(e.to_string()),
+            }
+        }
+        (subjects, messages)
+    }
+
+    const EX: &str = "<http://example.org/t#>";
+
+    #[test]
+    fn a_dot_after_a_sparql_style_directive_says_so() {
+        let mut cases = vec![
+            (
+                format!("PREFIX ex: {EX} .\nex:a ex:p ex:b .\n"),
+                "PREFIX takes no closing dot; @prefix ex: <...> . is the form that has one",
+            ),
+            (
+                format!("BASE {EX} .\n<#a> <#p> <#b> .\n"),
+                "BASE takes no closing dot; @base <...> . is the form that has one",
+            ),
+        ];
+        #[cfg(feature = "rdf-12")]
+        cases.push((
+            format!("VERSION \"1.2\" .\nPREFIX ex: {EX}\nex:a ex:p ex:b .\n"),
+            "VERSION takes no closing dot; @version \"1.2\" . is the form that has one",
+        ));
+        for (document, message) in cases {
+            let (subjects, messages) = read(&document);
+            assert_eq!(messages.len(), 1, "{document}: {messages:?}");
+            assert!(messages[0].contains(message), "{document}: {messages:?}");
+            // The dot is the only mistake, so the statement after it is read.
+            assert_eq!(subjects, ["a"], "{document}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_directive_does_not_take_the_next_line() {
+        // Unquoted, then bare: the `@prefix` line below is read, so `ex:` is declared.
+        let mut documents = vec![
+            format!("PREFIX\n@prefix ex: {EX} .\nex:a ex:p ex:b .\n"),
+            format!("PREFIX ex: ex:\n@prefix ex: {EX} .\nex:a ex:p ex:b .\n"),
+        ];
+        #[cfg(feature = "rdf-12")]
+        documents.extend([
+            format!("VERSION 1.2\n@prefix ex: {EX} .\nex:a ex:p ex:b .\n"),
+            format!("VERSION\n@prefix ex: {EX} .\nex:a ex:p ex:b .\n"),
+        ]);
+        for document in documents {
+            let (subjects, messages) = read(&document);
+            assert_eq!(messages.len(), 1, "{document}: {messages:?}");
+            assert!(
+                messages[0].contains("should be followed by"),
+                "{messages:?}"
+            );
+            assert_eq!(subjects, ["a"], "{document}");
+        }
+    }
+
+    #[test]
+    fn a_sparql_style_directive_may_still_span_lines() {
+        let (subjects, messages) = read(&format!("PREFIX ex:\n  {EX}\nex:a ex:p ex:b .\n"));
+        assert_eq!((subjects, messages), (vec!["a".to_owned()], vec![]));
+        let (subjects, messages) = read(&format!("@prefix ex:\n  {EX} .\nex:a ex:p ex:b .\n"));
+        assert_eq!((subjects, messages), (vec!["a".to_owned()], vec![]));
+    }
+
+    #[test]
+    fn a_document_may_end_straight_after_a_sparql_style_directive() {
+        // W3C's turtle-syntax-base-02 and turtle-syntax-prefix-02: the directive is all.
+        for document in [
+            format!("BASE {EX}\n"),
+            format!("PREFIX ex: {EX}"),
+            format!("BASE {EX}"),
+        ] {
+            let (subjects, messages) = read(&document);
+            assert_eq!((subjects, messages), (vec![], vec![]), "{document}");
+        }
+    }
+
+    #[test]
+    fn a_dot_after_a_directive_in_trig_keeps_the_block() {
+        let mut quads = Vec::new();
+        let mut errors = 0;
+        let document = format!("PREFIX ex: {EX} .\nex:g {{ ex:a ex:p ex:b }}\n");
+        for result in TriGParser::new().for_slice(&document) {
+            match result {
+                Ok(quad) => quads.push(local(&quad.graph_name.to_string())),
+                Err(_) => errors += 1,
+            }
+        }
+        assert_eq!((quads, errors), (vec!["g".to_owned()], 1));
     }
 }
