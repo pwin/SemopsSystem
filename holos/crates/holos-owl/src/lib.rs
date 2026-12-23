@@ -42,6 +42,7 @@
 pub mod bounds;
 pub mod el;
 pub mod expressivity;
+pub mod literal;
 pub mod model;
 pub mod profile;
 mod read;

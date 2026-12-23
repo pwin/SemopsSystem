@@ -161,9 +161,27 @@ fs.copyFileSync(path.join(MANUAL, 'assets', 'semantechs-logo-320.png'), path.joi
 fs.copyFileSync(path.join(MANUAL, 'tools', 'site.css'), path.join(OUT, 'manual.css'));
 fs.copyFileSync(path.join(MANUAL, 'tools', 'viewer.js'), path.join(OUT, 'viewer.js'));
 // The example files git tracks (not out/, which may be a junction to another drive), as
-// they are in the working tree.
-const EXAMPLES = execFileSync('git', ['ls-files', '-z', '--', 'examples'], { cwd: MANUAL, encoding: 'utf8' })
-  .split('\0').filter(Boolean);
+// they are in the working tree. Outside a git checkout, such as a source archive, git has no
+// answer, and examples/ is walked instead, any out/ folder left out (pwin/SemopsSystem#116).
+function walk(dir) {
+  return fs.readdirSync(path.join(MANUAL, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = path.posix.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'out' ? [] : walk(rel);
+    return entry.isFile() ? [rel] : [];
+  });
+}
+let EXAMPLES;
+try {
+  EXAMPLES = execFileSync('git', ['ls-files', '-z', '--', 'examples'], {
+    cwd: MANUAL,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).split('\0').filter(Boolean);
+} catch {
+  EXAMPLES = [];
+}
+// Inside some other repository, where these files are not tracked, git answers with nothing.
+if (EXAMPLES.length === 0) EXAMPLES = walk('examples');
 for (const rel of EXAMPLES) {
   const to = path.join(OUT, rel);
   fs.mkdirSync(path.dirname(to), { recursive: true });

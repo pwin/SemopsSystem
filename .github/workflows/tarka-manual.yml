@@ -1,0 +1,93 @@
+# The tarka Manual (tarka/manual): the web edition, the EPUB and the A4 PDF, built from the
+# same chapters (#116).
+#
+#   Pull request or push touching tarka/manual   built and kept as an artifact, to show it builds
+#   Called by release.yml with a version         built with that version on its title page, and
+#                                                the EPUB and the PDF handed back for the release
+#
+# Every page of the web edition links "EPUB · A4 PDF" to the latest release, and the manual's
+# README says the two files are attached to the release whose tarka they describe; this is
+# what attaches them. pandoc 3.8 is needed for --syntax-highlighting, so it comes from its own
+# release, not the runner's packages; typst prints the PDF; the runner's Chrome renders the
+# diagrams. The PDF's Cambria and Consolas are Windows fonts, so on Linux typst sets it in its
+# fallbacks.
+name: tarka-manual
+
+on:
+  pull_request:
+    paths:
+      - "tarka/manual/**"
+      - ".github/workflows/tarka-manual.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tarka/manual/**"
+      - ".github/workflows/tarka-manual.yml"
+  workflow_call:
+    inputs:
+      version:
+        description: "The SemOps System release the manual goes out with: v0.36.0 or 0.36.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PANDOC_VERSION: "3.8.2"
+  TYPST_VERSION: "0.15.1"
+
+jobs:
+  build:
+    name: build the tarka Manual
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: pandoc and typst
+        run: |
+          set -euo pipefail
+          curl -sSfL -o pandoc.deb \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          sudo dpkg -i pandoc.deb
+          curl -sSfL \
+            "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-x86_64-unknown-linux-musl.tar.xz" \
+            | tar -xJ
+          echo "TYPST=$PWD/typst-x86_64-unknown-linux-musl/typst" >> "$GITHUB_ENV"
+          echo "PANDOC=$(command -v pandoc)" >> "$GITHUB_ENV"
+          echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          pandoc --version | head -1
+      - run: npm ci
+        working-directory: tarka/manual/tools
+      - name: build the site, the EPUB and the PDF
+        working-directory: tarka/manual/tools
+        env:
+          RELEASE: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RELEASE}" ]; then export TARKA_MANUAL_VERSION="${RELEASE#v}"; fi
+          node render-diagrams.mjs
+          node build-site.mjs --skip-diagrams
+          node build-epub.mjs --skip-render
+          node build-pdf.mjs --skip-render
+      - name: name the files for the release
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          release="${{ inputs.version }}"
+          suffix=""
+          if [ -n "${release}" ]; then suffix="-v${release#v}"; fi
+          cp tarka/manual/build/The-tarka-Manual.epub "out/The-tarka-Manual${suffix}.epub"
+          cp tarka/manual/build/The-tarka-Manual-A4.pdf "out/The-tarka-Manual${suffix}-A4.pdf"
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tarka-manual
+          path: out/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tarka-manual-site
+          path: tarka/manual/build/site/

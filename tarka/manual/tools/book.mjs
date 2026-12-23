@@ -9,6 +9,11 @@ export const BUILD = path.join(MANUAL, 'build');
 export const DIAGRAMS = path.join(BUILD, 'diagrams');
 
 export const TITLE = 'The tarka Manual';
+// What the title page says the edition is: the SemOps System release the manual describes, when
+// the release job gives it (TARKA_MANUAL_VERSION), or else the day it was built (#116).
+export const EDITION = process.env.TARKA_MANUAL_VERSION
+  ? `SemOps System ${process.env.TARKA_MANUAL_VERSION}`
+  : new Date().toISOString().slice(0, 10);
 export const SUBTITLE = 'From tables to triples along the Bookshop Trail';
 export const AUTHOR = 'Peter Winstanley';
 export const DESCRIPTION =

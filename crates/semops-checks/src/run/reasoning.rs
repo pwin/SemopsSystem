@@ -11,13 +11,16 @@
 //! - `REA-006`, a contradiction no other reasoning check names: an individual in a class and
 //!   its complement (`cls-com`), a negative property assertion contradicted (`prp-npa`),
 //!   disjoint properties both holding (`prp-pdw`), a maximum cardinality broken
-//!   (`cls-maxc1`), and any rule added later. Reported rather than dropped, as the registry
+//!   (`cls-maxc1`, and `cls-maxc2` for two data values), and any rule added later. Reported rather than dropped, as the registry
 //!   asks: an unrecognised contradiction is still one.
 //!
 //! The clashes `REA-001` to `REA-004` describe (`cax-dw`, `prp-asyp`, `prp-irp`,
 //! `cls-nothing2`) are left out: those checks run as queries over the asserted triples, as
 //! the suite's ordinary run does, and reporting their closure findings here would change what
-//! they find. Their closure forms belong with `--inference owl-rl`.
+//! they find. Their closure forms belong with `--inference owl-rl`. Two checks outside the
+//! reasoning category have theirs too, and are left out for the same reason: two values of a
+//! functional data property (`prp-fp`) is `LOG-002`'s, and an ill-typed literal
+//! (`dt-not-type`) is `DAT-001`'s.
 //!
 //! A clash found through inference is reported like an asserted one, which is the point:
 //! `ex:p a owl:FunctionalProperty . ex:x ex:p ex:a , ex:b . ex:a owl:differentFrom ex:b` is a
@@ -40,8 +43,17 @@ pub const IDS: [&str; 2] = ["REA-005", "REA-006"];
 /// The rules whose clash is `REA-005`.
 const SAME_AND_DIFFERENT: [&str; 2] = ["eq-diff1", "eq-diff2"];
 
-/// The rules `REA-001` to `REA-004` cover, as queries over the asserted triples.
-const COVERED_ELSEWHERE: [&str; 4] = ["cax-dw", "cls-nothing2", "prp-asyp", "prp-irp"];
+/// The rules `REA-001` to `REA-004` cover, as queries over the asserted triples, and the two
+/// that `LOG-002` (a functional data property's values) and `DAT-001` (an ill-typed literal)
+/// cover.
+const COVERED_ELSEWHERE: [&str; 6] = [
+    "cax-dw",
+    "cls-nothing2",
+    "prp-asyp",
+    "prp-irp",
+    "prp-fp",
+    "dt-not-type",
+];
 
 const SH: &str = "http://www.w3.org/ns/shacl#";
 

@@ -1518,6 +1518,7 @@ version = "0.35.0"
 dependencies = [
  "oxrdf",
  "oxrdfio",
+ "oxsdatatypes",
  "rustc-hash",
 ]
 

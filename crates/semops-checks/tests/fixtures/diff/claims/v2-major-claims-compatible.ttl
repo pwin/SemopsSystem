@@ -1,0 +1,6 @@
+@prefix : <https://example.org/onto/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+<https://example.org/onto> a owl:Ontology ;
+    owl:versionIRI <https://example.org/onto/1.3.0> ; owl:versionInfo "1.4.0" ;
+    owl:backwardCompatibleWith <https://example.org/onto/1.2.0> .
+:Person a owl:Class .
