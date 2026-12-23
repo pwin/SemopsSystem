@@ -2,7 +2,7 @@
 
 Status: **proposed**, 23 December 2026, for
 [#53](https://github.com/pwin/SemopsSystem/issues/53). The questions to settle are listed at
-the end.
+the end. The first, what an origin is, is agreed: a named graph or a file.
 
 ## Context
 
@@ -38,14 +38,19 @@ Some of what is needed is already there:
 ## Decision (proposed)
 
 **Keep where each triple came from through `check` and `entail`, attribute each finding and
-each contradiction to the graphs its triples are in, and report it in every output that has
-room for it. The checks still run over the union, as now.**
+each contradiction to the graphs and files its triples are in, and report it in every output
+that has room for it. The checks still run over the union, as now.**
 
 ### Origins
 
 - `semops check`, `so.check` and semops-wasm's `check()` read TriG and N-Quads keeping the
   graph names. A triple's *origins* are the named graphs that hold it, usually one; a triple
-  in a file's default graph has that file as its origin (question 1).
+  in a file's default graph has that file as its origin (agreed, question 1). So
+  `semops check a.ttl b.ttl` says which file a finding comes from, as well as a closure
+  saying which module.
+- An origin is written as the graph's IRI, or as the file's path as given on the command
+  line, with `/` separators, as SARIF already writes it. A triple in the default graph of a
+  TriG or N-Quads file has that file as its origin.
 - The checks run over the union of every graph, as they run over the merged triples now. Over
   a TriG closure each member keeps its own `owl:Ontology` header, so the header checks
   (QUA-002 and the rest) check each module's header and are attributed to its graph.
@@ -54,7 +59,7 @@ room for it. The checks still run over the union, as now.**
 
 ### A finding's origins
 
-Each finding gains `graphs`, its origins, and `basis`, what they were taken from:
+Each finding gains `origins` and `basis`, what they were taken from:
 
 | `basis` | When | The origins of |
 |---|---|---|
@@ -68,7 +73,7 @@ the Python suite's, shared with it (question 2).
 
 ### Outputs
 
-- **JSON**, from `check`, `so.check` and `check()`: `graphs` and `basis` on each finding.
+- **JSON**, from `check`, `so.check` and `check()`: `origins` and `basis` on each finding.
   These are new keys, so existing readers are not affected.
 - **Text**: a `from` line under a finding whose origins are known.
 - **CSV**: the suite's columns, unchanged (question 3).
@@ -82,7 +87,7 @@ the Python suite's, shared with it (question 2).
   and its terms after the fixpoint. For `cax-dw` they are *x* `rdf:type` *C1*,
   *x* `rdf:type` *C2*, and *C1* `owl:disjointWith` *C2*.
 - Each premise is one of three kinds:
-  - **asserted**: in one or more graphs, with those graphs as its origins;
+  - **asserted**: in one or more graphs or files, which are its origins;
   - **entailed**: in the entailment graph, `holos:entailed`;
   - **implied**: follows from the schema the rules compute but was never written as a
     triple, such as a disjointness inherited through `owl:equivalentClass`.
@@ -95,7 +100,7 @@ the Python suite's, shared with it (question 2).
 
 ## Order of work
 
-1. Origins kept through `check`; `graphs` and `basis` on findings, in JSON and text, from
+1. Origins kept through `check`; `origins` and `basis` on findings, in JSON and text, from
    `check`, `so.check` and `check()`.
 2. Clash premises in `holos-engine`; in `entail --format json`, in Python and in the wasm
    packages; REA-005 and REA-006 attributed by them.
@@ -109,16 +114,20 @@ shape.
 
 ## Questions to agree
 
-1. **What an origin is.** Only named graphs, as #53 proposes? Or the file as well, for a
-   triple in a file's default graph, so that `semops check a.ttl b.ttl` also says which file
-   a finding comes from? The proposal is both. If origins are graphs only, the key is
-   `graphs`; if files count too, `origins` would be the more accurate name.
+Agreed on 23 December 2026:
+
+1. **What an origin is.** A named graph, or the file for a triple in a file's default graph,
+   rather than named graphs only, as #53 proposed. So `semops check a.ttl b.ttl` also says
+   which file a finding comes from, and the key is `origins`.
+
+Still open:
+
 2. **What a finding rests on.** The finding's own triple where it has one, and otherwise its
    focus node's description, as proposed? Or each of the 61 queries rewritten to return the
    triples it matched? The second is exact, but it changes the registry the Python suite
    shares.
 3. **CSV.** Leave the suite's columns as they are, so the CSV stays the suite's, and keep
-   origins to JSON, text and SARIF, as proposed? Or add a `graphs` column?
+   origins to JSON, text and SARIF, as proposed? Or add an `origins` column?
 4. **Entailed premises.** Say only "entailed" for now, as proposed, and add derivations later,
    as an opt-in `--explain` that records each derived triple's rule and premises while
    closing? Or follow derivations back from the first version?
@@ -131,7 +140,8 @@ shape.
 - A finding over a closure says which module version it comes from, and in the common case
   why: a contradiction names the triples on both sides and the modules they came from.
 - `semops check` gains TriG and N-Quads input with graph names kept, which any user of named
-  graphs gets, closure or not.
+  graphs gets, closure or not; and a check over several files says which file each finding
+  comes from.
 - The JSON of `check` and `entail` gains keys. The CSV stays the suite's.
 - `Clash` gains a field, a change to `holos-engine`'s public API. Its users in this workspace
   are updated with it.
