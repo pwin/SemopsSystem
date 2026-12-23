@@ -111,3 +111,96 @@ fn a_blank_node_class_expression_is_not_compared() {
         "as in the suite, anonymous expressions are out of scope"
     );
 }
+
+// Version claims (#58), which the suite does not check.
+
+fn claim_problems(old: &str, new: &str) -> (diff::Bump, Vec<diff::ClaimProblem>) {
+    let (old, new) = (
+        load(&format!("claims/{old}")),
+        load(&format!("claims/{new}")),
+    );
+    let (_, bump) = diff::diff(&old, &new);
+    (
+        bump,
+        diff::check_claims(&diff::claims(&old), &diff::claims(&new), bump),
+    )
+}
+
+#[test]
+fn a_major_change_that_claims_compatibility_is_flagged() {
+    let (bump, problems) = claim_problems("v1.ttl", "v2-major-claims-compatible.ttl");
+    assert_eq!(bump, diff::Bump::Major);
+    let kinds: Vec<&str> = problems.iter().map(|p| p.kind).collect();
+    // The compatibility claim, versionInfo 1.4.0 against versionIRI 1.3.0, and a minor step
+    // where the change is major.
+    assert_eq!(
+        kinds,
+        ["backward-compatible", "version-info", "version-step"],
+        "{problems:#?}"
+    );
+    assert!(
+        problems[0]
+            .message
+            .contains("https://example.org/onto/1.2.0")
+    );
+    assert!(
+        problems[2]
+            .message
+            .contains("from 1.2.0 to 1.3.0, a minor step")
+    );
+}
+
+#[test]
+fn an_honest_minor_release_passes() {
+    // versionInfo "Version 1.3 (draft)" is 1.3.0, as the IRI says, and the step is minor.
+    let (bump, problems) = claim_problems("v1.ttl", "v2-minor-honest.ttl");
+    assert_eq!(bump, diff::Bump::Minor);
+    assert_eq!(problems, []);
+}
+
+#[test]
+fn a_version_that_moved_too_little_is_flagged() {
+    let (bump, problems) = claim_problems("v1.ttl", "v2-minor-as-patch.ttl");
+    assert_eq!(bump, diff::Bump::Minor);
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0]
+            .message
+            .contains("a patch step, but the change calls for a minor one")
+    );
+    // And backwards.
+    let (_, problems) = claim_problems("v2-minor-honest.ttl", "v1.ttl");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.message.contains("went backwards")),
+        "{problems:#?}"
+    );
+}
+
+#[test]
+fn version_numbers_are_read_from_iris_and_prose() {
+    for (text, version) in [
+        ("https://example.org/onto/1.2.0/", Some((1, 2, 0))),
+        ("https://example.org/onto/v2.1", Some((2, 1, 0))),
+        ("Version 1.3 (draft)", Some((1, 3, 0))),
+        ("https://w3id.org/x/2024-01-05/onto", None),
+        ("release 3", None),
+    ] {
+        assert_eq!(diff::version_in(text), version, "{text}");
+    }
+}
+
+#[test]
+fn the_report_adds_a_section_only_when_a_claim_fails() {
+    let (old, new) = (load("claims/v1.ttl"), load("claims/v2-minor-as-patch.ttl"));
+    let (d, bump) = diff::diff(&old, &new);
+    let problems = diff::check_claims(&diff::claims(&old), &diff::claims(&new), bump);
+    let text = diff::report_with_claims(&d, bump, "old", "new", &problems);
+    assert!(text.contains("Version claims the change does not bear out:\n  - the version moved"));
+    assert!(text.ends_with("Suggested version bump: MINOR"), "{text}");
+    assert_eq!(
+        diff::report_with_claims(&d, bump, "old", "new", &[]),
+        diff::report(&d, bump, "old", "new")
+    );
+}

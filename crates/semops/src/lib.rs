@@ -132,8 +132,13 @@ enum Command {
     /// major change; adding or widening is minor; changing only labels and comments is a
     /// patch. Imports are not followed: each file is compared as it stands.
     ///
-    /// Exit status: 0, or 1 when the bump is at or above --fail-on; 2 when a file cannot be
-    /// read.
+    /// The release's version claims are checked against the change: an
+    /// owl:backwardCompatibleWith when the change is major, an owl:versionInfo that is not
+    /// the version in owl:versionIRI, and a version number that moved by less than the change
+    /// calls for, or went backwards.
+    ///
+    /// Exit status: 0, or 1 when the bump is at or above --fail-on, or, with --fail-on given,
+    /// a version claim is not borne out; 2 when a file cannot be read.
     Diff {
         /// The earlier version.
         old: PathBuf,
@@ -567,10 +572,26 @@ fn diff(
     out: Option<PathBuf>,
 ) -> Result<ExitCode> {
     use semops_checks::diff::{self, Bump};
-    let (d, bump) = diff::diff(&run::load(&[old])?, &run::load(&[new])?);
+    let (old_triples, new_triples) = (run::load(&[old])?, run::load(&[new])?);
+    let (d, bump) = diff::diff(&old_triples, &new_triples);
+    let problems = diff::check_claims(
+        &diff::claims(&old_triples),
+        &diff::claims(&new_triples),
+        bump,
+    );
     let mut text = match format {
-        DiffFormat::Text => diff::report(&d, bump, &old.to_string_lossy(), &new.to_string_lossy()),
-        DiffFormat::Json => serde_json::to_string_pretty(&diff::to_json(&d, bump))?,
+        DiffFormat::Text => diff::report_with_claims(
+            &d,
+            bump,
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &problems,
+        ),
+        DiffFormat::Json => {
+            let mut json = diff::to_json(&d, bump);
+            json["version_claims"] = diff::claims_json(&problems);
+            serde_json::to_string_pretty(&json)?
+        }
     };
     text.push('\n');
     match out {
@@ -585,11 +606,13 @@ fn diff(
         DiffFailOn::Patch => Some(Bump::Patch),
         DiffFailOn::Never => None,
     };
-    Ok(if threshold.is_some_and(|t| bump >= t) {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(
+        if threshold.is_some_and(|t| bump >= t) || (threshold.is_some() && !problems.is_empty()) {
+            ExitCode::from(1)
+        } else {
+            ExitCode::SUCCESS
+        },
+    )
 }
 
 fn repair(

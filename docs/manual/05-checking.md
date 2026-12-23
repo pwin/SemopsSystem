@@ -465,6 +465,22 @@ anonymous class expression, such as a restriction, is not seen. Imports are not 
 or `patch`) exits 1 when the bump reaches that level, which makes a build stop a breaking
 change to a published ontology. The default is `never`.
 
+The release's own claims are checked against the change too. The ontology header's
+`owl:versionIRI`, `owl:versionInfo` and `owl:backwardCompatibleWith` are compared with what
+the diff found, and the report flags three things:
+
+- an `owl:backwardCompatibleWith` when the change is major;
+- an `owl:versionInfo` that names a different version from the one in `owl:versionIRI`, as
+  `1.4.0` against `https://example.org/onto/1.3.0`;
+- a version number that moved by less than the change calls for, or went backwards, as
+  `1.2.0` to `1.2.1` for a change that adds a class.
+
+A version number is read from the IRI, or else from `owl:versionInfo`, as the last run of two
+or three dot-separated numbers: `.../1.3.0/`, `v1.3` and `Version 1.3 (draft)` all say
+1.3.0. A failed claim adds a section, `Version claims the change does not bear out`, before
+the suggested bump, and `version_claims` in the JSON. With `--fail-on` given, a failed claim
+also exits 1, whatever the bump.
+
 ## Canonical form and hashes {#canonicalize}
 
 ```sh

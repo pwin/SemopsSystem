@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { assemble } from './assemble.mjs';
-import { AUTHOR, BUILD, DESCRIPTION, MANUAL, SUBTITLE, TITLE } from './book.mjs';
+import { AUTHOR, BUILD, DESCRIPTION, EDITION, MANUAL, SUBTITLE, TITLE } from './book.mjs';
 
 const PANDOC = process.env.PANDOC || 'C:/Program Files/Pandoc/pandoc.exe';
 if (!fs.existsSync(PANDOC)) {
@@ -39,7 +39,7 @@ publisher: "Semantechs"
 rights: "MIT licence; © 2026 Peter Winstanley"
 lang: en-GB
 description: "${DESCRIPTION}"
-date: "${new Date().toISOString().slice(0, 10)}"
+date: "${EDITION}"
 ---
 
 `;

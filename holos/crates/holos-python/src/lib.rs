@@ -452,10 +452,10 @@ impl PyStore {
             predicate.map(graph::resource).transpose()?,
             object.map(graph::object).transpose()?,
         ];
-        let scope = graph::scope(graph)?;
+        let scopes = graph::scopes(graph)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
-        py.detach(|| graph::scan(self, pattern, &scope, core_principal, core_policy))
+        py.detach(|| graph::scan(self, pattern, &scopes, core_principal, core_policy))
     }
 
     /// The distinct terms in one position of the matching triples, in the order first met.
@@ -866,7 +866,10 @@ impl PyStore {
     /// takes one, so a plain `str` there is a literal: pass an `IRI` to match an IRI.
     ///
     /// `graph` is `None` for every graph, each triple once however many graphs hold it;
-    /// `DEFAULT_GRAPH` for the default graph; or an IRI for one named graph. With `principal`
+    /// `DEFAULT_GRAPH` for the default graph; an IRI for one named graph; or a list of those,
+    /// read together, as `query(default_graph=[...])` reads them:
+    /// `[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]` is what was asserted and what
+    /// `entail()` concluded, and nothing from other graphs. With `principal`
     /// and `policy`, only what that principal may read, as `query` gives it.
     #[pyo3(signature = (subject=None, predicate=None, object=None, *, graph=None, principal=None, policy=None))]
     #[allow(
@@ -982,7 +985,7 @@ impl PyStore {
         policy: Option<PyPolicy>,
     ) -> PyResult<Bound<'py, PyList>> {
         let (first, rest, nil) = graph::list_terms();
-        let scope = graph::scope(graph)?;
+        let scopes = graph::scopes(graph)?;
         let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
         let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
         let mut node = graph::resource(head)?;
@@ -994,7 +997,7 @@ impl PyStore {
                     graph::scan(
                         self,
                         [Some(node.clone()), Some(p.clone()), None],
-                        &scope,
+                        &scopes,
                         core_principal.clone(),
                         core_policy.clone(),
                     )

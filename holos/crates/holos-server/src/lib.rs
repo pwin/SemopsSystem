@@ -742,18 +742,18 @@ fn dispatch(state: &State, mut request: Request) -> Result<()> {
                 Err(refusal) => return refusal.send(request, accept.as_deref()),
             };
             // Two POST encodings are allowed: the query directly, or form-encoded.
-            let query = if content_type
+            let (query, form) = if content_type
                 .as_deref()
                 .is_some_and(|c| c.starts_with("application/sparql-query"))
             {
-                body
+                (body, std::collections::HashMap::new())
             } else {
                 if let Some(why) = repeated(&body, "query") {
                     return problem::bad_request(request, &why, accept.as_deref());
                 }
                 let form = http::parse_form(&body);
                 match form.get("query") {
-                    Some(q) => q.clone(),
+                    Some(q) => (q.clone(), form),
                     None => {
                         return problem::bad_request(
                             request,
@@ -763,7 +763,17 @@ fn dispatch(state: &State, mut request: Request) -> Result<()> {
                     }
                 }
             };
-            answer(state, request, &query, accept.as_deref(), &params)
+            // The protocol puts `default-graph-uri` and `named-graph-uri` in the form body of
+            // a URL-encoded POST (SPARQL 1.1 Protocol 2.1.2), or in the query string. Read
+            // from the query string alone, a form's dataset was dropped, and the query ran
+            // over the whole store with no error (#37).
+            let mut merged = params;
+            for (k, v) in form {
+                if k != "query" {
+                    merged.entry(k).or_insert(v);
+                }
+            }
+            answer(state, request, &query, accept.as_deref(), &merged)
         }
         ("POST", "/update") => {
             if state.config.read_only {

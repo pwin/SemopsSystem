@@ -11,6 +11,9 @@ SemOps System as one Python package:
 One native extension holds them all, built from one commit of the
 [SemOps System workspace](https://github.com/pwin/SemopsSystem).
 
+The package is typed: it ships `py.typed`, and stubs for its own functions and for
+`holos`, `shacl` and `tarka`, the same stubs the separate engine wheels carry.
+
 ```sh
 pip install semops-system
 pip install "semops-system[polars]"     # to map Polars data frames with tarka as well

@@ -281,8 +281,15 @@ pub fn serialize(
             .with_prefix(&name, &namespace)
             .map_err(|e| refused(&format!("prefix {name}: <{namespace}>"), e))?;
     }
-    let mut writer = serializer.for_writer(Vec::new());
-    for quad in quads_from_js(&quads)? {
+    let quads = quads_from_js(&quads)?;
+    // Turtle and TriG that need RDF 1.2 say so first (#120).
+    let has_triple_term = quads.iter().any(|q| matches!(q.object, Term::Triple(_)));
+    let mut out = Vec::new();
+    if holos_engine::dump::announces_version(rdf_format, has_triple_term) {
+        out.extend_from_slice(holos_engine::dump::VERSION_LINE.as_bytes());
+    }
+    let mut writer = serializer.for_writer(out);
+    for quad in quads {
         writer.serialize_quad(quad.as_ref()).map_err(|e| {
             match holos_engine::dump::why_not(rdf_format, quad.as_ref()) {
                 Some(why) => JsValue::from(JsError::new(&format!("cannot write {why} ({e})"))),

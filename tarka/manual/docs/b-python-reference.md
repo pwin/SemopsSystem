@@ -47,12 +47,14 @@ in a `ValueError` after the rest is written, unless `strict=False`.
 
 ```python
 run_csv(input, output=None, format="turtle", graph=None, dedup=0, delimiter=",", quote='"',
-        escape="\\", has_header=True, bind_empty_strings=False, split=None, strict=True) -> str | None
+        escape="\\", has_header=True, bind_empty_strings=False, split=None, strict=True,
+        normalize=False, test=None) -> str | None
 ```
 
 Maps a CSV file, read as the command reads it (oxi-gen's dialect), to `output`, or returns the
 text. Each `split`, `(column, new_column, separator)`, repeats a row once per part, as `--split`
-does.
+does. `normalize=True` upper-cases the column names, as `-n/--normalize` does, and `test=N` maps
+only the first N rows, as `--test N` does (the command's `--test` alone is `test=5`).
 
 ### Mapping.shapes
 

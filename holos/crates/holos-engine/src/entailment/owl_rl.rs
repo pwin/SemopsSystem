@@ -29,8 +29,8 @@
 //! - `prp-ap` and `dt-type1`, the declarations of the built-in annotation properties and
 //!   datatypes: axioms, and RDFS does not materialise its own either.
 //! - `dt-type2`, `dt-eq` and `dt-diff`, which are statements about literals: RDF cannot put
-//!   one in subject position. `dt-not-type`, an ill-typed literal, is the quality checks'
-//!   `DAT-001`.
+//!   one in subject position. Where they matter, for two values of a functional data property
+//!   or of a maximum cardinality of 1, the comparison is made directly: see below.
 //! - Any conclusion with a literal as its subject or a non-IRI as its predicate, for the same
 //!   reason: true, and not writable. `cls-svf1` with a datatype as the filler still applies,
 //!   by reading the literal's own datatype rather than a `rdf:type` statement about it.
@@ -39,8 +39,16 @@
 //!
 //! The rules whose conclusion is `false` (`eq-diff1` to `3`, `prp-irp`, `prp-asyp`,
 //! `prp-pdw`, `prp-adp`, `prp-npa1` and `2`, `cls-nothing2`, `cls-com`, `cls-maxc1`,
-//! `cls-maxqc1` and `2`, `cax-dw`, `cax-adc`) are evaluated once the closure is complete, and
-//! each match is a [`Clash`]. Nothing about a clash stops the closure.
+//! `cls-maxqc1` and `2`, `cax-dw`, `cax-adc`, `dt-not-type`) are evaluated once the closure is
+//! complete, and each match is a [`Clash`]. Nothing about a clash stops the closure.
+//!
+//! So are three that need literals compared by value (#118). Two values of a functional
+//! property, or of a property with a maximum cardinality of 1, are `owl:sameAs` by `prp-fp`
+//! and `cls-maxc2`; two literals with different values are `owl:differentFrom` by `dt-diff`;
+//! and `eq-diff1` makes that `false`. RDF cannot hold those statements about literals, so the
+//! clash is reported directly, as `prp-fp` or `cls-maxc2`, comparing values as
+//! [`holos_owl::literal::value_key`] does: `1` and `"01"^^xsd:integer` are one value. An
+//! ill-typed literal, such as `"abc"^^xsd:integer`, is `dt-not-type`.
 //!
 //! # Cost
 //!
@@ -1180,6 +1188,7 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema, order: &ByValue<'_>) -> Vec<Found>
             }
         }
     }
+    found.extend(data_clashes(g, v, sc, order));
     // The rules in the order above, each rule's clashes by value: the report keeps only the
     // first thousand, and which those are should not depend on load order either.
     let mut rank: FxHashMap<&'static str, usize> = FxHashMap::default();
@@ -1193,6 +1202,100 @@ fn clashes(g: &Graph, v: &Vocab, sc: &Schema, order: &ByValue<'_>) -> Vec<Found>
             f.terms.iter().map(|&t| order.key(t)).collect::<Vec<_>>(),
         )
     });
+    found
+}
+
+/// The clashes over data values: see the comment at its start. Found here rather than in
+/// [`clashes`], which sorts them with the rest.
+fn data_clashes(g: &Graph, v: &Vocab, sc: &Schema, order: &ByValue<'_>) -> Vec<Found> {
+    let mut found = Vec::new();
+    let class = |x: TermId| -> TermId { g.objects(x, v.same_as).iter().copied().fold(x, Ord::min) };
+    // Data values (#118). For two values of a functional property, or of a property with a
+    // maximum cardinality of 1, prp-fp and cls-maxc2 conclude `y1 owl:sameAs y2`; for two
+    // literals with different values dt-diff concludes `y1 owl:differentFrom y2`; and eq-diff1
+    // makes the pair `false`. RDF cannot hold a literal as a subject, so the closure never
+    // writes those, and the comparison is made here instead, by value: `1` and
+    // `"01"^^xsd:integer` are one value, `1921` and `1923` two, and so are `"a"` and `"b"`.
+    let literal = |id: TermId| -> Option<oxrdf::Literal> {
+        if id.can_be_subject() {
+            return None;
+        }
+        match order.engine.store().decode_term(id) {
+            Ok(Some(oxrdf::Term::Literal(l))) => Some(l),
+            _ => None,
+        }
+    };
+    // Two literals among `values` with different values, the first two by value; `None` when
+    // every literal there is one value.
+    let two_values = |values: &[TermId]| -> Option<(TermId, TermId)> {
+        let mut literals: Vec<(TermId, String)> = values
+            .iter()
+            .filter_map(|&y| literal(y).map(|l| (y, holos_owl::literal::value_key(&l))))
+            .collect();
+        literals.sort_by_cached_key(|&(y, _)| order.key(y));
+        let (first, key) = literals.first()?;
+        let (second, _) = literals.iter().find(|(_, k)| k != key)?;
+        Some((*first, *second))
+    };
+    // Each subject once per equality class, as eq-diff1 reports a pair of classes once.
+    let mut seen = FxHashSet::default();
+    for &p in &sc.functional {
+        for &(x, _) in g.with(p) {
+            if !seen.insert((class(x), p)) {
+                continue;
+            }
+            if let Some((a, b)) = two_values(g.objects(x, p)) {
+                found.push(Found {
+                    rule: "prp-fp",
+                    terms: vec![x, p, a, b],
+                });
+            }
+        }
+    }
+    for (&r, restricted) in &sc.max1_by_r {
+        for &(p, qualified) in restricted {
+            if qualified.is_some() {
+                continue;
+            }
+            for &x in g.subjects(v.ty, r) {
+                if !seen.insert((class(x), r)) {
+                    continue;
+                }
+                if let Some((a, b)) = two_values(g.objects(x, p)) {
+                    found.push(Found {
+                        rule: "cls-maxc2",
+                        terms: vec![x, p, a, b, r],
+                    });
+                }
+            }
+        }
+    }
+    // dt-not-type: a literal outside its datatype's lexical space, such as
+    // `"abc"^^xsd:integer`, once per literal, named with the first statement that has it as
+    // its object. The store keeps the literals it can read inline (integers, floats,
+    // date-times, booleans) only when they are well-typed, so only a dictionary literal can be
+    // ill-typed.
+    let mut ill_typed: FxHashMap<TermId, (TermId, TermId)> = FxHashMap::default();
+    for (&p, pairs) in &g.by_p {
+        for &(x, y) in pairs {
+            if y.tag() != Tag::Literal {
+                continue;
+            }
+            if let Some(kept) = ill_typed.get_mut(&y) {
+                if (order.key(x), order.key(p)) < (order.key(kept.0), order.key(kept.1)) {
+                    *kept = (x, p);
+                }
+            } else if literal(y).is_some_and(|l| holos_owl::literal::ill_typed(&l).is_some()) {
+                ill_typed.insert(y, (x, p));
+            }
+        }
+    }
+    for (y, (x, p)) in ill_typed {
+        found.push(Found {
+            rule: "dt-not-type",
+            terms: vec![x, p, y],
+        });
+    }
     found
 }
 
@@ -1271,6 +1374,38 @@ fn describe(engine: &Engine, found: &Found) -> String {
             t(2),
             t(3)
         ),
+        "prp-fp" => format!(
+            "{} has two different values for {}, which is functional: {} and {}",
+            t(0),
+            t(1),
+            t(2),
+            t(3)
+        ),
+        "cls-maxc2" => format!(
+            "{} has two different values for {}, but is an instance of {}, which allows one: \
+             {} and {}",
+            t(0),
+            t(1),
+            t(4),
+            t(2),
+            t(3)
+        ),
+        "dt-not-type" => {
+            let why = found
+                .terms
+                .get(2)
+                .and_then(|&id| match engine.store().decode_term(id) {
+                    Ok(Some(oxrdf::Term::Literal(l))) => holos_owl::literal::ill_typed(&l),
+                    _ => None,
+                })
+                .unwrap_or("not in its datatype's lexical space");
+            format!(
+                "the literal {}, the {} of {}, is ill-typed: {why}",
+                t(2),
+                t(1),
+                t(0)
+            )
+        }
         _ => names.join(" "),
     }
 }
