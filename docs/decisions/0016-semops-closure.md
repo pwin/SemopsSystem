@@ -2,9 +2,9 @@
 
 Status: **proposed**, 23 December 2026, for
 [#56](https://github.com/pwin/SemopsSystem/issues/56). The issue asks for the command's shape
-to be agreed here before it is built. Three of the questions at the end are agreed: the
-names, the policy format, and folding `reason`, `prefixes` and `dl` into existing commands.
-Two are still open.
+to be agreed here before it is built. Four of the questions at the end are agreed: the
+names, the policy format, folding `reason`, `prefixes` and `dl` into existing commands, and
+lock compatibility. One, `extract`, is still open.
 
 ## Context
 
@@ -97,7 +97,7 @@ the commands that already do the job.**
 - **The lock is `lockfileVersion` 3.** It keeps version 2's fields and adds `canonical`, the
   RDFC-1.0 canonical N-Quads SHA-256 of the closure dataset (#55). `verify` checks members by
   file hash and the closure by canonical hash, so a rebuild that renames blank nodes still
-  verifies. A version 2 lock is still verified, by file hash only, with a note.
+  verifies. A version 2 lock is still verified, by file hash only, with a note (agreed).
 - **Python gets the same as `so.closure`**: `catalog()`, `check()` returning the findings and
   the resolved closure, and `verify()`. The notebook can then drop the script.
 - **Exit status as the tool's:** 0 pass; 1 a rule failed; 2 an import could not be resolved
@@ -126,11 +126,13 @@ Agreed on 23 December 2026:
    subcommands. `closure` resolves, governs, materialises and locks; the reasoning and
    checking of the closure it writes is done by the commands that already do it. Checking
    queries' prefixes waits on `check --queries` (#59).
+4. **Lock compatibility.** `closure check` writes version 3 locks, with the canonical hash.
+   `verify` keeps verifying a version 2 lock by file hash, with a note that it has no
+   canonical hash, rather than refusing it. Existing collections' locks keep working, and
+   rewriting a lock with `closure check --lock` moves it to version 3.
 
 Still open:
 
-4. **Lock compatibility.** Is a version 3 lock with the canonical hash, still verifying version
-   2 by file hash, right? Or should version 2 locks be refused, now that #55 has landed?
 5. **`extract`.** Leave it to ROBOT, as proposed? Or plan native STAR and BOT locality modules?
    Locality-based extraction is what decision note 0015 explores.
 
