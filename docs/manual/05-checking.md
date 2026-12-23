@@ -168,6 +168,49 @@ In Python, `check()` and `check_text()` return the same as `not_run`. They take 
 too: `check(..., queries=[...])` takes files and folders, and `check_text(..., queries={...})`
 takes query texts by file name, as `check()` in the wasm packages does.
 
+## TARQL queries against the ontology {#prefix-alignment}
+
+`semops prefix-alignment` compares a set of TARQL queries with the ontology files they map
+into, as the Ontology Quality Suite's `tarql-prefix-alignment` does. It is a report of its
+own, not one of the registry's checks:
+
+```sh
+semops prefix-alignment --queries mappings/ --ontology ontology/
+```
+
+```{.output}
+4 prefix/namespace misalignment(s):
+  [namespace_mismatch] facts/catalogue_to_rdf.rq: 'ex:' is <https://example.org/catalogue/> here, but the ontology set binds 'ex:' to: <https://example.org/roads/> (in ontology.ttl)
+  [undeclared_namespace] facts/catalogue_to_rdf.rq: 'exd:' (<https://example.org/catalogue/data/>) does not appear, under any prefix, in the given ontology set
+  [undeclared_namespace] facts/catalogue_to_rdf.rq: 'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set
+  [prefix_name_mismatch] alignment/holders_to_rdf.rq: <https://example.org/catalogue/> is abbreviated 'catalogue:' here, but the ontology set uses: 'cat:' (in ontology.ttl)
+1 propert(y/ies) used in TARQL but not declared in the ontology set:
+  [undeclared_property] https://example.org/catalogue/branch
+```
+
+Each `PREFIX` a query declares is compared with the prefixes the ontology files declare:
+
+- **`namespace_mismatch`**: the query binds a prefix the ontology set uses to another
+  namespace. No syntax error and no runtime error; the query just builds clean-looking data
+  under the wrong vocabulary. This is the one most likely to be a bug: a namespace left
+  behind when a module moved, or a typo.
+- **`prefix_name_mismatch`**: the namespace is one the ontology set declares, under another
+  prefix. Harmless to run, but easy to misread.
+- **`undeclared_namespace`**: the ontology set does not mention the namespace under any
+  prefix. Expected for an outside vocabulary, such as `tarql:` above; otherwise, check that
+  the right ontology files were given.
+
+`rdf`, `rdfs`, `owl`, `xsd` and `xml` are left out, and `--ignore-prefix NAME` (repeatable)
+leaves out more. Then come the classes and properties the CONSTRUCT templates build that the
+ontology set never declares, as CNF-001 and CNF-002 find them over the sketch. Imports are not
+followed, so give every file to be considered: a folder is read for its `*.ttl`, `*.owl`,
+`*.rdf`, `*.xml`, `*.n3` and `*.nt` files.
+
+The exit status is 0 whatever the report says, unless `--fail-on-mismatch` is given, when
+anything reported makes it 1. `--format json` gives the report with the suite's field names,
+and `so.prefix_alignment(queries, ontology)` in Python returns the same as a dict, with the
+text under `text`.
+
 ## Severity and the exit status
 
 | Exit status | Means |

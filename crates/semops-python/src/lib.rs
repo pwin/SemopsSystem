@@ -347,6 +347,48 @@ fn list_checks(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     Ok(list)
 }
 
+/// TARQL queries against the ontology set they map into, as `semops prefix-alignment` reports
+/// them, and the Ontology Quality Suite's `prefix_alignment.check_tarql_ontology_alignment`.
+///
+/// `queries` and `ontology` are lists of files or folders: query folders are read for their
+/// `*.sparql`, `*.rq`, `*.tarql` and `*.tq` files, ontology folders for their `*.ttl`,
+/// `*.owl`, `*.rdf`, `*.xml`, `*.n3` and `*.nt` files. Each `PREFIX` a query declares is
+/// compared with the ontology files' prefixes, leaving out `rdf`, `rdfs`, `owl`, `xsd`, `xml`
+/// and `ignore_prefixes`; then the classes and properties the CONSTRUCT templates build that
+/// the ontology set never declares are listed.
+///
+/// Returns a dict with the suite's field names: `prefix_misalignments` (each `tarql_file`,
+/// `prefix`, `tarql_namespace`, `kind` and `detail`, the kind `namespace_mismatch`,
+/// `prefix_name_mismatch` or `undeclared_namespace`), `undeclared_terms` (each `kind`,
+/// `class` or `property`, `term` and `detail`), `is_clean`, and `text`, the report as the
+/// command prints it. A file that cannot be read is an `OSError`; a template that is not Turtle
+/// once its variables are entities, a `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (queries, ontology, *, ignore_prefixes = None))]
+fn prefix_alignment<'py>(
+    py: Python<'py>,
+    queries: Vec<String>,
+    ontology: Vec<String>,
+    ignore_prefixes: Option<Vec<String>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let queries: Vec<&Path> = queries.iter().map(Path::new).collect();
+    let ontology: Vec<&Path> = ontology.iter().map(Path::new).collect();
+    let report = py.detach(|| -> PyResult<serde_json::Value> {
+        let io = |e: run::Error| PyIOError::new_err(e.to_string());
+        let sources = run::tarql::read(&queries).map_err(io)?;
+        let ontology = run::alignment::Ontology::read(&ontology).map_err(io)?;
+        let ignore = run::alignment::ignored(&ignore_prefixes.unwrap_or_default());
+        let report = run::alignment::check(&sources, &ontology, &ignore)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let mut value =
+            serde_json::to_value(&report).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        value["text"] = serde_json::Value::String(report.text());
+        Ok(value)
+    })?;
+    py.import("json")?
+        .call_method1("loads", (report.to_string(),))
+}
+
 /// Runs the `semops` command with `argv`, program name first, and returns its exit status:
 /// what the wheel's `semops` console script calls.
 ///
@@ -375,6 +417,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check, m)?)?;
     m.add_function(wrap_pyfunction!(check_text, m)?)?;
     m.add_function(wrap_pyfunction!(list_checks, m)?)?;
+    m.add_function(wrap_pyfunction!(prefix_alignment, m)?)?;
     m.add_function(wrap_pyfunction!(main, m)?)?;
     Ok(())
 }

@@ -15,6 +15,7 @@ names is that command.
 | `semops check` | The ontology quality checks, `semops` only | `semops check --help` |
 | `semops diff` | Version comparison: the suggested bump between two versions, `semops` only | `semops diff --help` |
 | `semops closure` | Modular ontologies: the catalogue, an entry's closure checked against the policy, written and locked, and the lock verified, `semops` only | `semops closure check --help` |
+| `semops prefix-alignment` | TARQL queries' prefixes and CONSTRUCT terms against an ontology set, `semops` only | `semops prefix-alignment --help` |
 | `semops repair` | The quality checks' repairs, applied to a file, `semops` only | `semops repair --help` |
 | `semops upload`, `semops download` | Copies a file or a directory to and from Azure Blob Storage, `semops` only | `semops upload --help` |
 
@@ -31,6 +32,8 @@ names is that command.
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
 | `semops check` | Nothing at or above `--fail-on` | Something was | The run could not be made, or a check did not execute |
+| `semops prefix-alignment --fail-on-mismatch` | Nothing to report | A misalignment or an undeclared term | A file could not be read, or a template is not Turtle once its variables are entities |
+| `semops prefix-alignment` without `--fail-on-mismatch` | It ran, whatever it found | | It could not run |
 | `semops entail --fail-on-inconsistency` (`holos entail`), under `--entail-profile owl-rl` | No inconsistency | OWL 2 RL found one | The command could not run, or the profile is RDFS, which cannot find one |
 | `semops entail` without `--fail-on-inconsistency` | It ran, whatever it found | It could not run | |
 | `semops profile --require P` (`holos profile`) | The files are in every required OWL 2 profile | They are not in one | A file could not be read, or P is not DL, EL, QL or RL |

@@ -1,0 +1,79 @@
+{
+  "prefix_misalignments": [
+    {
+      "tarql_file": "drift/lanes_to_rdf.rq",
+      "prefix": "exd",
+      "tarql_namespace": "https://example.org/roads/data/",
+      "kind": "undeclared_namespace",
+      "detail": "'exd:' (<https://example.org/roads/data/>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "drift/lanes_to_rdf.rq",
+      "prefix": "tarql",
+      "tarql_namespace": "http://tarql.github.io/tarql#",
+      "kind": "undeclared_namespace",
+      "detail": "'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "drift/roads_to_rdf.rq",
+      "prefix": "exd",
+      "tarql_namespace": "https://example.org/roads/data/",
+      "kind": "undeclared_namespace",
+      "detail": "'exd:' (<https://example.org/roads/data/>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "drift/roads_to_rdf.rq",
+      "prefix": "tarql",
+      "tarql_namespace": "http://tarql.github.io/tarql#",
+      "kind": "undeclared_namespace",
+      "detail": "'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "facts/catalogue_to_rdf.rq",
+      "prefix": "ex",
+      "tarql_namespace": "https://example.org/catalogue/",
+      "kind": "namespace_mismatch",
+      "detail": "'ex:' is <https://example.org/catalogue/> here, but the ontology set binds 'ex:' to: <https://example.org/roads/> (in ontology.ttl)"
+    },
+    {
+      "tarql_file": "facts/catalogue_to_rdf.rq",
+      "prefix": "exd",
+      "tarql_namespace": "https://example.org/catalogue/data/",
+      "kind": "undeclared_namespace",
+      "detail": "'exd:' (<https://example.org/catalogue/data/>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "facts/catalogue_to_rdf.rq",
+      "prefix": "tarql",
+      "tarql_namespace": "http://tarql.github.io/tarql#",
+      "kind": "undeclared_namespace",
+      "detail": "'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set"
+    },
+    {
+      "tarql_file": "alignment/holders_to_rdf.rq",
+      "prefix": "catalogue",
+      "tarql_namespace": "https://example.org/catalogue/",
+      "kind": "prefix_name_mismatch",
+      "detail": "<https://example.org/catalogue/> is abbreviated 'catalogue:' here, but the ontology set uses: 'cat:' (in ontology.ttl)"
+    }
+  ],
+  "undeclared_terms": [
+    {
+      "kind": "class",
+      "term": "https://example.org/roads/Lane",
+      "detail": "https://example.org/roads/Lane is used with rdf:type in the TARQL query sketch but is never declared owl:Class/rdfs:Class in the given ontology set."
+    },
+    {
+      "kind": "property",
+      "term": "https://example.org/catalogue/branch",
+      "detail": "https://example.org/catalogue/branch is used in the TARQL query sketch but is never declared as a property in the given ontology set."
+    },
+    {
+      "kind": "property",
+      "term": "https://example.org/roads/hasDirection",
+      "detail": "https://example.org/roads/hasDirection is used in the TARQL query sketch but is never declared as a property in the given ontology set."
+    }
+  ],
+  "is_clean": false,
+  "text": "8 prefix/namespace misalignment(s):\n  [undeclared_namespace] drift/lanes_to_rdf.rq: 'exd:' (<https://example.org/roads/data/>) does not appear, under any prefix, in the given ontology set\n  [undeclared_namespace] drift/lanes_to_rdf.rq: 'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set\n  [undeclared_namespace] drift/roads_to_rdf.rq: 'exd:' (<https://example.org/roads/data/>) does not appear, under any prefix, in the given ontology set\n  [undeclared_namespace] drift/roads_to_rdf.rq: 'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set\n  [namespace_mismatch] facts/catalogue_to_rdf.rq: 'ex:' is <https://example.org/catalogue/> here, but the ontology set binds 'ex:' to: <https://example.org/roads/> (in ontology.ttl)\n  [undeclared_namespace] facts/catalogue_to_rdf.rq: 'exd:' (<https://example.org/catalogue/data/>) does not appear, under any prefix, in the given ontology set\n  [undeclared_namespace] facts/catalogue_to_rdf.rq: 'tarql:' (<http://tarql.github.io/tarql#>) does not appear, under any prefix, in the given ontology set\n  [prefix_name_mismatch] alignment/holders_to_rdf.rq: <https://example.org/catalogue/> is abbreviated 'catalogue:' here, but the ontology set uses: 'cat:' (in ontology.ttl)\n1 class(es) used in TARQL but not declared in the ontology set:\n  [undeclared_class] https://example.org/roads/Lane\n2 propert(y/ies) used in TARQL but not declared in the ontology set:\n  [undeclared_property] https://example.org/catalogue/branch\n  [undeclared_property] https://example.org/roads/hasDirection"
+}

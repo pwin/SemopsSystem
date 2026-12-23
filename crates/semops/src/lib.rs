@@ -164,6 +164,40 @@ enum Command {
         #[command(subcommand)]
         command: ClosureCommand,
     },
+    /// Compare TARQL queries' prefixes, and the terms their CONSTRUCT templates build, with an
+    /// ontology set.
+    ///
+    /// The Ontology Quality Suite's `tarql-prefix-alignment`, a report of its own rather than a
+    /// check. Each PREFIX a query declares is compared with the prefixes the ontology files
+    /// declare: a prefix the ontology set binds to another namespace (namespace_mismatch), a
+    /// namespace it declares under another prefix (prefix_name_mismatch), and a namespace it
+    /// never mentions (undeclared_namespace). rdf, rdfs, owl, xsd and xml are left out. Then
+    /// the classes and properties the CONSTRUCT templates build that the ontology set never
+    /// declares. Imports are not followed: give every file to be considered.
+    ///
+    /// Exit status: 0, or 1 with --fail-on-mismatch when anything is reported; 2 when a file
+    /// cannot be read.
+    PrefixAlignment {
+        /// TARQL query files, or folders read for their *.sparql, *.rq, *.tarql and *.tq
+        /// files. Repeatable.
+        #[arg(long, required = true, num_args = 1.., value_name = "PATH")]
+        queries: Vec<PathBuf>,
+        /// Ontology files, or folders read for their *.ttl, *.owl, *.rdf, *.xml, *.n3 and *.nt
+        /// files. Repeatable.
+        #[arg(long, required = true, num_args = 1.., value_name = "PATH")]
+        ontology: Vec<PathBuf>,
+        /// Another prefix to leave out, beside rdf, rdfs, owl, xsd and xml. Repeatable.
+        #[arg(long, value_name = "NAME")]
+        ignore_prefix: Vec<String>,
+        /// Exit 1 when anything is reported. Without it the exit status is 0 either way.
+        #[arg(long)]
+        fail_on_mismatch: bool,
+        #[arg(long, value_enum, default_value_t = AlignmentFormat::Text)]
+        format: AlignmentFormat,
+        /// Name the query files read, on standard error, before the report.
+        #[arg(short, long)]
+        verbose: bool,
+    },
     /// Apply the quality checks' repairs to an ontology file.
     ///
     /// Runs the checks, then each finding's quick fix: a SPARQL Update template, bound to the
@@ -411,6 +445,15 @@ enum ClosureFormat {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
+enum AlignmentFormat {
+    /// The suite's report: the misalignments, then the undeclared classes and properties.
+    Text,
+    /// The report as JSON: `prefix_misalignments`, `undeclared_terms` and `is_clean`, with
+    /// the suite's field names.
+    Json,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
 enum DiffFormat {
     /// The suite's report: each kind of change, then the suggested bump.
     Text,
@@ -590,6 +633,23 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
             out,
         } => return diff(&old, &new, format, fail_on, out),
         Command::Closure { command } => return closure(command),
+        Command::PrefixAlignment {
+            queries,
+            ontology,
+            ignore_prefix,
+            fail_on_mismatch,
+            format,
+            verbose,
+        } => {
+            return prefix_alignment(
+                &queries,
+                &ontology,
+                &ignore_prefix,
+                fail_on_mismatch,
+                format,
+                verbose,
+            );
+        }
         Command::Repair {
             file,
             checks,
@@ -717,6 +777,41 @@ fn backup_to_blob(args: &[OsString]) -> Result<ExitCode> {
 }
 
 /// `semops closure catalog`, `check` and `verify`.
+/// `semops prefix-alignment`: the suite's `tarql-prefix-alignment`.
+fn prefix_alignment(
+    queries: &[PathBuf],
+    ontology: &[PathBuf],
+    ignore: &[String],
+    fail_on_mismatch: bool,
+    format: AlignmentFormat,
+    verbose: bool,
+) -> Result<ExitCode> {
+    let query_paths: Vec<&std::path::Path> = queries.iter().map(PathBuf::as_path).collect();
+    let sources = run::tarql::read(&query_paths)?;
+    if verbose {
+        eprintln!("{} query file(s):", sources.len());
+        for source in &sources {
+            eprintln!("    {}", source.path);
+        }
+    }
+    let ontology_paths: Vec<&std::path::Path> = ontology.iter().map(PathBuf::as_path).collect();
+    let ontology = run::alignment::Ontology::read(&ontology_paths)?;
+    let report = run::alignment::check(&sources, &ontology, &run::alignment::ignored(ignore))?;
+    let mut stdout = std::io::stdout().lock();
+    match format {
+        AlignmentFormat::Text => writeln!(stdout, "{}", report.text())?,
+        AlignmentFormat::Json => {
+            serde_json::to_writer_pretty(&mut stdout, &report)?;
+            writeln!(stdout)?;
+        }
+    }
+    Ok(if fail_on_mismatch && !report.is_clean {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
 fn closure(command: ClosureCommand) -> Result<ExitCode> {
     use semops_closure::{catalog, check, lock, materialise, policy::Policy};
     let mut out = std::io::stdout().lock();

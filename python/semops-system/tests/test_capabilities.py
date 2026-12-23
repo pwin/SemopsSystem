@@ -495,3 +495,28 @@ def test_tarql_queries_are_reviewed_beside_the_ontology(tmp_path):
     empty.mkdir()
     with pytest.raises(OSError, match="no query files"):
         so.check(str(tmp_path / "o.ttl"), queries=[str(empty)])
+
+
+def test_prefix_alignment_reports_as_the_suite_tool_does():
+    from pathlib import Path
+
+    tarql = Path(__file__).resolve().parents[3] / "crates/semops-checks/tests/fixtures/tarql"
+    report = so.prefix_alignment([str(tarql / "alignment")], [str(tarql / "ontology.ttl")])
+    assert not report["is_clean"]
+    (mismatch,) = report["prefix_misalignments"]
+    assert mismatch["kind"] == "prefix_name_mismatch" and mismatch["prefix"] == "catalogue"
+    assert report["undeclared_terms"] == [
+        {
+            "kind": "property",
+            "term": "https://example.org/catalogue/branch",
+            "detail": "https://example.org/catalogue/branch is used in the TARQL query sketch but is "
+            "never declared as a property in the given ontology set.",
+        }
+    ]
+    assert report["text"].startswith("1 prefix/namespace misalignment(s):")
+    ignored = so.prefix_alignment(
+        [str(tarql / "alignment")], [str(tarql / "ontology.ttl")], ignore_prefixes=["catalogue"]
+    )
+    assert ignored["prefix_misalignments"] == []
+    with pytest.raises(OSError, match="missing.ttl"):
+        so.prefix_alignment([str(tarql / "alignment")], [str(tarql / "missing.ttl")])

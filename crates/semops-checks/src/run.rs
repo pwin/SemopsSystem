@@ -26,6 +26,7 @@
 //! literal quotes the rewrite, or is lost. Here the graph is read as written, and the finding
 //! quotes what the author wrote.
 
+pub mod alignment;
 pub mod conformance;
 pub mod dl;
 mod literal;

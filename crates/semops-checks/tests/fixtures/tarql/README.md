@@ -17,3 +17,9 @@ From the Ontology Quality Suite (pwin/consolidated_ontology_suite_python), for `
 - `expected/sketch-<set>.json` is the suite's sketch stage over each folder with that ontology
   (`pipeline.run_sketch_stage`, with the folder as the working directory): its CNF rows, and
   the sketch graph's triples from `prefix_alignment.build_sketch_graph`.
+- `alignment/holders_to_rdf.rq` is written here: a namespace the ontology declares, under
+  another prefix name, and a property the ontology does not declare.
+- `expected/alignment.json` is the suite's `tarql-prefix-alignment` report
+  (`prefix_alignment.check_tarql_ontology_alignment` and `format_alignment_report`) over
+  `drift/`, `facts/` and `alignment/` against `ontology.ttl`, run from this folder, with `/` in
+  its paths.

@@ -1,8 +1,9 @@
 """Type stubs for `semops_system._native`, the one extension module the package is built as.
 
-`check`, `check_text` and `list_checks` are crates/semops-python's. The engines' modules are
-typed by `holos.pyi`, `shacl.pyi` and `tarka.pyi` beside this file, which are copies of the
-stubs the holosdb, shacl and tarka-rdf wheels ship (CI checks that they are the same).
+`check`, `check_text`, `list_checks` and `prefix_alignment` are crates/semops-python's. The
+engines' modules are typed by `holos.pyi`, `shacl.pyi` and `tarka.pyi` beside this file, which
+are copies of the stubs the holosdb, shacl and tarka-rdf wheels ship (CI checks that they are
+the same).
 """
 
 from typing import Literal, TypedDict
@@ -93,4 +94,26 @@ def check_text(
     queries: dict[str, str] | None = None,
 ) -> CheckRun: ...
 def list_checks() -> list[CheckInfo]: ...
+
+class PrefixMisalignment(TypedDict):
+    tarql_file: str
+    prefix: str
+    tarql_namespace: str
+    kind: Literal["namespace_mismatch", "prefix_name_mismatch", "undeclared_namespace"]
+    detail: str
+
+class UndeclaredTerm(TypedDict):
+    kind: Literal["class", "property"]
+    term: str
+    detail: str
+
+class AlignmentReport(TypedDict):
+    prefix_misalignments: list[PrefixMisalignment]
+    undeclared_terms: list[UndeclaredTerm]
+    is_clean: bool
+    text: str
+
+def prefix_alignment(
+    queries: list[str], ontology: list[str], *, ignore_prefixes: list[str] | None = None
+) -> AlignmentReport: ...
 def main(argv: list[str]) -> int: ...

@@ -26,6 +26,12 @@ Every cell arrives as a string, so the `BIND` lines are where a mapping turns ce
 IRIs, numbers and dates. An empty cell leaves its variable unbound, and a triple with an
 unbound variable is not written, which is usually what a missing value should do.
 
+`semops check ontology.ttl --queries mappings/` reviews a folder of mappings against the
+ontology: a variable minted differently in two files, a constructed variable never bound or
+left a string, and terms the templates use that the ontology does not declare ([Checking an
+ontology](05-checking.md#checking)). `semops prefix-alignment` compares their prefixes with the
+ontology's ([below that](05-checking.md#prefix-alignment)).
+
 | Option | What it does |
 |---|---|
 | `-i <FILE>` | The input: CSV, Parquet or Arrow. Without it, the file the query names with `FROM` |

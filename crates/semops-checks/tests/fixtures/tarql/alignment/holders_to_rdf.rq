@@ -1,0 +1,12 @@
+# Written for semops prefix-alignment: a namespace the ontology declares, under another name.
+PREFIX catalogue: <https://example.org/catalogue/>
+PREFIX rdfs:      <http://www.w3.org/2000/01/rdf-schema#>
+
+CONSTRUCT {
+  ?holder_IRI a catalogue:Holder ;
+    rdfs:label ?name ;
+    catalogue:branch ?branch .
+}
+WHERE {
+  BIND(IRI(CONCAT("https://example.org/catalogue/data/_Holder_", ?holderid)) AS ?holder_IRI)
+}
