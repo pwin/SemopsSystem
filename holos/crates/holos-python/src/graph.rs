@@ -21,7 +21,7 @@ use oxrdf::{Literal, NamedNode, Term};
 use pyo3::basic::CompareOp;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyString, PyTuple};
+use pyo3::types::{PyDict, PyList, PyString, PyTuple};
 use std::collections::HashSet;
 
 fn boolean(py: Python<'_>, value: bool) -> PyResult<Py<PyAny>> {
@@ -439,13 +439,27 @@ pub(crate) fn scope(graph: Option<&Bound<'_, PyAny>>) -> PyResult<Scope> {
     }
 }
 
-/// The triples matching a pattern that `principal` under `policy` may read, each once.
+/// Which graphs a read takes: one, as [`scope`] gives it, or a list or tuple of them, read as
+/// their union, as `query(default_graph=[...])` reads them. `[DEFAULT_GRAPH,
+/// IRI("https://holos.dev/ns#entailed")]` is the asserted and the inferred together. A `str`
+/// is one IRI, not a sequence of letters.
+pub(crate) fn scopes(graph: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<Scope>> {
+    match graph {
+        Some(g) if g.cast::<PyList>().is_ok() || g.cast::<PyTuple>().is_ok() => {
+            g.try_iter()?.map(|item| scope(Some(&item?))).collect()
+        }
+        _ => Ok(vec![scope(graph)?]),
+    }
+}
+
+/// The triples matching a pattern in any of `scopes` that `principal` under `policy` may read,
+/// each once, however many of the graphs hold it.
 ///
 /// A term the store has never seen matches nothing, which is the answer, not an error.
 pub(crate) fn scan(
     store: &PyStore,
     pattern: [Option<Term>; 3],
-    scope: &Scope,
+    scopes: &[Scope],
     principal: CorePrincipal,
     policy: CorePolicy,
 ) -> PyResult<Vec<[Term; 3]>> {
@@ -468,14 +482,18 @@ pub(crate) fn scan(
             }
         }
     }
-    let filter = match scope {
-        Scope::Every => GraphFilter::Any,
-        Scope::Default => GraphFilter::Default,
-        Scope::Named(g) => match lookup(g)? {
-            Some(id) => GraphFilter::Named(id),
-            None => return Ok(Vec::new()),
-        },
-    };
+    let mut filters = Vec::new();
+    for scope in scopes {
+        filters.push(match scope {
+            Scope::Every => GraphFilter::Any,
+            Scope::Default => GraphFilter::Default,
+            Scope::Named(g) => match lookup(g)? {
+                Some(id) => GraphFilter::Named(id),
+                // A graph the store has never seen holds nothing.
+                None => continue,
+            },
+        });
+    }
     let policy = session
         .policy(s)
         .map_err(|e| PolicyError::new_err(e.to_string()))?;
@@ -486,7 +504,10 @@ pub(crate) fn scan(
             .map_err(|e| crate::HolosError::new_err(e.to_string()))?
             .ok_or_else(|| crate::HolosError::new_err(format!("the store cannot decode {id:?}")))
     };
-    for quad in s.quads_for_pattern(ids[0], ids[1], ids[2], filter) {
+    for quad in filters
+        .into_iter()
+        .flat_map(|filter| s.quads_for_pattern(ids[0], ids[1], ids[2], filter))
+    {
         let quad = quad.map_err(|e| crate::HolosError::new_err(e.to_string()))?;
         if !policy.permits_quad(quad, Modes::READ) {
             continue;

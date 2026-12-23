@@ -154,7 +154,7 @@ class Store:
         predicate: IRI | str | None = None,
         object: ObjectLike | None = None,
         *,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> list[tuple[IRI | BlankNode, IRI, Term]]: ...
@@ -163,7 +163,7 @@ class Store:
         predicate: IRI | str | None = None,
         object: ObjectLike | None = None,
         *,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> list[IRI | BlankNode]: ...
@@ -172,7 +172,7 @@ class Store:
         subject: Resource | None = None,
         object: ObjectLike | None = None,
         *,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> list[IRI]: ...
@@ -181,7 +181,7 @@ class Store:
         subject: Resource | None = None,
         predicate: IRI | str | None = None,
         *,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> list[Term]: ...
@@ -192,7 +192,7 @@ class Store:
         object: ObjectLike | None = None,
         *,
         default: Any = None,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> Term | Any: ...
@@ -200,7 +200,7 @@ class Store:
         self,
         head: Resource,
         *,
-        graph: GraphLike | None = None,
+        graph: GraphLike | Sequence[GraphLike] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
     ) -> list[Term]: ...
