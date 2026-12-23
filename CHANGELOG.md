@@ -88,18 +88,17 @@ and `tarka/`, for their history before the workspace.
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
   shape. 53 of the registry's 61 checks now run; the three left in the reasoning category need
   a DL reasoner.
-- `semops diff` checks a release's version claims against the change (#58):
-  - an `owl:backwardCompatibleWith` when the change is major;
-  - an `owl:versionInfo` that names a different version from `owl:versionIRI`;
-  - a version number that moved by less than the change calls for, or went backwards.
-
-  A failed claim is a section of the text report and `version_claims` in the JSON. With
-  `--fail-on` given, it exits 1. The suite's own sections and `diff.json` keys are unchanged.
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
   `scripts/check_pins.py --self-check` checks that `[platform] version` is `Cargo.toml`'s
   workspace version, and CI's lint job runs it, so a release cannot move one without the other.
+- The `semops-system` wheel is typed (#39). It ships `py.typed` and stubs for `check`,
+  `check_text` and `list_checks`, whose results are typed down to each finding's keys. It also
+  ships the stubs of the `holosdb`, `shacl` and `tarka-rdf` wheels for `semops_system.holos`,
+  `.shacl` and `.tarka`, so moving from `import holosdb` to `from semops_system import holos`
+  no longer loses the types. CI checks the copies against the engines' own stubs, and
+  type-checks a program against the installed wheel.
 
 ## 0.35.0, 10 December 2026
 
