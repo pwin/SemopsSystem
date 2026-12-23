@@ -228,6 +228,11 @@ and `tarka/`, for their history before the workspace.
 - REA-010 to REA-012 take their origins from the triples of the axiom outside the profile,
   with basis `axiom`: decision 0017's third step (#53). A union in one module's domain names
   that module, rather than every module that mentions the property.
+- `semops check --catalog FILE`, decision 0017's fourth step (#53). In SARIF, a finding whose
+  origin is a module version that the catalogue maps to a file points at that file, on the
+  line where its focus node is written there, rather than at the merged closure. That is the
+  file code scanning should annotate. Each SARIF result also carries `origins` and `basis`
+  among its properties.
 
 ## 0.35.0, 10 December 2026
 

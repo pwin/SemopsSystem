@@ -153,3 +153,36 @@ fn a_policy_that_does_not_parse_is_an_error() {
     assert_eq!(code, 2);
     assert!(stderr.contains("kernel"), "{stderr}");
 }
+
+/// Decision 0017, step 4: with the catalogue, a finding over the closure points at its
+/// module's own file, where CI should annotate it, rather than at the merged closure.
+#[test]
+fn sarif_points_at_the_module_file_with_a_catalogue() {
+    let locate = |extra: &[&str]| -> (String, u64) {
+        let mut args = vec![
+            "check",
+            "build/hr-2026.1/closure.trig",
+            "--format",
+            "sarif",
+            "--fail-on",
+            "never",
+        ];
+        args.extend_from_slice(extra);
+        let (_, stdout, stderr) = semops(&args);
+        let sarif: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
+        let result = &sarif["runs"][0]["results"][0];
+        let location = &result["locations"][0]["physicalLocation"];
+        (
+            location["artifactLocation"]["uri"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            location["region"]["startLine"].as_u64().unwrap_or_default(),
+        )
+    };
+    assert_eq!(
+        locate(&["--catalog", "catalog-v001.xml"]),
+        ("core/core-2026.1.ttl".to_owned(), 13)
+    );
+    assert_eq!(locate(&[]).0, "build/hr-2026.1/closure.trig");
+}

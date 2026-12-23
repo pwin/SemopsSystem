@@ -209,7 +209,9 @@ and with `--engine shacl` the checks that have only a query.
 SARIF has no way to point at an RDF node, only at a place in a file. Each result points at
 the line where its focus node first appears in the input, by its full IRI or else by its
 local name after a prefix, and names the node itself as the result's logical location. A
-finding about a blank node points at the first file, with no line.
+finding about a blank node points at the first file, with no line. Over a closure, give the
+catalogue too, `--catalog catalog-v001.xml`, and a finding whose origin is a module version
+points at that module's own file instead ([below](#origins)).
 
 ## Where a finding comes from {#origins}
 
@@ -266,8 +268,19 @@ semops entail --data modules.trig --entail-profile owl-rl
 An entailed premise says only that: which rule concluded it, from what, is not followed back
 yet. `entail --format json` gives each inconsistency `terms` and `premises` (`triple`,
 `status`, `graphs`, where the default graph is `default`), and so does `Store.entail()` in
-Python and in the wasm packages, with the terms as term objects. Decision 0017 sets out the
-rest, still to come: SARIF locations in each module's own file.
+Python and in the wasm packages, with the terms as term objects.
+
+In SARIF, a finding's origins and basis are among its properties. With `--catalog`, the
+catalogue `semops closure catalog` writes, a finding whose origin is a module version points
+at that module's file, on the line where its focus node is written there, which is the file
+code scanning should annotate:
+
+```sh
+semops check build/hr-2026.1/closure.trig --catalog catalog-v001.xml --format sarif
+```
+
+Without the catalogue, or when the focus node is not written in the module's file, the result
+points at the input, as above.
 
 ## Engines
 
