@@ -60,8 +60,8 @@ jobs:
         platform:
           - { os: ubuntu-latest, target: x86_64 }
           - { os: ubuntu-24.04-arm, target: aarch64 }
+          # macOS is Apple Silicon only, from 0.36.0: no x86_64 macOS wheel.
           - { os: macos-latest, target: aarch64 }
-          - { os: macos-latest, target: x86_64 }
           - { os: windows-latest, target: x64 }
     steps:
       - uses: actions/checkout@v7
@@ -76,9 +76,6 @@ jobs:
           lib="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
           test -f "$lib/libclang.dylib" || { echo "no libclang.dylib under $lib"; exit 1; }
           echo "LIBCLANG_PATH=$lib" >> "$GITHUB_ENV"
-          if [ "${{ matrix.platform.target }}" = "x86_64" ]; then
-            echo "MACOSX_DEPLOYMENT_TARGET=10.13" >> "$GITHUB_ENV"
-          fi
       - name: Point bindgen at libclang (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

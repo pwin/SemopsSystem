@@ -24,6 +24,9 @@ patch:
   `VERSION "1.2"` (#120).
 - JSON findings gain keys where they apply: `origins`, `basis`, `source_file` and `line`. The
   CSV's columns are unchanged.
+- macOS builds are Apple Silicon only: no Intel (x86_64) macOS binary, nor `semops-system`,
+  `holosdb`, `shacl` or `tarka-rdf` wheel. On an Intel Mac, pip builds from the source
+  distribution, and the binary builds from source.
 
 Each change:
 

@@ -41,7 +41,8 @@ jobs:
   binaries:
     name: binaries (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Five binaries, sharing their crates; each link is a thin-LTO pass of its own.
+    # Four binaries, sharing their crates; each link is a thin-LTO pass of its own. macOS is
+    # Apple Silicon only, from 0.36.0: no x86_64 macOS binary.
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -50,7 +51,6 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v7
@@ -67,9 +67,6 @@ jobs:
           lib="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
           test -f "$lib/libclang.dylib" || { echo "no libclang.dylib under $lib"; exit 1; }
           echo "LIBCLANG_PATH=$lib" >> "$GITHUB_ENV"
-          if [ "${{ matrix.target }}" = "x86_64-apple-darwin" ]; then
-            echo "MACOSX_DEPLOYMENT_TARGET=10.13" >> "$GITHUB_ENV"
-          fi
       - name: Point bindgen at libclang (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -82,7 +79,6 @@ jobs:
           cargo build --locked --profile release-abort --target ${{ matrix.target }}
           -p semops -p holos-cli -p holos-server -p shacl-cli -p tarka-cli
       - name: Check the binaries run
-        if: matrix.target != 'x86_64-apple-darwin'
         shell: bash
         run: |
           set -euo pipefail
@@ -244,7 +240,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          notes="The \`semops\` binary for Linux (x86_64, aarch64), macOS (Apple Silicon, Intel) and Windows (x64). It is also holos-server, holos, shacl and tarka when run under those names; the Unix archives include those names as links. Each engine's commands are also built on their own, in the holos-, shacl- and tarka- archives, for anyone who wants one engine. Verify a download against SHA256SUMS. The container image is ${IMAGE}:${version}. The tarka Manual is attached as an EPUB and an A4 PDF."
+          notes="The \`semops\` binary for Linux (x86_64, aarch64), macOS (Apple Silicon) and Windows (x64). It is also holos-server, holos, shacl and tarka when run under those names; the Unix archives include those names as links. Each engine's commands are also built on their own, in the holos-, shacl- and tarka- archives, for anyone who wants one engine. Verify a download against SHA256SUMS. The container image is ${IMAGE}:${version}. The tarka Manual is attached as an EPUB and an A4 PDF."
           cd dist
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             sha256sum * > SHA256SUMS

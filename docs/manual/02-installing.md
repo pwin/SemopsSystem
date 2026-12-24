@@ -174,9 +174,9 @@ Python needs no Rust toolchain to run it. The one difference from the binary: un
 install the counting allocator that needs. Run a server from the binary or the image. `so.check` returns
 `findings`, a list of dicts, and `complete`, which is false if a check could not run.
 
-There are wheels for Linux (x86_64 and aarch64), macOS (Apple Silicon and Intel) and
-Windows (x64). Elsewhere pip builds from the source distribution, which needs Rust, a C++
-compiler and libclang. 0.29.0 was the first native release. The 0.29.0.dev1 release before
+There are wheels for Linux (x86_64 and aarch64), macOS (Apple Silicon) and Windows (x64).
+Elsewhere, an Intel Mac among them since 0.36.0, pip builds from the source distribution,
+which needs Rust, a C++ compiler and libclang. 0.29.0 was the first native release. The 0.29.0.dev1 release before
 it was a bridge to the separately released engines, and code written against it keeps
 working.
 
@@ -244,7 +244,8 @@ file is its reference.
 ## Release binaries {#release-binaries}
 
 Each SemOps System release carries the `semops` binary, in an archive per platform:
-Linux (x86-64 and arm64), macOS (Apple Silicon and Intel) and Windows (x86-64). The Unix
+Linux (x86-64 and arm64), macOS (Apple Silicon) and Windows (x86-64). From 0.36.0 there is
+no Intel macOS binary: on an Intel Mac, build from source or run the image. The Unix
 archives include `holos-server`, `holos`, `shacl` and `tarka` as links to it. On Windows,
 copy `semops.exe` to any of those names to get that command. The releases are at
 [pwin/SemopsSystem](https://github.com/pwin/SemopsSystem/releases), 0.30.0 the first.
