@@ -274,8 +274,31 @@ and `tarka/`, for their history before the workspace.
   - A template that is not Turtle once its variables are entities (a `$variable`, a `GRAPH`
     block) leaves the five checks unrun, reported as a query that failed is, and exit 2.
   - CNF-001 to CNF-005 are `with --data/--queries` in `--list`.
-  - Not yet: #59's check of a query's PREFIX namespaces against the ontology's. The suite has
-    it as a separate tool, `tarql-prefix-alignment`, with no registry id.
+- `semops prefix-alignment --queries PATH --ontology PATH`: the suite's
+  `tarql-prefix-alignment`, a report of its own rather than a registry check (#59).
+  - Each `PREFIX` a query declares is compared with the prefixes the ontology files declare.
+    The report flags a prefix the ontology set binds to another namespace
+    (`namespace_mismatch`), a namespace it declares under another prefix
+    (`prefix_name_mismatch`), and a namespace it never mentions (`undeclared_namespace`).
+  - `rdf`, `rdfs`, `owl`, `xsd` and `xml` are left out, and `--ignore-prefix` leaves out more.
+  - Then the classes and properties the CONSTRUCT templates build that the ontology set never
+    declares, from the sketch.
+  - Then the IRIs the queries' WHERE clauses name that the ontology set does not declare, in a
+    namespace it declares other terms in. That is VOC-001's rule, applied to the queries; the
+    suite's tool does not read WHERE clauses.
+    - Each query is parsed as SPARQL (spargebra). Its triple patterns, property paths,
+      `VALUES` tables and expression constants are read. Function names, literal datatypes and
+      graph names are not.
+    - A query that does not parse is listed as not checked and makes the report not clean.
+    - JSON gains `undeclared_iris` and `unparsed_queries`.
+  - Exit status 0, or 1 with `--fail-on-mismatch` when anything is reported. `--format json`
+    uses the suite's field names. In Python, `prefix_alignment(queries, ontology,
+    ignore_prefixes=...)` returns the same as a dict, with the text under `text`.
+  - Ontology folders are read for `*.ttl`, `*.owl`, `*.rdf`, `*.xml`, `*.n3` and `*.nt`, gzipped
+    or not, and `.xml` as RDF/XML. Imports are not followed, as in the suite.
+  - On the suite's fixture folders and one more, against an ontology that seeds each kind,
+    the report is the suite tool's, field for field, and its text line for line.
+  - The manual's "not finished" chapter no longer lists the TARQL checks.
 
 ## 0.35.0, 10 December 2026
 

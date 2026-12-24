@@ -75,6 +75,14 @@ static CALL_HEAD: LazyLock<Regex> =
 static PREFIX_LINE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?mi)^\s*PREFIX\s+(\w*):\s*<([^>]*)>"));
 
+/// Each `PREFIX name: <namespace>` line in `text`, in order, as the suite's `extract_prefixes`
+/// matches them.
+pub(crate) fn prefix_lines(text: &str) -> impl Iterator<Item = (String, String)> + '_ {
+    PREFIX_LINE
+        .captures_iter(text)
+        .map(|c| (c[1].to_owned(), c[2].to_owned()))
+}
+
 /// The quotes a literal opens with, longest first.
 const QUOTES: [&str; 4] = ["\"\"\"", "'''", "\"", "'"];
 

@@ -47,7 +47,7 @@ def runtime_parameters(function) -> list[str]:
     return names
 
 
-@pytest.mark.parametrize("name", ["check", "check_text", "list_checks"])
+@pytest.mark.parametrize("name", ["check", "check_text", "list_checks", "prefix_alignment"])
 def test_the_stubs_name_the_parameters_the_functions_take(name):
     assert stub_parameters("_native.pyi")[name] == runtime_parameters(getattr(so, name))
 
@@ -78,6 +78,10 @@ def test_a_type_checker_sees_the_types(tmp_path: Path):
             complete: bool = run["complete"]
             first_id: str | None = run["findings"][0]["check_id"] if run["findings"] else None
             ids: list[str] = [c["id"] for c in so.list_checks()]
+            with_queries: bool = so.list_checks()[0]["with_queries"]
+            line: int | None = run["findings"][0]["line"] if run["findings"] else None
+            aligned: bool = so.prefix_alignment(["q.rq"], ["o.ttl"], ignore_prefixes=["ex"])["is_clean"]
+            named: list[str] = [i["iri"] for i in so.prefix_alignment(["q.rq"], ["o.ttl"])["undeclared_iris"]]
             wrong: str = store.load_text("x")  # an int is not a str
             """
         )

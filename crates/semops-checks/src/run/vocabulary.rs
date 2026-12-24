@@ -51,7 +51,7 @@ pub const TERM_REFERENCING: [&str; 14] = [
 ];
 
 /// Everything up to and including the last `#` or `/`, as the extension has it.
-fn namespace(iri: &str) -> &str {
+pub(crate) fn namespace(iri: &str) -> &str {
     iri.rfind(['#', '/']).map_or(iri, |i| &iri[..=i])
 }
 
