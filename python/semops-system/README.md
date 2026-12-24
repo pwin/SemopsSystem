@@ -155,8 +155,9 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
   0.27.0, shacl 0.3.9 and tarka-rdf 0.3.1) under these names. Code written against it keeps
   working.
 
-Wheels are built for Linux (x86_64 and aarch64, glibc 2.28 or later), macOS (Apple Silicon
-and Intel) and Windows (x64), each for every CPython from 3.11. On other platforms, pip
-builds from the sdist, which needs a Rust toolchain, a C++ compiler and libclang.
+Wheels are built for Linux (x86_64 and aarch64, glibc 2.28 or later), macOS (Apple Silicon)
+and Windows (x64), each for every CPython from 3.11. On other platforms, an Intel Mac among
+them since 0.36.0, pip builds from the sdist, which needs a Rust toolchain, a C++ compiler and
+libclang.
 
 Licence: MIT OR Apache-2.0.
