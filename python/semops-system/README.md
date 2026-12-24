@@ -113,6 +113,12 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.36.0 adds HOLOS's own OWL 2 reasoning (`holos.owl_profile`, `owl_classify` and
+  `owl_bounds`), modular ontologies (`semops_system.closure`), TARQL mappings checked against
+  their ontology (`check(..., queries=[...])` and `prefix_alignment`), and findings that say
+  where they come from (`origins`, `basis`, `source_file`, `line`). **`check` runs REA-010 to
+  REA-012 and REA-020 to REA-022 by default**: REA-020, an inconsistent ontology, and REA-021,
+  an unsatisfiable class, are Violations, so a check that passed under 0.35.0 can now find one.
 - 0.35.0 completes GeoSPARQL 1.1: `geof:asDGGS` answers in AusPIX's rHEALPix grid, and the
   set operations take points, lines and mixtures as well as polygons. **A geometry function
   now answers in its first input's reference system**, as GeoSPARQL 1.1 recommends, where it
