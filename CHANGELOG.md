@@ -3,7 +3,29 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.36.0, 24 December 2026
+
+OWL 2 reasoning of HOLOS's own, in `semops profile`, `classify` and `bounds`. Modular
+ontologies, in `semops closure`, with findings that say which module they come from. TARQL
+mappings, in `semops check --queries` and `semops prefix-alignment`. With these, every one of
+the registry's 61 checks runs in `semops check`, given what it reads.
+
+Some results change for runs that already worked, which is why this is 0.36.0 and not a
+patch:
+
+- `semops check` runs six more checks by default, under every engine: REA-010 to REA-012
+  (Info) and REA-020 to REA-022. REA-020, an inconsistent ontology, and REA-021, an
+  unsatisfiable class, are Violations. So a build gated on `--fail-on Violation` that passed
+  under 0.35.0 fails if its ontology is inconsistent or has an unsatisfiable class.
+- `entail --entail-profile owl-rl` finds three kinds of data contradiction it missed (#118).
+  `--fail-on-inconsistency` can fail where it passed, and `semops check` reports a maximum
+  cardinality that data breaks as REA-006.
+- A Turtle or TriG document written from a graph with a triple term starts with
+  `VERSION "1.2"` (#120).
+- JSON findings gain keys where they apply: `origins`, `basis`, `source_file` and `line`. The
+  CSV's columns are unchanged.
+
+Each change:
 
 - `semops profile` (`holos profile`): which OWL 2 profiles RDF files are in, DL, EL, QL and
   RL, and for each one they are not in, every violation with the rule it breaks and the axiom
@@ -36,7 +58,7 @@ and `tarka/`, for their history before the workspace.
     outside DL, since `rdf:dirLangString` is not in the OWL 2 datatype map; as an annotation
     value it is allowed. The OWL API cannot read such files at all.
 - `semops classify` (`holos classify`): OWL 2 EL classification, by consequence-based
-  saturation as ELK does it. The class hierarchy, the equivalent and unsatisfiable classes,
+  saturation as ELK does it (#122). The class hierarchy, the equivalent and unsatisfiable classes,
   whether the ontology is consistent, and the direct types of named individuals; as text,
   JSON, TSV, or the inferred hierarchy as Turtle to load into a store.
   `--fail-on-unsatisfiable` exits 1 on an inconsistency or an unsatisfiable class. In Python,
@@ -55,7 +77,7 @@ and `tarka/`, for their history before the workspace.
     range never leaks to other classes; chains rely on OWL 2 EL's restriction on ranges and
     chains, and an ontology that breaks it is reported as possibly incomplete.
 - `semops bounds` (`holos bounds`): lower and upper bounds on what an OWL 2 DL ontology
-  entails about its individuals, from two Datalog programs, as PAGOdA computes them. The
+  entails about its individuals, from two Datalog programs, as PAGOdA computes them (#123). The
   lower bound runs the axioms that are Horn rules and certainly follows. The upper bound runs
   every axiom strengthened into rules (every disjunct asserted, existentials met by fresh
   individuals, at-most restrictions merging all they count), and nothing outside it follows
@@ -86,7 +108,7 @@ and `tarka/`, for their history before the workspace.
     depends on `holos-owl`.
 - `semops check` runs REA-010, REA-011 and REA-012 from the profile report: one Info finding
   for each construct that takes the ontology outside OWL 2 EL, QL or RL, in the Python suite's
-  shape.
+  shape (#121).
 - `versions.toml`: the engines take `[platform] version` and no longer carry their own copy,
   since every engine package is built at the workspace version. Bumping the platform without
   them made a consumer on the new engine packages show as drift, at 0.32.0 (#38).
@@ -118,12 +140,12 @@ and `tarka/`, for their history before the workspace.
   - A dataset with an RDF 1.2 triple term is refused: RDFC-1.0 is defined for RDF 1.1.
   - The relabelling is oxrdf's RDFC-1.0; `holos_engine::canonical` writes the canonical
     N-Quads and the hash.
-- `semops check` runs 56 of the registry's 61 checks: REA-020, REA-021 and REA-022, written for
-  an external OWL 2 DL reasoner, now run from HOLOS's own reasoning, under every engine (#57).
+- `semops check` runs REA-020, REA-021 and REA-022, written for an external OWL 2 DL
+  reasoner, from HOLOS's own reasoning, under every engine (#57).
   REA-020 is an inconsistent ontology, found by the lower OWL 2 bound or by OWL 2 EL
   classification; REA-021 each unsatisfiable class EL classification finds (sound always,
   complete in OWL 2 EL); REA-022, Info, says what that reasoning left undecided, so the reader
-  knows when a DL reasoner is still worth running. The five TARQL checks are what is left.
+  knows when a DL reasoner is still worth running.
 - `semops check --inference rdfs|owl-rl` adds the RDFS or OWL 2 RL closure before the checks
   run, so REA-001 and the other queries see what follows as well as what is said (#57). With
   `--data`, the closure of the two together goes with the data. The default stays `none`.
