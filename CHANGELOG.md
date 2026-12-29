@@ -3,6 +3,30 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## 0.37.2, 29 December 2026
+
+REA-022 only where something is undecided (#159). `semops check` reported it, "left undecided
+whether any other class is unsatisfiable", for any ontology with a data property range, a
+functional data property or a datatype definition: almost every vocabulary, and every run, for
+nothing. On their own these cannot make a class unsatisfiable. They bear on a class only
+through a class expression that constrains a value of the property (a data range other than
+`rdfs:Literal`, or `owl:hasValue`), or one that asks for any value of a property whose range
+may be empty, and only then is the class left undecided. Individuals' data values against them
+are the OWL 2 bounds' question, which decide consistency as before. Keys, different
+individuals and negative property assertions no longer leave the classes undecided either:
+none of them bears on a class.
+
+- `holos_owl::Classification` gains `incomplete_for_individuals`, the reasons in `incomplete`
+  that bear on individuals alone, and `classes_complete()`. `incomplete` still lists every
+  reason, so `semops classify` reports as before, except where noted next.
+- A data range in a class expression that may itself be empty (an intersection, a complement,
+  a facet restriction, a datatype the ontology defines) is a reason of its own: "data ranges
+  that may be empty are not reasoned about". A class it made unsatisfiable went unreported
+  before, with nothing said.
+- On the modularisation workbook's HR closure, in all four OWL 2 profiles with two
+  `xsd:string` ranges, REA-022 is gone. On a file with a universal restriction, or a class that
+  needs an integer name where names are strings, it stays.
+
 ## 0.37.1, 29 December 2026
 
 A wrong answer, fixed (#153). Under `FROM <g>`, two of the engine's fast paths read the default

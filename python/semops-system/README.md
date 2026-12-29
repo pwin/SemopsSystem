@@ -113,6 +113,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.37.2: `semops check` no longer reports REA-022 ("left undecided whether any other class is
+  unsatisfiable") just because an ontology has a data property range or a functional data
+  property, which on their own cannot make a class unsatisfiable. It still does where a class
+  restricts the property's value, or the ontology is outside OWL 2 EL.
 - 0.37.1 fixes a wrong answer: under `FROM <g>`, an aggregate over a join (`SUM`, `COUNT(*)`,
   `GROUP BY`, ...) was computed over the default graph instead of `<g>`, and `SELECT DISTINCT ?p`
   named the default graph's predicates. Queries using `GRAPH`, or `default_graph=[...]`, were
