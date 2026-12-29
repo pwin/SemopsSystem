@@ -222,3 +222,77 @@ fn a_pure_el_ontology_is_complete_and_its_report_says_so() {
     assert!(c.is_complete(), "{:?}", c.incomplete);
     assert!(c.ignored.is_empty());
 }
+
+// Data ranges, functional data properties and datatype definitions are not reasoned about,
+// and the report says so only where they could change an answer (#159).
+
+const NAME: &str = ":Person a owl:Class . :Employee a owl:Class ; rdfs:subClassOf :Person .
+    :name a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain :Person ;
+        rdfs:range xsd:string .";
+
+#[test]
+fn a_data_range_no_class_restricts_leaves_the_answers_complete() {
+    let c = run(NAME);
+    assert!(c.is_complete(), "{:?}", c.incomplete);
+    // Asking only that a value exists constrains none.
+    let c = run(&format!(
+        "{NAME} :Named a owl:Class ; rdfs:subClassOf [ a owl:Restriction ;
+            owl:onProperty :name ; owl:someValuesFrom rdfs:Literal ] ."
+    ));
+    assert!(c.is_complete(), "{:?}", c.incomplete);
+}
+
+#[test]
+fn a_restriction_on_a_ranged_value_leaves_the_classes_undecided() {
+    // HermiT: Employee is unsatisfiable, since a name is a string and not an integer.
+    let c = run(&format!(
+        "{NAME} :Employee rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :name ;
+            owl:someValuesFrom xsd:integer ] ."
+    ));
+    assert!(!c.classes_complete(), "{:?}", c.incomplete);
+    assert!(c
+        .incomplete
+        .iter()
+        .any(|r| r.starts_with("data ranges, functional")));
+    // Two values for a functional property: the same.
+    let c = run(&format!(
+        "{NAME} :Employee rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :name ;
+            owl:hasValue \"a\" ] , [ a owl:Restriction ; owl:onProperty :name ; owl:hasValue \"b\" ] ."
+    ));
+    assert!(!c.classes_complete(), "{:?}", c.incomplete);
+}
+
+#[test]
+fn a_range_that_may_be_empty_leaves_any_value_undecided() {
+    let c = run(
+        ":Person a owl:Class . :Impossible a owl:Class ; rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty :code ; owl:someValuesFrom rdfs:Literal ] .
+        :code a owl:DatatypeProperty ; rdfs:range [ a rdfs:Datatype ;
+            owl:intersectionOf ( xsd:string xsd:integer ) ] .",
+    );
+    assert!(!c.classes_complete(), "{:?}", c.incomplete);
+}
+
+#[test]
+fn a_data_range_in_a_restriction_that_may_be_empty_is_said_so() {
+    // No range axiom at all: the restriction's own range is empty, so Impossible is.
+    let c = run(
+        ":code a owl:DatatypeProperty . :Impossible a owl:Class ; rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty :code ; owl:someValuesFrom [ a rdfs:Datatype ;
+            owl:intersectionOf ( xsd:string xsd:integer ) ] ] .",
+    );
+    assert!(!c.classes_complete(), "{:?}", c.incomplete);
+    assert!(c.incomplete.iter().any(|r| r.contains("may be empty")));
+}
+
+#[test]
+fn data_values_and_keys_leave_only_the_individuals_undecided() {
+    let c = run(&format!(
+        "{NAME} :alice a :Employee ; :name \"Alice\" .
+        :Person owl:hasKey ( :name ) ."
+    ));
+    assert!(!c.is_complete(), "{:?}", c.incomplete);
+    assert!(c.classes_complete(), "{:?}", c.incomplete);
+    assert_eq!(c.incomplete, c.incomplete_for_individuals);
+    assert_eq!(c.incomplete.len(), 2, "{:?}", c.incomplete);
+}

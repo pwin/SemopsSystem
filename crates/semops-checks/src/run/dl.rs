@@ -12,11 +12,14 @@
 //! - **`REA-021`, an unsatisfiable class.** EL classification lists them. The list is sound for
 //!   any ontology and complete for one in OWL 2 EL.
 //! - **`REA-022`, what is left undecided.** When the bounds cannot prove the ontology
-//!   consistent, or the ontology is outside OWL 2 EL, so that a class could be unsatisfiable
-//!   without EL classification seeing it, one Info finding says so. It also says which, so the
-//!   reader knows when a full DL reasoner (`robot reason`) is still worth running. An
-//!   ontology the bounds prove consistent, and that is in OWL 2 EL, has nothing undecided, and
-//!   gets no `REA-022`.
+//!   consistent, or EL classification's answers about the classes may be incomplete (an
+//!   axiom outside OWL 2 EL, say), so that a class could be unsatisfiable without it seeing
+//!   it, one Info finding says so. It also says which, so the reader knows when a full DL
+//!   reasoner (`robot reason`) is still worth running. What the classification leaves out
+//!   about individuals alone, such as their data values against a data property's range,
+//!   does not count: whether that makes the ontology inconsistent is the bounds' question.
+//!   An ontology the bounds prove consistent, whose classes EL classification decides, has
+//!   nothing undecided, and gets no `REA-022` (#159).
 //!
 //! The findings are about the ontology as a whole (except each unsatisfiable class), so their
 //! focus is the ontology's IRI, or a blank node when it has no header.
@@ -88,11 +91,17 @@ pub fn check(triples: &[Triple]) -> Graph {
                     .to_owned(),
             );
         }
-        if !classes.is_complete() {
+        if !classes.classes_complete() {
+            let about_classes: Vec<&str> = classes
+                .incomplete
+                .iter()
+                .filter(|reason| !classes.incomplete_for_individuals.contains(reason))
+                .map(String::as_str)
+                .collect();
             undecided.push(format!(
                 "whether any other class is unsatisfiable, which OWL 2 EL classification \
                  cannot rule out here ({})",
-                classes.incomplete.join("; ")
+                about_classes.join("; ")
             ));
         }
         if !undecided.is_empty() {
@@ -216,6 +225,36 @@ mod tests {
         let found = results(&format!(
             "{HEADER} ex:r a owl:ObjectProperty . ex:A a owl:Class . ex:B a owl:Class .
              ex:A rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:r ; owl:allValuesFrom ex:B ] ."
+        ));
+        assert_eq!(
+            found,
+            [("REA-022".to_owned(), "<http://example.com/onto>".to_owned())]
+        );
+    }
+
+    /// A data property with a domain, a range, and functional.
+    const NAMED: &str =
+        "ex:Person a owl:Class . ex:Employee a owl:Class ; rdfs:subClassOf ex:Person .
+        ex:name a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain ex:Person ;
+            rdfs:range <http://www.w3.org/2001/XMLSchema#string> .";
+
+    #[test]
+    fn a_data_range_no_class_restricts_leaves_nothing_undecided() {
+        // #159: the range and the functional property used to be REA-022, with or without
+        // a person's name, which the bounds check against them.
+        assert_eq!(results(&format!("{HEADER} {NAMED}")), []);
+        let found = results(&format!(
+            "{HEADER} {NAMED} ex:alice a owl:NamedIndividual , ex:Employee ; ex:name \"Alice\" ."
+        ));
+        assert_eq!(found, []);
+    }
+
+    #[test]
+    fn a_restriction_the_range_contradicts_is_still_undecided() {
+        // HermiT: Employee is unsatisfiable; EL classification does not see it, and says so.
+        let found = results(&format!(
+            "{HEADER} {NAMED} ex:Employee rdfs:subClassOf [ a owl:Restriction ;
+                owl:onProperty ex:name ; owl:someValuesFrom <http://www.w3.org/2001/XMLSchema#integer> ] ."
         ));
         assert_eq!(
             found,

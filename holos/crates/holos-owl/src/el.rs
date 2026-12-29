@@ -48,7 +48,21 @@
 //!   rule that a nominal has one member;
 //! - `ObjectHasSelf` on the left, and data restrictions on the left other than "has some
 //!   value for this property": read as classes;
-//! - a chain whose superproperty has a range its last property lacks.
+//! - a chain whose superproperty has a range its last property lacks;
+//! - data ranges, functional data properties and datatype definitions: not reasoned about.
+//!   They bear on a class only through a class expression that constrains a data property's
+//!   value (a data range other than `rdfs:Literal`, or `DataHasValue`), or one that asks for
+//!   a value of a property whose range may be empty, and the reason is given only then. A
+//!   data range in a class expression that may itself be empty is a reason of its own;
+//! - keys, different individuals and negative property assertions: not reasoned about.
+//!
+//! Some reasons bear only on what is said about individuals, whether the ontology is
+//! consistent and their types, and not on the classes: the last of these, and data property
+//! assertions where data ranges or functional data properties apply.
+//! [`Classification::incomplete_for_individuals`] names them, and
+//! [`Classification::classes_complete`] says whether the classes' answers are complete. A
+//! class's satisfiability does not depend on the individuals of a consistent ontology without
+//! nominals in its class axioms, and those have a reason of their own.
 
 // Class, individual and property ids are `u32`, half the memory of `usize` in the indexes;
 // four billion of any of them would exhaust memory long before the ids ran out.
@@ -79,6 +93,11 @@ pub struct Classification {
     pub types: Vec<(NamedNode, Vec<NamedNode>)>,
     /// Why the answers may be incomplete, if they may. Empty means complete.
     pub incomplete: Vec<String>,
+    /// The reasons in `incomplete` that bear only on what is said about individuals: whether
+    /// the ontology is consistent, and their types. Without nominals in class axioms, which
+    /// have a reason of their own, whether a class can have instances does not depend on the
+    /// individuals of a consistent ontology, so these leave the classes' answers complete.
+    pub incomplete_for_individuals: Vec<String>,
     /// The axioms left out because they are outside OWL 2 EL, as indexes into
     /// [`Ontology::axioms`].
     pub ignored: Vec<usize>,
@@ -105,6 +124,15 @@ impl Classification {
     pub fn is_complete(&self) -> bool {
         self.incomplete.is_empty()
     }
+
+    /// Whether every subsumption between named classes, and every unsatisfiable class, was
+    /// found: the answers about the classes are complete, whatever is said about individuals.
+    #[must_use]
+    pub fn classes_complete(&self) -> bool {
+        self.incomplete
+            .iter()
+            .all(|reason| self.incomplete_for_individuals.contains(reason))
+    }
 }
 
 /// Classify `o`.
@@ -129,6 +157,7 @@ pub fn classify(o: &Ontology) -> Classification {
             }
         ));
     }
+    out.incomplete_for_individuals = std::mem::take(&mut tbox.weakened_individuals);
     out.incomplete.append(&mut tbox.weakened);
     if !crate::profile::check(o)
         .el
@@ -324,7 +353,10 @@ struct TBox {
     /// `∃r.Self`, read on the right: the classes that link to themselves through `r`.
     self_links: Vec<Vec<u32>>,
     ignored: Vec<usize>,
+    /// Every reason the answers may be incomplete, sorted.
     weakened: Vec<String>,
+    /// Those of them that bear only on individuals, sorted.
+    weakened_individuals: Vec<String>,
     size: usize,
 }
 
@@ -356,6 +388,46 @@ struct Normaliser {
     data_domains: Vec<(NamedNode, u32)>,
     ignored: Vec<usize>,
     weakened: FxHashSet<&'static str>,
+    /// Reasons that bear only on individuals (see [`Classification::incomplete_for_individuals`]).
+    weakened_individuals: FxHashSet<&'static str>,
+    /// Whether data ranges, functional data properties and datatype definitions, which are not
+    /// reasoned about, can matter (see [`Normaliser::finish`]).
+    data: DataUse,
+}
+
+/// What an ontology does with data values, as far as the classifier's completeness depends on
+/// it. A data range, a functional data property or a datatype definition bears on a class
+/// only through a class expression that restricts a data property's value, or that asks for a
+/// value of a property whose range may be empty; and on individuals only through their data
+/// property assertions.
+#[derive(Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "five independent facts, each set where the axiom that shows it is read"
+)]
+struct DataUse {
+    /// A `DataPropertyRange`, `FunctionalDataProperty` or `DatatypeDefinition`.
+    value_axioms: bool,
+    /// A data property range that may be empty: not a datatype of the OWL 2 datatype map.
+    range_may_be_empty: bool,
+    /// A data restriction in a class expression, of any kind.
+    restricted: bool,
+    /// A data restriction in a class expression that constrains the value: a data range other
+    /// than `rdfs:Literal`, or `DataHasValue`.
+    value_restricted: bool,
+    /// A `DataPropertyAssertion`.
+    asserted: bool,
+}
+
+/// Whether `r` certainly has a value in it: a datatype of the OWL 2 datatype map, or an
+/// enumeration of some literals. Any other data range (an intersection, a complement, a
+/// facet restriction, a datatype outside the map or defined in the ontology) may be empty.
+fn non_empty(r: &DataRange) -> bool {
+    match r {
+        DataRange::Datatype(d) => d.as_str() == RDFS_LITERAL || in_datatype_map(d.as_str()),
+        DataRange::OneOf(values) => !values.is_empty(),
+        _ => false,
+    }
 }
 
 /// An expression that cannot be read in the position it is in.
@@ -388,6 +460,8 @@ impl Normaliser {
             data_domains: Vec::new(),
             ignored: Vec::new(),
             weakened: FxHashSet::default(),
+            weakened_individuals: FxHashSet::default(),
+            data: DataUse::default(),
         };
         n.concept(Kind::Thing);
         n.concept(Kind::Nothing);
@@ -574,12 +648,24 @@ impl Normaliser {
                 x
             }
             C::DataSomeValuesFrom(ps, r) if ps.len() == 1 => {
+                self.data.restricted = true;
+                if !is_literal(r) {
+                    self.data.value_restricted = true;
+                }
+                // `∃p.D` with `D` empty is itself unsatisfiable, which a class standing for the
+                // restriction does not show.
+                if !non_empty(r) {
+                    self.weakened
+                        .insert("data ranges that may be empty are not reasoned about");
+                }
                 let x = self.data_atom(&ps[0], Some(r));
                 let some = self.data_atom(&ps[0], None);
                 self.told.push((x, some));
                 x
             }
             C::DataHasValue(p, _) => {
+                self.data.restricted = true;
+                self.data.value_restricted = true;
                 let x = self.fresh();
                 let some = self.data_atom(p, None);
                 self.told.push((x, some));
@@ -759,6 +845,7 @@ impl Normaliser {
                 Ok(())
             }
             A::DataPropertyAssertion(p, a, _) => {
+                self.data.asserted = true;
                 let a = self.nominal(a);
                 let some = self.data_atom(p, None);
                 self.told.push((a, some));
@@ -786,20 +873,27 @@ impl Normaliser {
             | A::SubAnnotationPropertyOf(..)
             | A::AnnotationPropertyDomain(..)
             | A::AnnotationPropertyRange(..) => Ok(()),
-            // OWL 2 EL, but about data values: read no further.
-            A::DatatypeDefinition(..) | A::DataPropertyRange(..) | A::FunctionalDataProperty(_) => {
-                self.weakened.insert(
-                    "data ranges, functional data properties and datatype definitions are not \
-                     reasoned about",
-                );
+            // OWL 2 EL, but about data values: read no further. Whether that matters is decided
+            // once every axiom is read, in `finish`.
+            A::DataPropertyRange(_, r) => {
+                self.data.value_axioms = true;
+                if !non_empty(r) {
+                    self.data.range_may_be_empty = true;
+                }
                 Ok(())
             }
-            // OWL 2 EL, but only ever an inconsistency or an equality: read no further.
+            A::DatatypeDefinition(..) | A::FunctionalDataProperty(_) => {
+                self.data.value_axioms = true;
+                Ok(())
+            }
+            // OWL 2 EL, but only ever an inconsistency, an equality between individuals or a
+            // type an individual gains from one: read no further. None of them bears on a
+            // class.
             A::HasKey(..)
             | A::DifferentIndividuals(_)
             | A::NegativeObjectPropertyAssertion(..)
             | A::NegativeDataPropertyAssertion(..) => {
-                self.weakened.insert(
+                self.weakened_individuals.insert(
                     "keys, different individuals and negative property assertions are not \
                      reasoned about",
                 );
@@ -962,11 +1056,39 @@ impl Normaliser {
             self_links: vec![Vec::new(); n],
             ignored: std::mem::take(&mut self.ignored),
             weakened: Vec::new(),
+            weakened_individuals: Vec::new(),
             size: 0,
         };
-        let mut weakened: Vec<String> = self.weakened.iter().map(|w| (*w).to_owned()).collect();
+        // Data ranges, functional data properties and datatype definitions are not reasoned
+        // about. A range or a functional property bears on a class only through a class
+        // expression that constrains a value of the property, or that asks for a value when
+        // a range may be empty; with neither, every class's answer stands without them. Data
+        // property assertions are the only other way they matter, and that is about
+        // individuals alone (#159).
+        let data = &self.data;
+        if data.value_axioms {
+            if data.value_restricted || (data.range_may_be_empty && data.restricted) {
+                self.weakened.insert(
+                    "data ranges, functional data properties and datatype definitions are not \
+                     reasoned about",
+                );
+            } else if data.asserted {
+                self.weakened_individuals.insert(
+                    "individuals' data values are not checked against data ranges, functional \
+                     data properties or datatype definitions",
+                );
+            }
+        }
+        let sorted = |set: &FxHashSet<&'static str>| {
+            let mut v: Vec<String> = set.iter().map(|w| (*w).to_owned()).collect();
+            v.sort();
+            v
+        };
+        let mut weakened = sorted(&self.weakened);
+        weakened.extend(sorted(&self.weakened_individuals));
         weakened.sort();
         t.weakened = weakened;
+        t.weakened_individuals = sorted(&self.weakened_individuals);
         for (a, b) in std::mem::take(&mut self.told) {
             if a != b {
                 t.told[a as usize].push(b);

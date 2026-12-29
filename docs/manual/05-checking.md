@@ -144,7 +144,11 @@ have. They now run from HOLOS's own reasoning, under every engine:
 - **REA-022**, an Info finding, says what that reasoning left undecided: consistency the bounds
   could not prove, or unsatisfiability EL classification cannot rule out. A full DL reasoner,
   such as `robot reason --reasoner hermit`, can settle it. An ontology the bounds prove
-  consistent, and that is in OWL 2 EL, has nothing undecided and gets no REA-022.
+  consistent, whose classes EL classification decides, has nothing undecided and gets no
+  REA-022. Data property ranges and functional data properties count only where a class
+  restricts a value of the property (`owl:someValuesFrom xsd:integer`, `owl:hasValue`): on
+  their own, as almost every vocabulary has them, they cannot make a class unsatisfiable, and
+  the data's values are checked against them by the bounds.
 
 The suite runs these three only with an external DL reasoner, so they are left out of the
 comparison with its findings.
