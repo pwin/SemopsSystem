@@ -77,7 +77,15 @@ jobs:
       - name: Build
         run: >
           cargo build --locked --profile release-abort --target ${{ matrix.target }}
-          -p semops -p holos-cli -p holos-server -p shacl-cli -p tarka-cli
+          -p semops -p holos-cli -p holos-server -p tarka-cli
+      # The standalone shacl is built on its own. In one build with semops, Cargo unifies
+      # shacl-cli's features with the `owl-rl` that semops asks for, and the standalone
+      # binary would link HOLOS and take --inference owl-rl, which its help and a source
+      # build say it does not have (#149).
+      - name: Build the standalone shacl
+        run: >
+          cargo build --locked --profile release-abort --target ${{ matrix.target }}
+          -p shacl-cli
       - name: Check the binaries run
         shell: bash
         run: |
@@ -94,6 +102,14 @@ jobs:
             "alias/$name$exe" --version
             "$dir/$name$exe" --version
           done
+          # The standalone shacl is what a source build gives: no HOLOS, so no owl-rl (#149).
+          # The semops binary, under the name shacl, keeps it.
+          standalone="$("$dir/shacl$exe" --help)"
+          grep -F "[possible values: none, rdfs]" <<< "$standalone"
+          if grep -q "owl-rl" <<< "$standalone"; then
+            echo "the standalone shacl offers --inference owl-rl: it was built with HOLOS (#149)"; exit 1
+          fi
+          grep -q "owl-rl" <<< "$("alias/shacl$exe" --help)"
       - name: Package
         shell: bash
         run: |
