@@ -113,6 +113,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.37.1 fixes a wrong answer: under `FROM <g>`, an aggregate over a join (`SUM`, `COUNT(*)`,
+  `GROUP BY`, ...) was computed over the default graph instead of `<g>`, and `SELECT DISTINCT ?p`
+  named the default graph's predicates. Queries using `GRAPH`, or `default_graph=[...]`, were
+  right before and are unchanged.
 - 0.37.0 adds `holos.parse` and `parse_text`, a document's quads in the order it writes them
   with its prefixes as declared, and `holos.sparql_algebra`, a query's algebra in SSE. The
   standalone `shacl` binary in the release no longer takes `--inference owl-rl`, as its help

@@ -3,6 +3,24 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## 0.37.1, 29 December 2026
+
+A wrong answer, fixed (#153). Under `FROM <g>`, two of the engine's fast paths read the default
+graph and not the dataset the clause makes, and said nothing:
+
+- **An aggregate over a join** (`SUM`, `COUNT(*)`, `MAX`, `SAMPLE`, `GROUP_CONCAT`, any
+  `GROUP BY`) was computed over the default graph: 0, or no groups, where the default graph was
+  empty, and the default graph's figures where it was not. One triple pattern, a query inside
+  `GRAPH <g>`, a `default_graph` given as an option, and a group holding a `FILTER NOT EXISTS`
+  were all right, since none of them took the fast path.
+- **`SELECT DISTINCT ?p WHERE { ?s ?p ?o }`** named the default graph's predicates instead of
+  `<g>`'s.
+
+Both paths now leave a query with a dataset clause of its own (`FROM`, `FROM NAMED`) to the
+evaluator, which applies it, as the bind join already did. The query plan's other fast paths,
+`ORDER BY … LIMIT` and the spilling `DISTINCT`, carried the dataset already. Found by ukciv,
+which aggregates over version graphs named by `FROM`.
+
 ## 0.37.0, 29 December 2026
 
 Two things consumers needed from SemOps System rather than from another library, and a release
