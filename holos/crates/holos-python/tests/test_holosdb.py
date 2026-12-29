@@ -1173,8 +1173,25 @@ def test_owl_classify_says_when_it_may_be_incomplete():
         + ":A rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :r ; owl:allValuesFrom :B ] ."
     )
     assert c["complete"] is False
+    assert c["classesComplete"] is False
     assert any("outside OWL 2 EL" in reason for reason in c["incomplete"])
     assert len(c["ignoredAxioms"]) == 1
+
+
+def test_owl_classify_tells_the_classes_apart_from_the_individuals():
+    # A data range nothing restricts, and a person's name: only the individuals' values are
+    # left unchecked, so the classes' answers are complete (#159).
+    ranged = ":name a owl:DatatypeProperty ; rdfs:range <http://www.w3.org/2001/XMLSchema#string> . "
+    c = holosdb.owl_classify_text(
+        OWL_PREFIXES + ranged + ":Person a owl:Class . :alice a :Person ; :name \"Alice\" ."
+    )
+    assert c["complete"] is False
+    assert c["classesComplete"] is True
+    assert c["incomplete"] == [
+        "individuals' data values are not checked against data ranges, functional data "
+        "properties or datatype definitions"
+    ]
+    assert holosdb.owl_classify_text(OWL_PREFIXES + ranged)["complete"] is True
 
 
 BOUNDS_UNION = (

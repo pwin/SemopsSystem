@@ -17,8 +17,10 @@ individuals and negative property assertions no longer leave the classes undecid
 none of them bears on a class.
 
 - `holos_owl::Classification` gains `incomplete_for_individuals`, the reasons in `incomplete`
-  that bear on individuals alone, and `classes_complete()`. `incomplete` still lists every
-  reason, so `semops classify` reports as before, except where noted next.
+  that bear on individuals alone, and `classes_complete()`. `semops classify --format json`,
+  `owl_classify` in Python and `owlClassify` in the wasm packages give it as
+  `classesComplete`. `incomplete` still lists every reason, so `complete` and the text report
+  are as before, except where noted next.
 - A data range in a class expression that may itself be empty (an intersection, a complement,
   a facet restriction, a datatype the ontology defines) is a reason of its own: "data ranges
   that may be empty are not reasoned about". A class it made unsatisfiable went unreported

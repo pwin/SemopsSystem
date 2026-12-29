@@ -203,6 +203,7 @@ test('owlClassify() classifies a graph as OWL 2 EL', () => {
       [ a owl:Restriction ; owl:onProperty :hasChild ; owl:someValuesFrom :Person ] .`);
   assert.strictEqual(c.consistent, true);
   assert.strictEqual(c.complete, true);
+  assert.strictEqual(c.classesComplete, true);
   assert.deepStrictEqual(c.superclasses['http://example.com/Mother'],
     ['http://example.com/Parent', 'http://example.com/Woman']);
 });

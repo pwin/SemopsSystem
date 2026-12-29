@@ -69,6 +69,7 @@ const profile: ProfileReport = owlProfile("", undefined, undefined);
 const inDl: boolean = profile.profiles.DL.inProfile;
 const classified: Classification = owlClassify("", undefined, undefined);
 const supers: string[] | undefined = classified.superclasses["urn:A"];
+const classesDecided: boolean = classified.classesComplete;
 const bounds: BoundsReport = owlBounds("", undefined, "SELECT * WHERE { ?s ?p ?o }", undefined);
 const consistency: "consistent" | "inconsistent" | "unknown" = bounds.consistency;
 const certain: Record<string, string>[] | boolean | undefined = bounds.query?.certain;

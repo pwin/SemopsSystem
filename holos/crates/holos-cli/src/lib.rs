@@ -1362,6 +1362,7 @@ fn classify(opts: &Options) -> Result<bool> {
             let json = serde_json::json!({
                 "consistent": c.consistent,
                 "complete": c.is_complete(),
+                "classesComplete": c.classes_complete(),
                 "incomplete": c.incomplete,
                 "ignoredAxioms": c
                     .ignored

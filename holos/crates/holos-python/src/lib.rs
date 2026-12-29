@@ -1589,7 +1589,9 @@ fn files_triples(
 ///
 /// Returns a dict: `consistent`; `complete`, whether every subsumption that follows was
 /// found (it is when the ontology is in OWL 2 EL), with `incomplete` saying why not and
-/// `ignoredAxioms` the axioms left out; `superclasses`, each class's direct named
+/// `ignoredAxioms` the axioms left out; `classesComplete`, whether the answers about the
+/// classes are complete, which reasons about individuals alone (their data values, keys)
+/// leave as they are; `superclasses`, each class's direct named
 /// superclasses; `equivalents`, the sets of equivalent classes; `unsatisfiable`; and
 /// `types`, each named individual's direct types. When the ontology is inconsistent, the
 /// last four are empty.
@@ -1644,6 +1646,7 @@ fn classification(py: Python<'_>, triples: Vec<oxrdf::Triple>) -> PyResult<Py<Py
     dict.set_item("consistent", c.consistent)?;
     dict.set_item("complete", c.is_complete())?;
     dict.set_item("incomplete", &c.incomplete)?;
+    dict.set_item("classesComplete", c.classes_complete())?;
     let ignored: Vec<String> = c
         .ignored
         .iter()

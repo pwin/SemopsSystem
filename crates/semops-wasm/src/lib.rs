@@ -174,6 +174,8 @@ export interface ProfileReport {
 export interface Classification {
   consistent: boolean;
   complete: boolean;
+  /** Whether the answers about the classes are complete; reasons about individuals alone leave them so. */
+  classesComplete: boolean;
   incomplete: string[];
   ignoredAxioms: string[];
   /** Each class's direct named superclasses. */
@@ -554,6 +556,7 @@ fn to_object(value: &impl Serialize) -> Result<JsValue, JsValue> {
 struct JsClassification {
     consistent: bool,
     complete: bool,
+    classes_complete: bool,
     incomplete: Vec<String>,
     ignored_axioms: Vec<String>,
     superclasses: std::collections::BTreeMap<String, Vec<String>>,
@@ -566,10 +569,12 @@ struct JsClassification {
 /// as ELK classifies.
 ///
 /// `format` defaults to `turtle`; `base` resolves relative IRIs. Returns `{ consistent,
-/// complete, incomplete, ignoredAxioms, superclasses, equivalents, unsatisfiable, types }`:
-/// `complete` says whether every subsumption that follows was found (it is when the
-/// ontology is in OWL 2 EL), `incomplete` why not; `superclasses` and `types` map each class
-/// and named individual to its direct named superclasses and types.
+/// complete, classesComplete, incomplete, ignoredAxioms, superclasses, equivalents,
+/// unsatisfiable, types }`: `complete` says whether every subsumption that follows was found
+/// (it is when the ontology is in OWL 2 EL), `incomplete` why not; `classesComplete` whether
+/// the answers about the classes are, whatever is left out about individuals alone;
+/// `superclasses` and `types` map each class and named individual to its direct named
+/// superclasses and types.
 ///
 /// # Errors
 ///
@@ -602,6 +607,7 @@ pub fn owl_classify(
     let result = JsClassification {
         consistent: c.consistent,
         complete: c.is_complete(),
+        classes_complete: c.classes_complete(),
         incomplete: c.incomplete.clone(),
         ignored_axioms: c
             .ignored
