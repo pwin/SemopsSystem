@@ -324,3 +324,80 @@ fn the_budget_follows_the_memory_ceiling() {
         holos_engine::bindjoin::DEFAULT_ROW_BUDGET
     );
 }
+
+/// #153: an aggregate over a join under `FROM` was computed over the view's default graph, not
+/// the graph `FROM` names, and came back 0 with no error. The group's input is no longer taken
+/// from the bind join when the query has a dataset clause of its own; the evaluator applies it.
+#[test]
+fn an_aggregate_under_from_reads_the_graph_from_names() {
+    let trig = "@prefix ex: <http://example.com/> .
+        ex:g { ex:o1 ex:value 5 ; ex:period ex:p1 . ex:o2 ex:value 7 ; ex:period ex:p2 . }
+        ex:other ex:value 100 ; ex:period ex:p1 .";
+    let mut engine = Engine::new();
+    engine
+        .bulk_load(trig.as_bytes(), RdfFormat::TriG, None)
+        .expect("load");
+    let stats =
+        Arc::new(Statistics::build(engine.store(), GraphFilter::Default).expect("statistics"));
+    let w = "?o ex:period ?p ; ex:value ?v";
+    let ask = |body: String| {
+        let query = format!("{P} {body}");
+        let fast = through(
+            &engine,
+            &query,
+            &QueryOptions::new().reordering(stats.clone()),
+        );
+        let plain = through(&engine, &query, &QueryOptions::new());
+        let slow = through(&engine, &query, &QueryOptions::new().explaining());
+        assert_eq!(fast, slow, "with statistics: {body}");
+        assert_eq!(plain, slow, "without statistics: {body}");
+        slow
+    };
+    let int = |n: u32| format!("\"{n}\"^^<http://www.w3.org/2001/XMLSchema#integer>");
+    assert_eq!(
+        ask(format!("SELECT (SUM(?v) AS ?x) FROM ex:g WHERE {{ {w} }}")),
+        [format!("x={}", int(12))]
+    );
+    assert_eq!(
+        ask(format!("SELECT (COUNT(*) AS ?n) FROM ex:g WHERE {{ {w} }}")),
+        [format!("n={}", int(2))]
+    );
+    assert_eq!(
+        ask(format!(
+            "SELECT ?p (COUNT(*) AS ?n) FROM ex:g WHERE {{ {w} }} GROUP BY ?p"
+        ))
+        .len(),
+        2
+    );
+    // The same query reads the default graph without `FROM`, and the named graph in `GRAPH`.
+    assert_eq!(
+        ask(format!("SELECT (SUM(?v) AS ?x) WHERE {{ {w} }}")),
+        [format!("x={}", int(100))]
+    );
+    assert_eq!(
+        ask(format!(
+            "SELECT (SUM(?v) AS ?x) WHERE {{ GRAPH ex:g {{ {w} }} }}"
+        )),
+        [format!("x={}", int(12))]
+    );
+
+    let session = Session::unrestricted(engine.store()).expect("session");
+    let view = engine.view(&session);
+    let query = SparqlParser::new()
+        .parse_query(&format!(
+            "{P} SELECT (SUM(?v) AS ?x) FROM ex:g WHERE {{ {w} }}"
+        ))
+        .expect("parse");
+    let taken = holos_engine::group::materialised(
+        &view,
+        &query,
+        None,
+        None,
+        holos_engine::group::budget(None),
+    )
+    .expect("store");
+    assert!(
+        taken.is_none(),
+        "a query with FROM is left to the evaluator"
+    );
+}

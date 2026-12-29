@@ -1321,3 +1321,25 @@ def test_sparql_algebra_writes_a_query_or_an_update_as_sse():
     assert f"<{EX}s>" in holosdb.sparql_algebra("SELECT * WHERE { <s> ?p ?o }", base=EX)
     with pytest.raises(holosdb.SyntaxError):
         holosdb.sparql_algebra("SELECT ?s WHERE { ?s ?p }")
+
+
+def test_an_aggregate_over_a_join_under_from_reads_the_graph_from_names():
+    """#153, as ukciv found it: with the data in a named graph and FROM naming it, an aggregate
+    over two joined patterns came back 0. The same query in GRAPH, or with default_graph, was
+    right, and so were the rows without the aggregate."""
+    s = Store()
+    s.load_text(
+        f'<{EX}o1> <{EX}value> "5"^^<http://www.w3.org/2001/XMLSchema#integer> <{EX}g> .\n'
+        f'<{EX}o2> <{EX}value> "7"^^<http://www.w3.org/2001/XMLSchema#integer> <{EX}g> .\n'
+        f"<{EX}o1> <{EX}period> <{EX}p1> <{EX}g> .\n"
+        f"<{EX}o2> <{EX}period> <{EX}p2> <{EX}g> .\n",
+        format="nquads",
+    )
+    w = f"?o <{EX}period> ?p ; <{EX}value> ?v"
+    one = lambda q, **kw: next(iter(s.query(q, **kw))).to_dict()  # noqa: E731
+    assert one(f"SELECT (SUM(?v) AS ?x) FROM <{EX}g> WHERE {{ {w} }}") == {"x": 12}
+    assert one(f"SELECT (COUNT(*) AS ?n) FROM <{EX}g> WHERE {{ {w} }}") == {"n": 2}
+    assert one(f"SELECT (SUM(?v) AS ?x) WHERE {{ GRAPH <{EX}g> {{ {w} }} }}") == {"x": 12}
+    assert one(f"SELECT (SUM(?v) AS ?x) WHERE {{ {w} }}", default_graph=[f"{EX}g"]) == {"x": 12}
+    predicates = {r.to_dict()["p"] for r in s.query(f"SELECT DISTINCT ?p FROM <{EX}g> WHERE {{ ?s ?p ?o }}")}
+    assert predicates == {f"{EX}value", f"{EX}period"}

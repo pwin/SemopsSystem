@@ -234,3 +234,22 @@ fn other_shapes_are_left_alone_and_still_agree() {
         agreed_under(body, false);
     }
 }
+
+/// #153: under `FROM`, the predicates are those of the graph `FROM` names, not the default
+/// graph's. The shortcut confirms each candidate in the view's default graph, so it leaves a
+/// query with a dataset clause of its own to the evaluator.
+#[test]
+fn under_from_the_predicates_of_the_graph_it_names() {
+    let body = "SELECT DISTINCT ?p FROM ex:g WHERE { ?s ?p ?o }";
+    assert!(!taken(body));
+    let rows = agreed(body);
+    assert_eq!(rows.len(), 2, "knows and onlyInANamedGraph: {rows:?}");
+    assert!(
+        rows.iter().any(|r| r.contains("onlyInANamedGraph")),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| r.contains("salary")),
+        "the default graph's: {rows:?}"
+    );
+}

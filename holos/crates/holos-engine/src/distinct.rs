@@ -37,6 +37,11 @@
 //! ordered by expressions over the predicate alone, and sliced. Anything else — a constant in
 //! the pattern, the same variable twice, a second pattern, a filter — is left as it was: each
 //! makes the answer depend on more than whether a predicate is used at all.
+//!
+//! A query with a dataset clause of its own (`FROM`, `FROM NAMED`) is left as it was too. Each
+//! candidate is confirmed in the view's default graph, not the one such a clause makes, so
+//! `SELECT DISTINCT ?p FROM <g> WHERE { ?s ?p ?o }` used to name the default graph's predicates
+//! in place of `<g>`'s (#153).
 
 use crate::view::{DatasetView, ViewError};
 use spareval::QueryableDataset;
@@ -51,9 +56,16 @@ use spargebra::Query;
 ///
 /// What the store or the policy returns while confirming a candidate.
 pub fn materialised(view: &DatasetView<'_>, query: &Query) -> Result<Option<Query>, ViewError> {
-    let Query::Select { pattern, .. } = query else {
+    let Query::Select {
+        pattern, dataset, ..
+    } = query
+    else {
         return Ok(None);
     };
+    // Confirmed below in the view's default graph, which a `FROM` replaces (#153).
+    if dataset.is_some() {
+        return Ok(None);
+    }
     let Some(predicate) = shape(pattern) else {
         return Ok(None);
     };

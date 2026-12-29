@@ -56,7 +56,11 @@
 //!   nothing is one row saying 0, and `sparopt` folds a `Group` over an empty `VALUES` to no
 //!   rows. It gets [`crate::equality::nothing`] instead, which is empty only when evaluated.
 //!
-//! Only `SELECT`. The same caller conditions as the bind join apply: no dataset clause or
+//! Only `SELECT`, and only without a dataset clause of its own (`FROM`, `FROM NAMED`). The bind
+//! join reads the view's default graph, not the dataset such a clause makes, so an aggregate
+//! under `FROM <g>` used to be computed over the wrong graph and came back 0, with no error
+//! (#153). That is checked here, because the caller's own condition, `touches_dataset`, covers
+//! a dataset given in the options only. The caller's other conditions are the bind join's: no
 //! substitution, and no request for an explanation.
 
 use crate::bindjoin::{Limits, DEFAULT_ROW_BUDGET};
@@ -94,9 +98,17 @@ pub fn materialised(
     token: Option<&CancellationToken>,
     budget: usize,
 ) -> Result<Option<Query>, ViewError> {
-    let Query::Select { pattern, .. } = query else {
+    let Query::Select {
+        pattern, dataset, ..
+    } = query
+    else {
         return Ok(None);
     };
+    // The probe below has no dataset, so the bind join would read the view's default graph
+    // in place of the one `FROM` makes (#153). The evaluator applies the clause.
+    if dataset.is_some() {
+        return Ok(None);
+    }
     let Some((inner, keyless)) = group_input(pattern) else {
         return Ok(None);
     };
