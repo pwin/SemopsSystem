@@ -131,13 +131,17 @@ Terms are rdf-js objects both ways: what comes out is the shape `query` returns,
 in may be any object of that shape, including N3.js's.
 
 ```js
-const { parse, serialize, Store } = require('holos-wasm-node');
+const { parse, serialize, sparqlAlgebra, Store } = require('holos-wasm-node');
 
 // Every quad that parses, the prefixes in document order, and each syntax error with its
 // zero-based line and column -- an editor's diagnostics, without losing the rest of the file.
 const { quads, prefixes, errors } = parse(text, 'turtle', baseIri);
 
 serialize(quads, 'turtle', { ex: 'https://example.org/' });   // a document, prefixed
+
+// A query's algebra in SSE, the notation Jena introduced: what the query means, where
+// Store.explain() says how the engine ran it. An update is written too.
+sparqlAlgebra('SELECT ?s WHERE { ?s ?p ?o }', undefined); // (project (?s) (bgp (triple ?s ?p ?o)))
 
 const store = new Store();
 store.addAll(quads);                         // or add(quad); delete(quad); has(quad)

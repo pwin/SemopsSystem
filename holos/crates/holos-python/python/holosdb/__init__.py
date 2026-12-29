@@ -47,9 +47,12 @@ from ._holosdb import (  # noqa: F401
     owl_classify_text,
     owl_profile,
     owl_profile_text,
+    parse,
     parse_results,
+    parse_text,
     prefixes,
     prefixes_text,
+    sparql_algebra,
 )
 
 __all__ = [
@@ -65,6 +68,9 @@ __all__ = [
     "DefaultGraph",
     "prefixes",
     "prefixes_text",
+    "parse",
+    "parse_text",
+    "sparql_algebra",
     "parse_results",
     "owl_profile",
     "owl_profile_text",

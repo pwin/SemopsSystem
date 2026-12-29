@@ -224,6 +224,12 @@ test('owlBounds() gives both bounds and a query\'s certain and undecided answers
     /LIMIT or OFFSET is not monotone/);
 });
 
+test('sparqlAlgebra, from holos-wasm, writes a query\'s algebra as SSE', () => {
+  assert.strictEqual(semops.sparqlAlgebra('SELECT ?s WHERE { ?s ?p ?o }', undefined),
+    '(project (?s) (bgp (triple ?s ?p ?o)))');
+  assert.throws(() => semops.sparqlAlgebra('not sparql', undefined), /SPARQL syntax error/);
+});
+
 test('a bad name is an error, not a silent default', () => {
   assert.throws(() => semops.check(ONTOLOGY, 'yaml', undefined, undefined), /unknown RDF format/);
   assert.throws(() => semops.check(ONTOLOGY, undefined, 'owl', undefined), /unknown engine/);

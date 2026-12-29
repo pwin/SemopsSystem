@@ -899,5 +899,15 @@ check('loads JSON-LD', () => {
   }
 });
 
+check('sparqlAlgebra writes a query or an update as SSE, and refuses what is neither', () => {
+  assert.strictEqual(holos.sparqlAlgebra('SELECT ?s WHERE { ?s ?p ?o }', undefined),
+    '(project (?s) (bgp (triple ?s ?p ?o)))');
+  const optional = holos.sparqlAlgebra('SELECT * WHERE { ?s <urn:a> ?a OPTIONAL { ?s <urn:b> ?b } }', undefined);
+  assert.ok(optional.includes('(leftjoin'), optional);
+  assert.ok(holos.sparqlAlgebra('INSERT DATA { <urn:s> <urn:p> 1 }', undefined).startsWith('(update'));
+  assert.ok(holos.sparqlAlgebra('SELECT * WHERE { <s> ?p ?o }', 'http://example.org/').includes('<http://example.org/s>'));
+  assert.throws(() => holos.sparqlAlgebra('SELECT ?s WHERE { ?s ?p }', undefined), /SPARQL syntax error/);
+});
+
 console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
 process.exit(failures === 0 ? 0 : 1);

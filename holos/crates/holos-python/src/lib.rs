@@ -1917,6 +1917,24 @@ fn bounds_report(
     Ok(dict.into_any().unbind())
 }
 
+/// The algebra of a SPARQL query or update, written in SSE, the S-expression notation Jena
+/// introduced: `SELECT ?s WHERE { ?s ?p ?o }` gives `(project (?s) (bgp (triple ?s ?p ?o)))`.
+///
+/// It shows what a query means once its syntax is gone: what is joined, where a `FILTER`
+/// applies, what an `OPTIONAL` is a left join of. `Store.explain()` says how the engine ran
+/// it instead. The text is read with the parser every query goes through, so
+/// the algebra is the one the engine plans from; `text` is read as a query or, if it is not
+/// one, as an update. `base` resolves relative IRIs.
+///
+/// Raises `SyntaxError` for text that is neither: the query parser's message when the text uses
+/// a query form (`SELECT`, `CONSTRUCT`, `DESCRIBE`, `ASK`), the update parser's otherwise.
+#[pyfunction]
+#[pyo3(signature = (text, *, base=None))]
+fn sparql_algebra(py: Python<'_>, text: &str, base: Option<&str>) -> PyResult<String> {
+    py.detach(|| holos_engine::algebra::sparql_algebra(text, base))
+        .map_err(|e| map_engine_error(&e))
+}
+
 /// A SPARQL query result document from another engine -- a remote endpoint's answer -- as the
 /// values `Store.query()` returns: a `SELECT`'s rows as `QuerySolution`s, whose terms keep
 /// their kind, and an `ASK`'s answer as a `bool`.
@@ -2307,6 +2325,9 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     module.add_function(wrap_pyfunction!(graph::prefixes, module)?)?;
     module.add_function(wrap_pyfunction!(graph::prefixes_text, module)?)?;
+    module.add_function(wrap_pyfunction!(graph::parse, module)?)?;
+    module.add_function(wrap_pyfunction!(graph::parse_text, module)?)?;
+    module.add_function(wrap_pyfunction!(sparql_algebra, module)?)?;
     module.add_function(wrap_pyfunction!(parse_results, module)?)?;
     module.add_function(wrap_pyfunction!(owl_profile, module)?)?;
     module.add_function(wrap_pyfunction!(owl_profile_text, module)?)?;

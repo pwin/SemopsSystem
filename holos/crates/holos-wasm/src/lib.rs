@@ -38,7 +38,7 @@ mod graph;
 mod rdfjs;
 mod service;
 
-pub use graph::{parse, serialize};
+pub use graph::{parse, serialize, sparql_algebra};
 
 use holos_engine::spatial::SpatialIndex;
 use holos_engine::{Engine, QueryOptions};

@@ -20,6 +20,7 @@
 #![allow(clippy::many_single_char_names)]
 
 pub mod admit;
+pub mod algebra;
 pub mod bindjoin;
 pub mod boundjoin;
 pub mod canonical;

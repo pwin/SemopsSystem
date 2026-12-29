@@ -263,6 +263,23 @@ pub fn parse(text: &str, format: &str, base: Option<String>) -> Result<JsValue, 
     Ok(out.into())
 }
 
+/// The algebra of a SPARQL query or update, written in SSE, the S-expression notation Jena
+/// introduced: `SELECT ?s WHERE { ?s ?p ?o }` gives `(project (?s) (bgp (triple ?s ?p ?o)))`.
+///
+/// It shows what a query means once its syntax is gone: what is joined, where a `FILTER`
+/// applies, what an `OPTIONAL` is a left join of. `Store.explain()` says how the engine ran it
+/// instead. The text is read with the parser every query goes through, so the algebra is the
+/// one the engine plans from; it is read as a query or, if it is not one, as an update. `base`
+/// resolves relative IRIs.
+///
+/// Throws for text that is neither: the query parser's message when the text uses a query
+/// form (`SELECT`, `CONSTRUCT`, `DESCRIBE`, `ASK`), the update parser's otherwise.
+#[wasm_bindgen(js_name = sparqlAlgebra)]
+pub fn sparql_algebra(text: &str, base: Option<String>) -> Result<String, JsValue> {
+    holos_engine::algebra::sparql_algebra(text, base.as_deref())
+        .map_err(|e| JsValue::from(JsError::new(&e.to_string())))
+}
+
 /// Write rdf-js quads as a document, with `prefixes` (`{prefix: namespace}`) where the format
 /// has them.
 ///

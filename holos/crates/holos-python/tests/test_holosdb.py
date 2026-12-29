@@ -1262,3 +1262,62 @@ def test_canonical_nquads_and_their_hash_identify_the_dataset():
     with pytest.raises(ValueError, match="sha256"):
         a.canonical_hash("md5")
 
+
+
+# --- parse: a document as its author wrote it; sparql_algebra: a query's algebra in SSE
+
+# Subjects out of alphabetical order, and prefixes declared out of it, so neither a sort
+# nor a hash map could pass for document order.
+WRITTEN = """@prefix ex: <http://example.com/> .
+@prefix b: <http://b.example/> .
+@prefix a: <http://a.example/> .
+
+ex:zebra a ex:Thing .
+ex:apple a ex:Thing ; ex:label "apple"@en .
+ex:mango a ex:Thing .
+"""
+
+
+def test_parse_gives_the_quads_in_the_order_the_document_writes_them():
+    for _ in range(5):
+        document = holosdb.parse_text(WRITTEN)
+        assert [q[0] for q in document["quads"]] == [
+            f"{EX}zebra", f"{EX}apple", f"{EX}apple", f"{EX}mango"
+        ]
+    assert list(document["prefixes"]) == ["ex", "b", "a"]
+    assert document["errors"] == []
+    subject, predicate, value, graph = document["quads"][2]
+    assert isinstance(subject, holosdb.IRI) and predicate == f"{EX}label"
+    assert isinstance(value, holosdb.Literal) and value.language == "en"
+    assert graph == holosdb.DEFAULT_GRAPH
+    assert len({graph, holosdb.DEFAULT_GRAPH}) == 1
+
+
+def test_parse_reads_a_file_and_a_named_graph(tmp_path):
+    import gzip
+
+    path = tmp_path / "doc.ttl.gz"
+    path.write_bytes(gzip.compress(WRITTEN.encode("utf-8")))
+    assert len(holosdb.parse(str(path))["quads"]) == 4
+    trig = f"<{EX}g> {{ <{EX}s> <{EX}p> <{EX}o> }}"
+    (quad,) = holosdb.parse_text(trig, format="trig")["quads"]
+    assert quad[3] == f"{EX}g" and quad[3] != holosdb.DEFAULT_GRAPH
+
+
+def test_parse_reports_a_syntax_error_where_it_is_and_reads_on():
+    text = f"<{EX}a> <{EX}p> .\n<{EX}b> <{EX}p> <{EX}c> .\n"
+    document = holosdb.parse_text(text)
+    assert [q[0] for q in document["quads"]] == [f"{EX}b"]
+    (error,) = document["errors"]
+    assert error["line"] == 0 and set(error) == {"message", "line", "column", "end_line", "end_column"}
+
+
+def test_sparql_algebra_writes_a_query_or_an_update_as_sse():
+    assert holosdb.sparql_algebra("SELECT ?s WHERE { ?s ?p ?o }") == "(project (?s) (bgp (triple ?s ?p ?o)))"
+    assert "(leftjoin" in holosdb.sparql_algebra(
+        f"SELECT * WHERE {{ ?s <{EX}a> ?a OPTIONAL {{ ?s <{EX}b> ?b }} }}"
+    )
+    assert holosdb.sparql_algebra(f"INSERT DATA {{ <{EX}s> <{EX}p> 1 }}").startswith("(update")
+    assert f"<{EX}s>" in holosdb.sparql_algebra("SELECT * WHERE { <s> ?p ?o }", base=EX)
+    with pytest.raises(holosdb.SyntaxError):
+        holosdb.sparql_algebra("SELECT ?s WHERE { ?s ?p }")

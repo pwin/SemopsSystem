@@ -3,7 +3,7 @@
 // the values themselves, and this checks that what the .d.ts says about them holds as a
 // TypeScript host uses them.
 
-import { parse, serialize, Store } from "../pkg-node/holos_wasm";
+import { parse, serialize, sparqlAlgebra, Store } from "../pkg-node/holos_wasm";
 import type {
   EntailReport,
   FederatedPass,
@@ -84,3 +84,6 @@ const update: UpdateReport = store.update("INSERT DATA { <urn:a> <urn:p> <urn:o>
 const changed: number = update.inserted + update.deleted + update.graphsCreated;
 const entailed: EntailReport = store.entail("owl-rl", undefined, undefined);
 const clashTerms: Term[] = entailed.inconsistencies.flatMap((i) => i.terms);
+
+// A query's algebra, in SSE.
+const sse: string = sparqlAlgebra("SELECT * WHERE { ?s ?p ?o }", undefined);

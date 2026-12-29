@@ -96,6 +96,20 @@ prefixes a document declares, which a store does not keep, in the order it first
 them, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes them
 back, sorted by name, as the Turtle and TriG writers always write them.
 
+`holosdb.parse("ontology.ttl")` (or `parse_text(turtle)`) reads a document without a store, as
+`{"quads": [...], "prefixes": {...}, "errors": [...]}`. The quads come in the order the
+document writes them, which a store does not keep, as `(subject, predicate, object, graph)`
+tuples of term objects, `graph` being `DEFAULT_GRAPH` or a graph's name. The prefixes are the
+ones `prefixes` gives, and each syntax error comes with its zero-based line and column. It
+reads past a mistake where the format allows, as the wasm packages' `parse` does, where `load`
+refuses the document. Code that lays a document out in its author's order, a documentation
+generator say, reads it here.
+
+`holosdb.sparql_algebra(query)` writes a query's or an update's algebra in SSE, the
+S-expression notation Jena introduced: `SELECT ?s WHERE { ?s ?p ?o }` is
+`(project (?s) (bgp (triple ?s ?p ?o)))`. That is what the query means; `store.explain(query)`
+is how the engine ran it.
+
 `store.entail()` writes its conclusions into a graph of their own. A query sees them with
 `default_graph=[DEFAULT_GRAPH, IRI("https://holos.dev/ns#entailed")]`, as the CLI's
 `--default-graph` does, so the asserted and the inferred stay apart: no `ADD ... TO DEFAULT`.

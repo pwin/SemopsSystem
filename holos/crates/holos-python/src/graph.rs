@@ -343,6 +343,9 @@ impl PyTripleTerm {
 }
 
 /// The default graph, for a graph method's `graph` argument: `None` there means every graph.
+///
+/// Every instance is the same graph, so every instance is equal to `DEFAULT_GRAPH`: `parse`
+/// hands back its own, and `graph == DEFAULT_GRAPH` holds for it.
 #[pyclass(module = "holosdb", name = "DefaultGraph", frozen)]
 pub struct PyDefaultGraph;
 
@@ -350,6 +353,19 @@ pub struct PyDefaultGraph;
 impl PyDefaultGraph {
     fn __repr__(&self) -> &'static str {
         "DEFAULT_GRAPH"
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        PyString::new(py, "DEFAULT_GRAPH").hash()
+    }
+
+    fn __richcmp__(
+        &self,
+        py: Python<'_>,
+        other: &Bound<'_, PyAny>,
+        op: CompareOp,
+    ) -> PyResult<Py<PyAny>> {
+        compare(py, Some(other.cast::<Self>().is_ok()), op)
     }
 }
 
@@ -573,6 +589,110 @@ pub fn prefixes_text<'py>(
         .detach(|| declared(format, bytes.as_slice(), base))
         .map_err(PyValueError::new_err)?;
     to_dict(py, declared)
+}
+
+/// A document read whole, without a store: `{"quads": [...], "prefixes": {...},
+/// "errors": [...]}`.
+///
+/// `quads` is every quad that parsed, **in the order the document writes them**, each a
+/// `(subject, predicate, object, graph)` tuple of term objects; `graph` is `DEFAULT_GRAPH` or
+/// the graph's name. A store keeps no order, so this is where to read a document as its author
+/// laid it out. `prefixes` is `{prefix: namespace}`, in the order the document declares them,
+/// and only those. `errors` holds one `{"message", "line", "column", "end_line",
+/// "end_column"}` per syntax error, with zero-based lines and columns, as editors count them.
+///
+/// It keeps going past a syntax error where the format allows: N-Triples and N-Quads at the
+/// next line, Turtle and TriG at the next statement. RDF/XML stops at its first mistake and
+/// JSON-LD at a mistake in the JSON, keeping what came before. `Store.load` refuses a
+/// malformed document instead. A document's blank node labels are its own, kept stable.
+///
+/// The format is `format`, or the one the file name implies; a `.gz` suffix is read through.
+/// The wasm packages' `parse(text, format, base)` reads the same way.
+#[pyfunction]
+#[pyo3(signature = (path, *, format=None, base=None))]
+pub fn parse<'py>(
+    py: Python<'py>,
+    path: &str,
+    format: Option<&str>,
+    base: Option<&str>,
+) -> PyResult<Bound<'py, PyDict>> {
+    use std::io::Read;
+    let (implied, mut reader) = holos_engine::source::open(std::path::Path::new(path))
+        .map_err(|e| pyo3::exceptions::PyIOError::new_err(format!("{path}: {e}")))?;
+    let format = match format {
+        Some(name) => crate::format_by_name(name)?,
+        None => implied,
+    };
+    let mut bytes = Vec::new();
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|e| pyo3::exceptions::PyIOError::new_err(format!("{path}: {e}")))?;
+    let parsed = py
+        .detach(|| holos_engine::document::parse_tolerantly(&bytes, format, base))
+        .map_err(|e| PyValueError::new_err(format!("{path}: {e}")))?;
+    document(py, &parsed)
+}
+
+/// A document held in memory, a `str` or `bytes`, read as `parse` reads a file. `format` is
+/// Turtle unless given.
+#[pyfunction]
+#[pyo3(signature = (data, *, format="turtle", base=None))]
+pub fn parse_text<'py>(
+    py: Python<'py>,
+    data: &Bound<'py, PyAny>,
+    format: &str,
+    base: Option<&str>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let bytes: Vec<u8> = match data.extract::<String>() {
+        Ok(text) => text.into_bytes(),
+        Err(_) => data
+            .extract::<Vec<u8>>()
+            .map_err(|_| PyValueError::new_err("parse_text() takes a str or bytes"))?,
+    };
+    let format = crate::format_by_name(format)?;
+    let parsed = py
+        .detach(|| holos_engine::document::parse_tolerantly(&bytes, format, base))
+        .map_err(PyValueError::new_err)?;
+    document(py, &parsed)
+}
+
+/// `parse`'s result as Python values.
+fn document<'py>(
+    py: Python<'py>,
+    parsed: &holos_engine::document::Parsed,
+) -> PyResult<Bound<'py, PyDict>> {
+    let quads = PyList::empty(py);
+    for quad in &parsed.quads {
+        let graph = match &quad.graph_name {
+            oxrdf::GraphName::DefaultGraph => Py::new(py, PyDefaultGraph)?.into_any(),
+            oxrdf::GraphName::NamedNode(n) => to_object(py, &Term::NamedNode(n.clone()))?,
+            oxrdf::GraphName::BlankNode(b) => to_object(py, &Term::BlankNode(b.clone()))?,
+        };
+        quads.append(PyTuple::new(
+            py,
+            [
+                to_object(py, &Term::from(quad.subject.clone()))?,
+                to_object(py, &Term::NamedNode(quad.predicate.clone()))?,
+                to_object(py, &quad.object)?,
+                graph,
+            ],
+        )?)?;
+    }
+    let errors = PyList::empty(py);
+    for issue in &parsed.issues {
+        let error = PyDict::new(py);
+        error.set_item("message", &issue.message)?;
+        error.set_item("line", issue.start.0)?;
+        error.set_item("column", issue.start.1)?;
+        error.set_item("end_line", issue.end.0)?;
+        error.set_item("end_column", issue.end.1)?;
+        errors.append(error)?;
+    }
+    let out = PyDict::new(py);
+    out.set_item("quads", quads)?;
+    out.set_item("prefixes", to_dict(py, parsed.prefixes.clone())?)?;
+    out.set_item("errors", errors)?;
+    Ok(out)
 }
 
 /// The prefixes a document declares, in the order it first declares them: see

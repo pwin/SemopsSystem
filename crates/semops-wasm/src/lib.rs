@@ -2,7 +2,8 @@
 //!
 //! One module holds the toolchain a browser or Node can run:
 //!
-//! - HOLOS's in-memory store and SPARQL 1.2 engine: `Store`, from holos-wasm.
+//! - HOLOS's in-memory store and SPARQL 1.2 engine: `Store`, `parse`, `serialize` and
+//!   `sparqlAlgebra` (a query's algebra in SSE), from holos-wasm.
 //! - The SHACL engine: `Validator`, `Report`, `validateTurtle` and `rdfsClosure`, from
 //!   shacl-wasm.
 //! - The 61 ontology quality checks: [`check`] and [`list_checks`] (`listChecks`), which run
@@ -22,7 +23,7 @@ use semops_checks::run::{self, Engine};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-pub use holos_wasm::{Store, parse, serialize};
+pub use holos_wasm::{Store, parse, serialize, sparql_algebra};
 pub use shacl_wasm::{Report, Validator, rdfs_closure_turtle, validate_turtle_once};
 
 /// Installs the panic hook, for both engines, when the module is instantiated.

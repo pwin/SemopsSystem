@@ -1,7 +1,7 @@
 """Type stubs for the compiled extension."""
 
 import os
-from typing import Any, Literal as _Choice, Sequence, Union, overload
+from typing import Any, Literal as _Choice, Sequence, TypedDict, Union, overload
 
 __version__: str
 
@@ -261,6 +261,35 @@ def prefixes(path: str, *, format: str | None = None, base: str | None = None) -
 def prefixes_text(
     data: str | bytes, *, format: str = "turtle", base: str | None = None
 ) -> dict[str, str]: ...
+
+class _ParseError(TypedDict):
+    """A syntax error `parse` reports, with zero-based lines and columns."""
+
+    message: str
+    line: int
+    column: int
+    end_line: int
+    end_column: int
+
+class _Document(TypedDict):
+    """A document as `parse` reads it: its quads in document order."""
+
+    quads: list[
+        tuple[
+            IRI | BlankNode,
+            IRI,
+            IRI | BlankNode | Literal | TripleTerm,
+            DefaultGraph | IRI | BlankNode,
+        ]
+    ]
+    prefixes: dict[str, str]
+    errors: list[_ParseError]
+
+def parse(path: str, *, format: str | None = None, base: str | None = None) -> _Document: ...
+def parse_text(
+    data: str | bytes, *, format: str = "turtle", base: str | None = None
+) -> _Document: ...
+def sparql_algebra(text: str, *, base: str | None = None) -> str: ...
 def parse_results(
     data: str | bytes, format: str = "json"
 ) -> list[QuerySolution] | bool: ...
