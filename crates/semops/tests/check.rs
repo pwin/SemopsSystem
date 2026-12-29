@@ -27,7 +27,7 @@ fn findings_at_the_threshold_fail_the_run() {
     let domain = domain.to_str().expect("path");
     let (code, stdout, _) = semops(&["check", domain]);
     assert_eq!(code, 1, "domain.ttl has violations");
-    assert!(stdout.contains("70 findings:"), "{stdout}");
+    assert!(stdout.contains("69 findings:"), "{stdout}");
     let (code, _, _) = semops(&["check", domain, "--fail-on", "never"]);
     assert_eq!(code, 0);
 }
@@ -133,7 +133,7 @@ fn json_and_csv_carry_every_finding() {
     ];
     let (_, json, _) = semops(&["check", files[0], files[1], "--format", "json"]);
     let findings: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a JSON array");
-    assert_eq!(findings.len(), 16);
+    assert_eq!(findings.len(), 15);
     assert!(findings.iter().all(|f| f["check_id"].is_string()));
     let (_, csv, _) = semops(&["check", files[0], files[1], "--format", "csv"]);
     let mut lines = csv.lines();
@@ -143,7 +143,7 @@ fn json_and_csv_carry_every_finding() {
             .expect("header")
             .starts_with("check_id,category,title,severity,")
     );
-    assert_eq!(csv.lines().count(), 17);
+    assert_eq!(csv.lines().count(), 16);
 }
 
 #[test]
@@ -154,9 +154,9 @@ fn each_engine_finds_what_the_suite_finds_with_it() {
         let (code, stdout, stderr) = semops(&["check", domain, "--engine", engine]);
         assert_eq!(code, 1, "{engine}: {stderr}");
         let expected = if engine == "shacl" {
-            "60 findings:"
+            "59 findings:"
         } else {
-            "70 findings:"
+            "69 findings:"
         };
         assert!(stdout.contains(expected), "{engine}: {stdout}");
     }
@@ -287,7 +287,7 @@ fn sarif_carries_every_finding_with_a_rule_and_a_place() {
     assert_eq!(rules.len(), 61);
     assert_eq!(run["invocations"][0]["executionSuccessful"], true);
     let results = run["results"].as_array().expect("results");
-    assert_eq!(results.len(), 16, "the same findings --format json gives");
+    assert_eq!(results.len(), 15, "the same findings --format json gives");
     for r in results {
         assert!(["error", "warning", "note"].contains(&r["level"].as_str().expect("level")));
         let rule = r["ruleIndex"].as_u64().expect("a registered rule") as usize;

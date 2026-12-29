@@ -158,10 +158,23 @@ fn a_policy_that_does_not_parse_is_an_error() {
 /// module's own file, where CI should annotate it, rather than at the merged closure.
 #[test]
 fn sarif_points_at_the_module_file_with_a_catalogue() {
+    // The closure has no findings of its own (#159 took away a REA-022 it never deserved), so
+    // one person in the data gives some: CNF-005 for each class it leaves unused, core's
+    // Person among them, which core's module declares.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = dir.path().join("data.ttl");
+    std::fs::write(
+        &data,
+        "<https://example.org/data/alice> a <https://example.org/ontologies/people#Manager> .\n",
+    )
+    .expect("write");
+    let data = data.to_str().expect("path").to_owned();
     let locate = |extra: &[&str]| -> (String, u64) {
         let mut args = vec![
             "check",
             "build/hr-2026.1/closure.trig",
+            "--data",
+            &data,
             "--format",
             "sarif",
             "--fail-on",
@@ -170,7 +183,17 @@ fn sarif_points_at_the_module_file_with_a_catalogue() {
         args.extend_from_slice(extra);
         let (_, stdout, stderr) = semops(&args);
         let sarif: serde_json::Value = serde_json::from_str(&stdout).expect(&stderr);
-        let result = &sarif["runs"][0]["results"][0];
+        let result = sarif["runs"][0]["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .find(|r| {
+                r["ruleId"] == "CNF-005"
+                    && r["message"]["text"]
+                        .as_str()
+                        .is_some_and(|t| t.contains("core#Person "))
+            })
+            .expect("CNF-005 on core:Person");
         let location = &result["locations"][0]["physicalLocation"];
         (
             location["artifactLocation"]["uri"]
@@ -182,7 +205,7 @@ fn sarif_points_at_the_module_file_with_a_catalogue() {
     };
     assert_eq!(
         locate(&["--catalog", "catalog-v001.xml"]),
-        ("core/core-2026.1.ttl".to_owned(), 13)
+        ("core/core-2026.1.ttl".to_owned(), 20)
     );
     assert_eq!(locate(&[]).0, "build/hr-2026.1/closure.trig");
 }
