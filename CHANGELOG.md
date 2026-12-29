@@ -3,6 +3,40 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## 0.37.0, 29 December 2026
+
+Two things consumers needed from SemOps System rather than from another library, and a release
+binary that now does what its documentation says.
+
+One change alters what a release gives you, which is why this is 0.37.0 and not a patch:
+
+- **The standalone `shacl` binary in the release no longer takes `--inference owl-rl`** (#149,
+  #150). Its help, its `Cargo.toml` and a source build all said the standalone binary does not
+  link HOLOS, which computes the closure. But the release built it in one `cargo build` with
+  `semops`, and Cargo's feature unification gave it HOLOS anyway. It is now built on its own,
+  and the release checks that it offers `none` and `rdfs` only. `semops validate
+  --inference owl-rl`, and `semops` run under the name `shacl`, keep the OWL 2 RL closure.
+
+Each change:
+
+- `holosdb.parse(path)` and `parse_text(data)` (in `semops_system.holos` too) read a document
+  without a store, as `{"quads", "prefixes", "errors"}` (#151):
+  - its quads in the order the document writes them, as `(subject, predicate, object, graph)`
+    tuples of term objects;
+  - its prefixes as declared, in order;
+  - each syntax error with its zero-based line and column.
+
+  It reads past a mistake where the format allows, as the wasm packages' `parse` already did,
+  from the same code. The Ontology Quality Suite's `docgen` reads through it, so its page lists
+  the vocabulary in the author's order on every run
+  (pwin/consolidated-ontology-quality-suite-python#3).
+- `sparql_algebra(text, base=None)` in Python, and `sparqlAlgebra(text, base)` in `holos-wasm`
+  and `semops-wasm`, write a query's or an update's algebra in SSE, the S-expression notation
+  Jena introduced: `SELECT ?s WHERE { ?s ?p ?o }` is `(project (?s) (bgp (triple ?s ?p ?o)))`
+  (#151). It parses with the parser every query goes through, so custom aggregates parse as
+  they do in a query. The Turtle Editor Viewer draws it (pwin/turtle-editor-viewer#16).
+- `DefaultGraph` compares and hashes by value, so a parsed quad's graph equals `DEFAULT_GRAPH`.
+
 ## 0.36.0, 24 December 2026
 
 OWL 2 reasoning of HOLOS's own, in `semops profile`, `classify` and `bounds`. Modular

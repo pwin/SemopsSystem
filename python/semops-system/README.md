@@ -113,6 +113,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.37.0 adds `holos.parse` and `parse_text`, a document's quads in the order it writes them
+  with its prefixes as declared, and `holos.sparql_algebra`, a query's algebra in SSE. The
+  standalone `shacl` binary in the release no longer takes `--inference owl-rl`, as its help
+  always said; `semops validate` keeps it.
 - 0.36.0 adds HOLOS's own OWL 2 reasoning (`holos.owl_profile`, `owl_classify` and
   `owl_bounds`), modular ontologies (`semops_system.closure`), TARQL mappings checked against
   their ontology (`check(..., queries=[...])` and `prefix_alignment`), and findings that say
