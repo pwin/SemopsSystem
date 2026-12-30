@@ -84,6 +84,9 @@ def check(
     queries: list[str] | None = None,
     inference: _Inference = "none",
     checks: list[str] | None = None,
+    registry: str | None = None,
+    shapes: str | None = None,
+    sparql: list[str] | None = None,
 ) -> CheckRun: ...
 def check_text(
     text: str,
@@ -98,6 +101,9 @@ def check_text(
     queries: dict[str, str] | None = None,
     inference: _Inference = "none",
     checks: list[str] | None = None,
+    registry: str | None = None,
+    shapes: str | None = None,
+    sparql: list[str] | None = None,
 ) -> CheckRun: ...
 def list_checks() -> list[CheckInfo]: ...
 

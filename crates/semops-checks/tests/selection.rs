@@ -6,7 +6,7 @@
 //! checks once, rather than running all of them and dropping half the findings.
 
 use semops_checks::run::{self, Engine, Selection};
-use semops_checks::{Registry, queries};
+use semops_checks::{Checks, Registry};
 
 /// A class disjoint with its own superclass, unlabelled, with an undeclared superclass in a
 /// namespace the graph declares terms in: LOG-001, the label checks, VOC-001, and the
@@ -31,8 +31,7 @@ fn run_with(selection: &Selection) -> run::Run {
     run::check_selected(
         &triples(),
         None,
-        Registry::builtin(),
-        &queries(),
+        &Checks::builtin(),
         Engine::Both,
         selection,
     )
@@ -110,8 +109,13 @@ fn an_unknown_id_is_refused() {
 fn not_run_lists_the_checks_left_out() {
     let registry = Registry::builtin();
     let chosen = Selection::only(&["LOG-001"], registry).expect("a check");
-    let skipped = run::not_run_selected(registry, Engine::Both, run::Given::default(), &chosen)
-        .expect("coverage");
+    let skipped = run::not_run_selected(
+        &Checks::builtin(),
+        Engine::Both,
+        run::Given::default(),
+        &chosen,
+    )
+    .expect("coverage");
     let left_out: Vec<&str> = skipped
         .iter()
         .filter(|(_, why)| *why == "is not among the checks asked for")
@@ -122,7 +126,7 @@ fn not_run_lists_the_checks_left_out() {
     // With every check chosen, the list is the run's own.
     assert_eq!(
         run::not_run_selected(
-            registry,
+            &Checks::builtin(),
             Engine::Both,
             run::Given::default(),
             &Selection::all()

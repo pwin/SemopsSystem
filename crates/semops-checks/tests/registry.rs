@@ -37,7 +37,7 @@ fn every_query_reports_a_check_the_registry_has() {
     assert_eq!(all.len(), 44);
     for query in &all {
         assert!(
-            registry.get(query.id).is_some(),
+            registry.get(&query.id).is_some(),
             "{} names no check",
             query.path
         );
@@ -47,10 +47,10 @@ fn every_query_reports_a_check_the_registry_has() {
             query.path
         );
     }
-    let specific: Vec<_> = all
+    let specific: Vec<&str> = all
         .iter()
         .filter(|q| q.subject_specific)
-        .map(|q| q.id)
+        .map(|q| q.id.as_str())
         .collect();
     assert_eq!(specific, ["TQL-004", "TQL-005"]);
 }
@@ -222,10 +222,11 @@ fn coverage_says_which_checks_run() {
     assert_eq!(get("VOC-001").native, Some("vocabulary"));
 
     // Every portable query runs, so every check with one runs.
-    let portable: Vec<&str> = queries()
+    let all_queries = queries();
+    let portable: Vec<&str> = all_queries
         .iter()
         .filter(|q| !q.subject_specific)
-        .map(|q| q.id)
+        .map(|q| q.id.as_str())
         .collect();
     assert!(portable.iter().all(|id| get(id).sparql));
 

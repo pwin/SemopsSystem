@@ -72,36 +72,175 @@ pub fn shapes() -> impl Iterator<Item = &'static File> {
 /// against an ontology or its data: `sparql/tarql/` reads the TARQL BIND facts graph.
 pub const SUBJECT_SPECIFIC_DIRS: &[&str] = &["tarql"];
 
-/// One portable check query.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One portable check query: an embedded one, or one read from a project's own directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     /// The file's stem, which is the check id it reports: `STR-001`.
-    pub id: &'static str,
-    pub path: &'static str,
-    pub text: &'static str,
+    pub id: String,
+    /// Where it came from: `sparql/structural/STR-001.rq` for an embedded query, the file's
+    /// path for one read from disk.
+    pub path: String,
+    pub text: String,
     /// Under a [`SUBJECT_SPECIFIC_DIRS`] directory.
     pub subject_specific: bool,
 }
 
-/// Every `sparql/**/*.rq`, sorted by path.
+impl Query {
+    /// The query at `path`, a `/`-separated path ending in `ID.rq`.
+    fn at(path: &str, text: String) -> Self {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let dirs: Vec<&str> = path.split('/').collect();
+        Query {
+            id: name.strip_suffix(".rq").unwrap_or(name).to_owned(),
+            path: path.to_owned(),
+            text,
+            subject_specific: dirs[..dirs.len() - 1]
+                .iter()
+                .any(|d| SUBJECT_SPECIFIC_DIRS.contains(d)),
+        }
+    }
+}
+
+/// Every embedded `sparql/**/*.rq`, sorted by path.
 #[must_use]
 pub fn queries() -> Vec<Query> {
     FILES
         .iter()
         .filter(|f| f.path.starts_with("sparql/") && f.path.ends_with(".rq"))
-        .map(|f| {
-            let name = f.path.rsplit('/').next().unwrap_or(f.path);
-            let dirs: Vec<&str> = f.path.split('/').collect();
-            Query {
-                id: name.strip_suffix(".rq").unwrap_or(name),
-                path: f.path,
-                text: f.text,
-                subject_specific: dirs[..dirs.len() - 1]
-                    .iter()
-                    .any(|d| SUBJECT_SPECIFIC_DIRS.contains(d)),
+        .map(|f| Query::at(f.path, f.text.to_owned()))
+        .collect()
+}
+
+/// Every `*.rq` under each of `dirs`, recursively, as the suite's `--sparql-dir` reads them:
+/// a project's own queries in place of the embedded ones. Sorted by path within each
+/// directory; a query under a [`SUBJECT_SPECIFIC_DIRS`] directory is marked so.
+///
+/// # Errors
+///
+/// If a directory or a file cannot be read.
+pub fn queries_in(dirs: &[&std::path::Path]) -> std::io::Result<Vec<Query>> {
+    let mut found = Vec::new();
+    for dir in dirs {
+        let mut files = Vec::new();
+        walk(dir, &mut files)?;
+        files.sort();
+        for file in files {
+            if file.extension().is_some_and(|e| e == "rq") {
+                let text = std::fs::read_to_string(&file)?;
+                // The directories under `dir`, so `tarql/` marks a query as it does embedded.
+                let rel = file.strip_prefix(dir).unwrap_or(&file);
+                let rel = rel.to_string_lossy().replace('\\', "/");
+                let mut query = Query::at(&rel, text);
+                query.path = file.to_string_lossy().replace('\\', "/");
+                found.push(query);
             }
+        }
+    }
+    Ok(found)
+}
+
+fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// One SHACL shapes file: an embedded one, or one read from a project's own directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShapesFile {
+    pub path: String,
+    pub text: String,
+}
+
+/// The embedded shapes files, as [`ShapesFile`]s.
+#[must_use]
+pub fn builtin_shapes() -> Vec<ShapesFile> {
+    shapes()
+        .map(|f| ShapesFile {
+            path: f.path.to_owned(),
+            text: f.text.to_owned(),
         })
         .collect()
+}
+
+/// Every `*.ttl` directly in `dir`, sorted by name, as the suite's `--shapes` reads them: not
+/// recursively, since a shapes graph is one directory.
+///
+/// # Errors
+///
+/// If the directory or a file cannot be read.
+pub fn shapes_in(dir: &std::path::Path) -> std::io::Result<Vec<ShapesFile>> {
+    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(dir)?
+        .map(|e| e.map(|e| e.path()))
+        .collect::<std::io::Result<_>>()?;
+    paths.retain(|p| p.is_file() && p.extension().is_some_and(|e| e == "ttl"));
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|p| {
+            Ok(ShapesFile {
+                text: std::fs::read_to_string(&p)?,
+                path: p.to_string_lossy().replace('\\', "/"),
+            })
+        })
+        .collect()
+}
+
+/// What a run checks against: a registry, its portable queries and its shapes. The embedded
+/// ones by default ([`Checks::builtin`]), or a project's own, any of the three in place of the
+/// embedded one, as the suite's `--registry`, `--sparql-dir` and `--shapes` give them
+/// ([`Checks::from_paths`]).
+#[derive(Clone, Debug)]
+pub struct Checks {
+    pub registry: Registry,
+    pub queries: Vec<Query>,
+    pub shapes: Vec<ShapesFile>,
+}
+
+impl Checks {
+    /// The embedded registry, queries and shapes.
+    #[must_use]
+    pub fn builtin() -> Self {
+        Self {
+            registry: Registry::builtin().clone(),
+            queries: queries(),
+            shapes: builtin_shapes(),
+        }
+    }
+
+    /// The embedded ones, with each of `registry` (a `registry.json`), `shapes` (a directory
+    /// of `*.ttl`) and `sparql` (directories of `*.rq`) that is given in place of the
+    /// embedded one.
+    ///
+    /// # Errors
+    ///
+    /// If a file or directory cannot be read, or the registry is not one.
+    pub fn from_paths(
+        registry: Option<&std::path::Path>,
+        shapes: Option<&std::path::Path>,
+        sparql: &[&std::path::Path],
+    ) -> Result<Self, String> {
+        let mut checks = Self::builtin();
+        if let Some(path) = registry {
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            checks.registry =
+                Registry::from_json(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        if let Some(dir) = shapes {
+            checks.shapes = shapes_in(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        if !sparql.is_empty() {
+            checks.queries = queries_in(sparql).map_err(|e| format!("reading the queries: {e}"))?;
+        }
+        Ok(checks)
+    }
 }
 
 /// One check in the registry.

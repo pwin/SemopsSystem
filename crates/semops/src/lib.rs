@@ -308,6 +308,18 @@ enum Command {
         /// check once. An id the registry does not have is an error.
         #[arg(long = "check", value_name = "ID")]
         checks: Vec<String>,
+        /// A project's own registry.json, in place of the embedded one, as the Ontology
+        /// Quality Suite's --registry: its checks, each with its id, category and severity.
+        #[arg(long = "registry", value_name = "FILE")]
+        registry_file: Option<PathBuf>,
+        /// A project's own shapes, the *.ttl directly in DIR, in place of the embedded ones,
+        /// as the suite's --shapes.
+        #[arg(long = "shapes", value_name = "DIR")]
+        shapes_dir: Option<PathBuf>,
+        /// A project's own queries, every *.rq under DIR, in place of the embedded ones, as
+        /// the suite's --sparql-dir. Repeatable.
+        #[arg(long = "sparql-dir", value_name = "DIR")]
+        sparql_dirs: Vec<PathBuf>,
         /// A module catalogue (OASIS XML, as `semops closure catalog` writes it). In SARIF, a
         /// finding whose origin is a module version the catalogue maps to a file points at
         /// that file, where its focus node is written, rather than at the merged input.
@@ -515,6 +527,10 @@ struct Options {
     inference: run::Inference,
     /// The checks to run: every one when empty.
     checks: Vec<String>,
+    /// A project's own registry, shapes and queries, each in place of the embedded one.
+    registry_file: Option<PathBuf>,
+    shapes_dir: Option<PathBuf>,
+    sparql_dirs: Vec<PathBuf>,
     /// A module catalogue, for SARIF locations in the modules' own files.
     catalog: Option<PathBuf>,
     /// TARQL query files and folders, for TQL-001 to TQL-005.
@@ -1059,6 +1075,9 @@ fn run_check(command: Command) -> Result<ExitCode> {
             engine,
             inference,
             checks,
+            registry_file,
+            shapes_dir,
+            sparql_dirs,
             catalog,
             out,
             list,
@@ -1079,6 +1098,9 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     engine: engine.into(),
                     inference: inference.into(),
                     checks,
+                    registry_file,
+                    shapes_dir,
+                    sparql_dirs,
                     catalog,
                     queries,
                 },
@@ -1181,6 +1203,9 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         engine,
         inference,
         checks,
+        registry_file,
+        shapes_dir,
+        sparql_dirs,
         catalog,
         queries,
     } = options;
@@ -1214,7 +1239,14 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         Some(path) => semops_closure::catalog::load(path)?.into_iter().collect(),
         None => std::collections::BTreeMap::new(),
     };
-    let registry = semops_checks::Registry::builtin();
+    let sparql_refs: Vec<&std::path::Path> = sparql_dirs.iter().map(PathBuf::as_path).collect();
+    let bundle = semops_checks::Checks::from_paths(
+        registry_file.as_deref(),
+        shapes_dir.as_deref(),
+        &sparql_refs,
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
+    let registry = &bundle.registry;
     // Before anything is read, so a misspelt check id or stage fails at once.
     let (severities, applied_by) = severities_for(
         registry,
@@ -1232,7 +1264,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
             &query_sources,
             &triples,
             registry,
-            &semops_checks::queries(),
+            &bundle.queries,
         )?)
     } else {
         None
@@ -1245,14 +1277,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
     let mut report = if data.is_empty() {
         let entailed = run::infer(&triples, inference)?;
         triples.extend(entailed);
-        run::check_selected(
-            &triples,
-            None,
-            registry,
-            &semops_checks::queries(),
-            engine,
-            &selection,
-        )?
+        run::check_selected(&triples, None, &bundle, engine, &selection)?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
         let (mut data_triples, data_origins) = run::load_with_origins(&data_paths)?;
@@ -1261,14 +1286,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         // entail about it is what CNF-001 to CNF-005 compare.
         let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
         data_triples.extend(run::infer(&both, inference)?);
-        run::check_selected(
-            &triples,
-            Some(&data_triples),
-            registry,
-            &semops_checks::queries(),
-            engine,
-            &selection,
-        )?
+        run::check_selected(&triples, Some(&data_triples), &bundle, engine, &selection)?
     };
     if let Some(mut tarql) = tarql {
         if !selection.is_all() {
@@ -1316,7 +1334,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         }
         Format::Csv => write_csv(&mut buffer, &report.findings)?,
         Format::Junit => {
-            let coverage = run::coverage(registry)?;
+            let coverage = run::coverage_of(registry, &bundle.queries, &bundle.shapes)?;
             buffer.extend_from_slice(
                 reports::junit(&report, registry, &coverage, engine, given, threshold, rank)
                     .as_bytes(),
@@ -1339,7 +1357,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
 
     // What did not run, on standard error, so no format's report reads as every check's. One
     // line per reason; `--list` names the checks.
-    let skipped = run::not_run_selected(registry, engine, given, &selection)?;
+    let skipped = run::not_run_selected(&bundle, engine, given, &selection)?;
     if !skipped.is_empty() {
         let total = registry.checks().len();
         eprintln!(

@@ -85,8 +85,8 @@ fn severities(
     severity: Option<HashMap<String, String>>,
     severity_policy: Option<&str>,
     stringency: Option<&str>,
+    registry: &semops_checks::Registry,
 ) -> PyResult<Severities> {
-    let registry = semops_checks::Registry::builtin();
     let invalid = |e: run::Error| PyValueError::new_err(e.to_string());
     let from_policy = match severity_policy {
         Some(path) => {
@@ -103,6 +103,20 @@ fn severities(
     };
     let inline = Severities::new(registry, severity.unwrap_or_default()).map_err(invalid)?;
     Ok(from_policy.layered(inline))
+}
+
+/// The registry, queries and shapes a run checks against: the embedded ones, with each of
+/// `registry` (a registry.json), `shapes` (a directory) and `sparql` (directories) that is
+/// given in place of the embedded one.
+fn bundle(
+    registry: Option<&str>,
+    shapes: Option<&str>,
+    sparql: Option<Vec<String>>,
+) -> PyResult<semops_checks::Checks> {
+    let sparql = sparql.unwrap_or_default();
+    let sparql: Vec<&Path> = sparql.iter().map(Path::new).collect();
+    semops_checks::Checks::from_paths(registry.map(Path::new), shapes.map(Path::new), &sparql)
+        .map_err(PyValueError::new_err)
 }
 
 /// The checks over `triples`, `data` against them when there is any, and the TARQL checks
@@ -122,6 +136,7 @@ fn run_checks<'py>(
     severities: &Severities,
     inference: &str,
     checks: Option<Vec<String>>,
+    bundle: &semops_checks::Checks,
 ) -> PyResult<Bound<'py, PyDict>> {
     let engine = engine(engine_name)?;
     let inference = match inference {
@@ -134,7 +149,7 @@ fn run_checks<'py>(
             )));
         }
     };
-    let registry = semops_checks::Registry::builtin();
+    let registry = &bundle.registry;
     let selection = match checks {
         None => run::Selection::all(),
         Some(ids) => run::Selection::only(&ids, registry)
@@ -151,7 +166,7 @@ fn run_checks<'py>(
                     queries,
                     triples,
                     registry,
-                    &semops_checks::queries(),
+                    &bundle.queries,
                 )?)
             };
             // A closure goes with what it is about, as `semops check --inference` adds it: with
@@ -161,27 +176,13 @@ fn run_checks<'py>(
                 None => {
                     let mut closed = triples.to_vec();
                     closed.extend(run::infer(triples, inference)?);
-                    run::check_selected(
-                        &closed,
-                        None,
-                        registry,
-                        &semops_checks::queries(),
-                        engine,
-                        &selection,
-                    )
+                    run::check_selected(&closed, None, bundle, engine, &selection)
                 }
                 Some(data) => {
                     let mut closed = data.to_vec();
                     let both: Vec<Triple> = triples.iter().chain(data).cloned().collect();
                     closed.extend(run::infer(&both, inference)?);
-                    run::check_selected(
-                        triples,
-                        Some(&closed),
-                        registry,
-                        &semops_checks::queries(),
-                        engine,
-                        &selection,
-                    )
+                    run::check_selected(triples, Some(&closed), bundle, engine, &selection)
                 }
             }?;
             if let Some(mut tarql) = tarql {
@@ -218,7 +219,7 @@ fn run_checks<'py>(
         data: data.is_some(),
         queries: !queries.is_empty(),
     };
-    for (id, why) in run::not_run_selected(registry, engine, given, &selection)
+    for (id, why) in run::not_run_selected(bundle, engine, given, &selection)
         .map_err(|e| PyValueError::new_err(e.to_string()))?
     {
         let d = PyDict::new(py);
@@ -300,8 +301,13 @@ fn parse_text(
 /// are not run at all (not run and dropped), and are listed in `not_run` as not asked for. A
 /// caller that runs the checks in stages pays for each once. An id the registry does not
 /// have is a `ValueError`.
+///
+/// `registry` (a `registry.json`), `shapes` (a directory of `*.ttl`) and `sparql` (a list of
+/// directories of `*.rq`) put a project's own checks in place of the embedded ones, any of
+/// the three alone, as the Ontology Quality Suite's `--registry`, `--shapes` and
+/// `--sparql-dir` do. `severity` and `checks` are then checked against that registry.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None))]
+#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None, registry = None, shapes = None, sparql = None))]
 #[allow(clippy::too_many_arguments)]
 fn check<'py>(
     py: Python<'py>,
@@ -314,11 +320,15 @@ fn check<'py>(
     queries: Option<Vec<String>>,
     inference: &str,
     checks: Option<Vec<String>>,
+    registry: Option<&str>,
+    shapes: Option<&str>,
+    sparql: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
     }
-    let severities = severities(severity, severity_policy, stringency)?;
+    let bundle = bundle(registry, shapes, sparql)?;
+    let severities = severities(severity, severity_policy, stringency, &bundle.registry)?;
     let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
     let (triples, mut origins) =
         run::load_with_origins(&paths).map_err(|e| PyIOError::new_err(e.to_string()))?;
@@ -344,6 +354,7 @@ fn check<'py>(
         &severities,
         inference,
         checks,
+        &bundle,
     )
 }
 
@@ -354,9 +365,9 @@ fn check<'py>(
 /// against the ontology `text` gives, as `check(..., data=[...])` checks files, so data held
 /// in memory needs no temporary file. `queries`, a dict of TARQL query texts by file name, is
 /// reviewed as `check(..., queries=[...])` reviews files. `severity`, `severity_policy`,
-/// `stringency`, `inference` and `checks` are as for `check`.
+/// `stringency`, `inference`, `checks`, `registry`, `shapes` and `sparql` are as for `check`.
 #[pyfunction]
-#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None))]
+#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None, registry = None, shapes = None, sparql = None))]
 #[allow(clippy::too_many_arguments)]
 fn check_text<'py>(
     py: Python<'py>,
@@ -372,8 +383,12 @@ fn check_text<'py>(
     queries: Option<std::collections::BTreeMap<String, String>>,
     inference: &str,
     checks: Option<Vec<String>>,
+    registry: Option<&str>,
+    shapes: Option<&str>,
+    sparql: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let severities = severities(severity, severity_policy, stringency)?;
+    let bundle = bundle(registry, shapes, sparql)?;
+    let severities = severities(severity, severity_policy, stringency, &bundle.registry)?;
     let (triples, mut origins) = parse_text(text, format, base)?;
     let data = match data {
         None => None,
@@ -398,6 +413,7 @@ fn check_text<'py>(
         &severities,
         inference,
         checks,
+        &bundle,
     )
 }
 

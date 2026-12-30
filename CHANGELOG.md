@@ -5,10 +5,11 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
-- **A run of chosen checks, and inference from Python (#177).** For the Ontology Quality Suite to run its checks through `so.check`, in its stages:
+- **A run of chosen checks, a project's own checks, and inference from Python (#177).** For the Ontology Quality Suite to run its checks through `so.check`, in its stages:
   - `checks=["LOG-001", ...]` on Python's `check` and `check_text`, and `--check ID` (repeatable) on `semops check`, run only those checks. The others are not run at all, not run and dropped: the portable queries are not evaluated, and a native check (the OWL 2 RL closure, the OWL 2 reasoning, the profiles, the literal, vocabulary and conformance checks) runs only when one of its ids is chosen. They are listed in `not_run`, and on standard error, as not asked for. An unknown id is an error.
   - `inference="rdfs"` or `"owl-rl"` on Python's `check` and `check_text` adds the closure before the checks run, as `semops check --inference` already did.
-  - In the engine: `run::Selection`, `run::check_selected` and `run::not_run_selected`.
+  - A project's own checks in place of the embedded ones: `registry=`, `shapes=` and `sparql=` on Python's `check` and `check_text`, and `--registry`, `--shapes` and `--sparql-dir` on `semops check`, as the suite's options of the same names. Any of the three alone; `severity` and `checks` are checked against that registry. The native checks run only when the registry has their ids.
+  - In the engine: `run::Selection`, `run::check_selected` and `run::not_run_selected`; and `Checks` (a registry, its queries and its shapes: `builtin()`, `from_paths()`), `queries_in`, `shapes_in`, `ShapesFile` and `run::coverage_of`. `Query` now owns its strings, so a query read from disk is one.
 
 ## 0.38.0, 30 December 2026
 
