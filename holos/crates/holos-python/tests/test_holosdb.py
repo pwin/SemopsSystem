@@ -1400,3 +1400,14 @@ def test_an_aggregate_over_a_join_under_from_reads_the_graph_from_names():
     assert one(f"SELECT (SUM(?v) AS ?x) WHERE {{ {w} }}", default_graph=[f"{EX}g"]) == {"x": 12}
     predicates = {r.to_dict()["p"] for r in s.query(f"SELECT DISTINCT ?p FROM <{EX}g> WHERE {{ ?s ?p ?o }}")}
     assert predicates == {f"{EX}value", f"{EX}period"}
+
+
+def test_remove_takes_a_quad_as_add_does_blank_node_and_all():
+    s = Store()
+    b = BlankNode("x")
+    s.add(b, f"{EX}p", Literal("1"))
+    s.add(f"{EX}a", f"{EX}p", b)
+    ((subject, _, _),) = s.triples(None, f"{EX}p", Literal("1"))
+    assert s.remove(subject, f"{EX}p", Literal("1")) is True
+    assert s.remove(subject, f"{EX}p", Literal("1")) is False
+    assert len(s) == 1

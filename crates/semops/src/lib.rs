@@ -949,25 +949,11 @@ fn diff(
 ) -> Result<ExitCode> {
     use semops_checks::diff::{self, Bump};
     let (old_triples, new_triples) = (run::load(&[old])?, run::load(&[new])?);
-    let (d, bump) = diff::diff(&old_triples, &new_triples);
-    let problems = diff::check_claims(
-        &diff::claims(&old_triples),
-        &diff::claims(&new_triples),
-        bump,
-    );
+    let comparison = diff::compare(&old_triples, &new_triples);
+    let (bump, problems) = (comparison.bump, &comparison.problems);
     let mut text = match format {
-        DiffFormat::Text => diff::report_with_claims(
-            &d,
-            bump,
-            &old.to_string_lossy(),
-            &new.to_string_lossy(),
-            &problems,
-        ),
-        DiffFormat::Json => {
-            let mut json = diff::to_json(&d, bump);
-            json["version_claims"] = diff::claims_json(&problems);
-            serde_json::to_string_pretty(&json)?
-        }
+        DiffFormat::Text => comparison.text(&old.to_string_lossy(), &new.to_string_lossy()),
+        DiffFormat::Json => serde_json::to_string_pretty(&comparison.json())?,
     };
     text.push('\n');
     match out {
@@ -999,75 +985,50 @@ fn repair(
 ) -> Result<ExitCode> {
     use semops_checks::repair::{self, Kind};
     let (document, prefixes) = repair::load_document(file)?;
-    let report = run::check(&document)?;
-    let mut working = document;
-    let mut outcomes = Vec::new();
-    for finding in &report.findings {
-        let wanted = checks.is_empty()
-            || finding
-                .check_id
-                .as_deref()
-                .is_some_and(|id| checks.iter().any(|c| c == id));
-        if !wanted {
-            continue;
-        }
-        let Some(outcome) = repair::compute(&working, finding, standards, &prefixes)? else {
-            continue;
-        };
-        // A finding an earlier repair already dealt with changes nothing.
-        if outcome.added.is_empty() && outcome.removed.is_empty() {
-            continue;
-        }
-        eprintln!(
-            "{:<8} {}  {}  +{} -{}",
-            outcome.check_id,
-            finding.focus_node,
-            outcome.title,
-            outcome.added.len(),
-            outcome.removed.len()
-        );
-        working.clone_from(&outcome.result);
-        outcomes.push(outcome);
-    }
     let original = std::fs::read_to_string(file).unwrap_or_default();
     let turtle = file
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("ttl"));
-    let text = if outcomes.is_empty() {
-        eprintln!("semops: nothing to repair");
-        original
-    } else if turtle && outcomes.iter().all(|o| o.kind == Kind::Insert) {
-        let added: Vec<_> = outcomes
-            .iter()
-            .flat_map(|o| o.added.iter().cloned())
-            .collect();
-        let mut text = original;
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.push_str(&repair::render_added(&added, &prefixes));
-        text
-    } else {
+    let repaired =
+        repair::repair_document(document, &prefixes, &original, turtle, checks, standards)?;
+    for applied in &repaired.applied {
+        let outcome = &applied.outcome;
         eprintln!(
-            "semops: a repair removed triples, so the document is written out whole, without \
-             its comments or layout"
+            "{:<8} {}  {}  +{} -{}",
+            outcome.check_id,
+            applied.focus_node,
+            outcome.title,
+            outcome.added.len(),
+            outcome.removed.len()
         );
-        let mut serializer = oxrdfio::RdfSerializer::from_format(oxrdfio::RdfFormat::Turtle);
-        for (prefix, namespace) in &prefixes {
-            serializer = serializer.with_prefix(prefix, namespace)?;
-        }
-        let mut writer = serializer.for_writer(Vec::new());
-        for triple in &working {
-            writer.serialize_triple(triple)?;
-        }
-        String::from_utf8(writer.finish()?)?
-    };
-    let inserts = outcomes.iter().filter(|o| o.kind == Kind::Insert).count();
+    }
+    if repaired.applied.is_empty() {
+        eprintln!("semops: nothing to repair");
+    } else if repaired.rewritten {
+        eprintln!(
+            "semops: {}, so the document is written out whole, without its comments or layout",
+            if repaired
+                .applied
+                .iter()
+                .any(|a| a.outcome.kind == Kind::Replace)
+            {
+                "a repair removed triples"
+            } else {
+                "the file is not Turtle"
+            }
+        );
+    }
+    let inserts = repaired
+        .applied
+        .iter()
+        .filter(|a| a.outcome.kind == Kind::Insert)
+        .count();
     eprintln!(
         "{} repairs: {inserts} insert, {} replace",
-        outcomes.len(),
-        outcomes.len() - inserts
+        repaired.applied.len(),
+        repaired.applied.len() - inserts
     );
+    let text = repaired.text;
     match target {
         Some(path) => {
             std::fs::write(&path, &text).with_context(|| format!("writing {}", path.display()))?;

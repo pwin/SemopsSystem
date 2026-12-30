@@ -24,7 +24,7 @@ from __future__ import annotations
 import sys
 
 from . import _native
-from ._native import check, check_text, list_checks, prefix_alignment
+from ._native import check, check_text, diff, list_checks, prefix_alignment, repair
 
 holos = _native._holosdb
 shacl = _native.shacl
@@ -53,9 +53,11 @@ __all__ = [
     "check",
     "check_text",
     "closure",
+    "diff",
     "holos",
     "list_checks",
     "prefix_alignment",
+    "repair",
     "shacl",
     "tarka",
 ]

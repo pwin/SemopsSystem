@@ -159,6 +159,13 @@ class Store:
         object: ObjectLike,
         graph: GraphLike | None = None,
     ) -> bool: ...
+    def remove(
+        self,
+        subject: Resource,
+        predicate: IRI | str,
+        object: ObjectLike,
+        graph: GraphLike | None = None,
+    ) -> bool: ...
     def triples(
         self,
         subject: Resource | None = None,

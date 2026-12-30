@@ -72,6 +72,13 @@ class hierarchy, unsatisfiable classes, consistency and the types of individuals
 bounds on what an OWL 2 DL ontology entails about its individuals, as `semops bounds` does,
 and answer a monotone SPARQL query over both, with certain and undecided answers.
 
+`so.diff(old, new)` compares two versions of an ontology as `semops diff` does, and the
+Ontology Quality Suite's `version-diff`. It returns the suite's `diff.json` as a dict: each
+kind of change, the suggested `bump`, the release's `version_claims` the change does not bear
+out, and `text`, the report. `so.repair(path, checks=None, ...)` runs the checks' repairs as
+`semops repair` does and returns the repaired document (`text`), whether it was written out
+whole (`rewritten`), and each repair made (`repairs`). It writes nothing.
+
 `so.closure` is `semops closure`, for modular ontologies. `so.closure.catalog(root)` writes
 the OASIS XML catalogue from each release file's `owl:versionIRI`.
 `so.closure.check(entry, catalog, policy)` resolves the entry's import closure and applies

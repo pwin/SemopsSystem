@@ -874,6 +874,50 @@ impl PyStore {
         })
     }
 
+    /// Remove one quad, and return whether it was there.
+    ///
+    /// Takes the terms as `add` takes them, so a quad `triples` returned, blank node and all,
+    /// can be removed: something a SPARQL update cannot do, since it cannot name a blank node.
+    #[pyo3(signature = (subject, predicate, object, graph=None))]
+    fn remove(
+        &self,
+        subject: &Bound<'_, PyAny>,
+        predicate: &Bound<'_, PyAny>,
+        object: &Bound<'_, PyAny>,
+        graph: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<bool> {
+        let subject = match graph::resource(subject)? {
+            Term::NamedNode(n) => NamedOrBlankNode::NamedNode(n),
+            Term::BlankNode(b) => NamedOrBlankNode::BlankNode(b),
+            _ => return Err(PyValueError::new_err("a subject is an IRI or a blank node")),
+        };
+        let Term::NamedNode(predicate) = graph::resource(predicate)? else {
+            return Err(PyValueError::new_err("a predicate is an IRI"));
+        };
+        let graph_name = match graph::scope(graph)? {
+            graph::Scope::Every | graph::Scope::Default => GraphName::DefaultGraph,
+            graph::Scope::Named(Term::NamedNode(n)) => GraphName::NamedNode(n),
+            graph::Scope::Named(Term::BlankNode(b)) => GraphName::BlankNode(b),
+            graph::Scope::Named(_) => {
+                return Err(PyValueError::new_err(
+                    "a graph name is an IRI or a blank node",
+                ))
+            }
+        };
+        let quad = Quad {
+            subject,
+            predicate,
+            object: graph::object(object)?,
+            graph_name,
+        };
+        self.with_engine_mut(|engine| {
+            engine
+                .store_mut()
+                .remove(quad.as_ref())
+                .map_err(|e| map_store_error(&e))
+        })
+    }
+
     /// The triples matching a pattern, as `(subject, predicate, object)` tuples of term
     /// objects: `IRI`, `BlankNode`, `Literal`, `TripleTerm`.
     ///

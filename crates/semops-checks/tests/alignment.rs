@@ -223,3 +223,27 @@ fn an_ontology_folder_is_read_for_its_ontology_files() {
     let error = Ontology::read(&[fixtures().join("drift").as_path()]).expect_err("none there");
     assert!(error.to_string().contains("no ontology files"), "{error}");
 }
+
+/// The ontology set read from texts, as WebAssembly passes it, reports what the same
+/// documents read from files report.
+#[test]
+fn an_ontology_read_from_texts_reports_as_one_read_from_files() {
+    let path = fixtures().join("ontology.ttl");
+    let text = std::fs::read_to_string(&path).expect("ontology");
+    let from_files = Ontology::read(&[path.as_path()]).expect("ontology");
+    // Named as the file reader names it, so the messages that name the file agree.
+    let name = path.display().to_string().replace('\\', "/");
+    let from_texts = Ontology::from_texts(&[(name.as_str(), text.as_str())]).expect("ontology");
+    let ignore = alignment::ignored(&[]);
+    let a = alignment::check(&queries(), &from_files, &ignore).expect("report");
+    let b = alignment::check(&queries(), &from_texts, &ignore).expect("report");
+    assert_eq!(
+        serde_json::to_value(&a).expect("JSON")["prefix_misalignments"],
+        serde_json::to_value(&b).expect("JSON")["prefix_misalignments"]
+    );
+    assert_eq!(
+        serde_json::to_value(&a).expect("JSON")["undeclared_terms"],
+        serde_json::to_value(&b).expect("JSON")["undeclared_terms"]
+    );
+    assert_eq!(a.is_clean, b.is_clean);
+}
