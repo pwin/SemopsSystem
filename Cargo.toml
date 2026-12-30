@@ -241,7 +241,9 @@ ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 # spareval 0.2.9 with `+` accepting a duration on either side of a date, time or dateTime,
 # as XPath's operator mapping does. Upstream takes only the temporal value first, and
 # sparopt reorders the operands of every `+` by hash, so `?dateTime + "P2Y"^^xsd:yearMonthDuration`
-# came out unbound for some values. See vendor/spareval/PROVENANCE.md.
+# came out unbound for some values. And a bound STRDT keeps the lexical form and datatype it is
+# given, as SPARQL 1.1 §17.4.3.10 has it, where upstream wrote the datatype's canonical form (#171).
+# See vendor/spareval/PROVENANCE.md.
 #
 # oxttl 0.2.5 with Turtle and TriG recovering from a syntax error at the statement after it.
 # Upstream skips to the next `.` after the error, so an error found at a statement's own `.`
