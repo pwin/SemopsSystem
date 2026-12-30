@@ -19,6 +19,12 @@ for row in store.query("SELECT ?s ?name WHERE { ?s <http://example.com/name> ?na
     print(row["s"], row["name"])
 ```
 
+`row["name"]` is the nearest Python value: an `int`, `float` or `bool` for the numeric and
+boolean XSD types, and a `str` for anything else. `row.node("name")` is the term itself, an
+`IRI`, `BlankNode`, `Literal` or `TripleTerm` as the graph methods return them, with the
+literal's lexical form (`"1.0E0"`, not `1.0`), datatype and language kept. `row.term("name")`
+is its N-Triples form.
+
 ## Asking a question *as somebody*
 
 This is the part no other binding in this ecosystem has. A query can carry a principal and

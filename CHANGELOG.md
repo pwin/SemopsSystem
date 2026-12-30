@@ -48,6 +48,9 @@ and `tarka/`, for their history before the workspace.
   - Inside a commit, the quad count, the store's generation and each predicate's count are now written once, with their final values, instead of once per quad.
   - Removing a quad from a named graph now buffers six operations, not nine, so one commit holds the removal of about 700,000 quads instead of 466,000, with a third less memory.
   - A SPARQL `DROP GRAPH` stays all-or-nothing, so a graph above that size still needs `drop_graph`. The limit's message says so.
+- **A query's bindings as terms, in Python.** `QuerySolution.node(name)`, by variable name or position, returns the binding as the term it is: an `IRI`, `BlankNode`, `Literal` or `TripleTerm`, as the graph methods give them, or `None` where it is unbound.
+  - `row[name]` converts to the nearest Python value, so `"1.0E0"^^xsd:double` comes back as `1.0` and `"true"` as `True`. `row.node(name)` keeps the lexical form, datatype and language, and `str()` of it is the value, as rdflib's terms give.
+  - The SemOps Manual's evidence scripts need it to print what they printed on rdflib.
 
 ## 0.37.2, 29 December 2026
 

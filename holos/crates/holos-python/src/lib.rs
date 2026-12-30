@@ -96,8 +96,9 @@ fn map_store_error(e: &holos_store::StorageError) -> PyErr {
 /// Converts an RDF term into the closest natural Python value.
 ///
 /// Literals of the numeric and boolean XSD types become `int`, `float` and `bool`; anything
-/// else becomes `str`. That is lossy, which is why [`QuerySolution::term`] exists alongside
-/// it to hand back the full N-Triples form when the distinction matters.
+/// else becomes `str`. That is lossy, which is why `QuerySolution.node` and
+/// `QuerySolution.term` exist alongside it, to hand back the term itself or its N-Triples form
+/// when the distinction matters.
 fn term_to_py(py: Python<'_>, term: &Term) -> PyResult<Py<PyAny>> {
     use oxrdf::vocab::xsd;
     Ok(match term {
@@ -304,17 +305,23 @@ pub struct PyQuerySolution {
 impl PyQuerySolution {
     /// Look a binding up by variable name (no leading `?`) or by position.
     fn __getitem__(&self, py: Python<'_>, key: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        let index = if let Ok(name) = key.extract::<String>() {
-            self.names
-                .iter()
-                .position(|n| *n == name)
-                .ok_or_else(|| PyKeyError::new_err(format!("no variable named {name:?}")))?
-        } else {
-            key.extract::<usize>()?
-        };
-        match self.values.get(index).and_then(Option::as_ref) {
+        match self.binding(key)? {
             None => Ok(py.None()),
             Some(term) => term_to_py(py, term),
+        }
+    }
+
+    /// One binding, by variable name or position, as the term it is: an `IRI`, `BlankNode`,
+    /// `Literal` or `TripleTerm`, as the graph methods hand them back, or `None` where the
+    /// variable is unbound.
+    ///
+    /// Nothing is converted, as `row[name]` converts: a literal keeps its lexical form
+    /// (`"1.0E0"`, not `1.0`), its datatype and its language, a blank node is a `BlankNode`,
+    /// and `str()` of any of them is its value, as rdflib's terms give.
+    fn node(&self, py: Python<'_>, key: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        match self.binding(key)? {
+            None => Ok(py.None()),
+            Some(term) => graph::to_object(py, term),
         }
     }
 
@@ -362,6 +369,22 @@ impl PyQuerySolution {
             })
             .collect();
         format!("QuerySolution({})", pairs.join(", "))
+    }
+}
+
+impl PyQuerySolution {
+    /// The binding a variable name (no leading `?`) or a position picks: `None` where the
+    /// variable is unbound, an error where there is no such variable.
+    fn binding(&self, key: &Bound<'_, PyAny>) -> PyResult<Option<&Term>> {
+        let index = if let Ok(name) = key.extract::<String>() {
+            self.names
+                .iter()
+                .position(|n| *n == name)
+                .ok_or_else(|| PyKeyError::new_err(format!("no variable named {name:?}")))?
+        } else {
+            key.extract::<usize>()?
+        };
+        Ok(self.values.get(index).and_then(Option::as_ref))
     }
 }
 

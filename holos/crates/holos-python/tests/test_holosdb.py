@@ -12,7 +12,7 @@ import tempfile
 import pytest
 
 import holosdb
-from holosdb import Policy, Principal, Store
+from holosdb import IRI, BlankNode, Policy, Principal, Store
 
 EX = "http://example.com/"
 HR_TRIG = os.path.join(
@@ -86,6 +86,27 @@ def test_literals_become_natural_python_types(store):
 def test_term_gives_the_lossless_form(store):
     rows = store.query(f"SELECT ?v WHERE {{ GRAPH ?g {{ ?s <{EX}salary> ?v }} }} LIMIT 1")
     assert "XMLSchema#integer" in rows[0].term("v")
+
+
+def test_node_gives_the_term_itself():
+    store = Store()
+    store.load_text(
+        '<http://example.com/a> <http://example.com/p> "1.0E0"^^<http://www.w3.org/2001/XMLSchema#double> , '
+        '"x"@en , _:b , <http://example.com/o> .'
+    )
+    rows = store.query("SELECT ?o ?missing WHERE { ?s ?p ?o OPTIONAL { ?s <http://example.com/none> ?missing } }")
+    by_kind = {type(r.node("o")).__name__ + ":" + str(r.node("o")): r for r in rows if not isinstance(r.node("o"), BlankNode)}
+    # The lexical form as written, where row["o"] gives the float 1.0.
+    assert "Literal:1.0E0" in by_kind
+    assert by_kind["Literal:1.0E0"]["o"] == 1.0
+    assert by_kind["Literal:1.0E0"].node("o").datatype == IRI("http://www.w3.org/2001/XMLSchema#double")
+    assert by_kind["Literal:x"].node("o").language == "en"
+    assert by_kind["IRI:http://example.com/o"].node(0) == IRI("http://example.com/o")
+    blank = [r.node("o") for r in rows if isinstance(r.node("o"), BlankNode)]
+    assert len(blank) == 1 and not str(blank[0]).startswith("_:")
+    assert all(r.node("missing") is None for r in rows)
+    with pytest.raises(KeyError):
+        rows[0].node("nope")
 
 
 def test_solution_access_by_name_position_and_dict(store):
@@ -801,7 +822,7 @@ def test_entail_into_a_named_graph_with_a_budget(tmp_path):
 
 # The graph API: terms as objects, the store read triple by triple.
 
-from holosdb import DEFAULT_GRAPH, IRI, BlankNode, Literal, TripleTerm  # noqa: E402
+from holosdb import DEFAULT_GRAPH, Literal, TripleTerm  # noqa: E402
 
 RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 XSD_NS = "http://www.w3.org/2001/XMLSchema#"
