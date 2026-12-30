@@ -153,7 +153,9 @@ lets a `DISTINCT`, `ORDER BY` or `GROUP BY` estimated at over ten million rows b
 once with `QueryRefusedError` rather than discovered by the operating system.
 
 Failures come as types you can tell apart without reading the message: `SyntaxError`,
-`PolicyError`, `QueryRefusedError` and `QueryTimeoutError`, all of them `HolosError`.
+`PolicyError`, `QueryRefusedError`, `QueryTimeoutError` and `CommitLimitError`, all of them
+`HolosError`. `CommitLimitError` is a persistent store's limit on one commit, about 400,000
+quads: nothing was written, and data that large belongs in `load(..., bulk=True)`.
 
 `validate()` returns every result, not just a count:
 

@@ -161,6 +161,12 @@ impl EngineError {
                 }
             }
             Self::Evaluation(_) => ("evaluation", 500),
+            // A limit the store sets on purpose, like the ceilings above: the deployment's
+            // limit, not damage (pwin/SemopsSystem#155).
+            Self::Storage(holos_store::StorageError::LimitExceeded(_))
+            | Self::View(ViewError::Storage(holos_store::StorageError::LimitExceeded(_))) => {
+                ("commit-limit", 500)
+            }
             Self::Io(_) | Self::Storage(_) | Self::View(_) => ("internal", 500),
         }
     }

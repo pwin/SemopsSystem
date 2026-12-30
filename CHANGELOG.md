@@ -3,6 +3,16 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **The commit limit is reported as a limit, not as a corrupt store (#155).** On a persistent store, an update that buffers more than one commit holds (about 400,000 quads) used to fail with "corrupt store: a commit scope exceeded 4194304 buffered operations". That read as damage, when the store was fine and the limit is a deliberate one.
+  - It is now its own error, `StorageError::LimitExceeded`.
+  - Its message starts "commit too large", says that nothing was written, and names the bulk path.
+  - The engine gives it the kind `commit-limit`, so the server answers with a `commit-limit` problem document rather than `internal`. The status stays 500, like the other deployment limits.
+  - Python raises `CommitLimitError`, a `HolosError`.
+  - `RocksStorage::set_max_scope_ops` sets the limit.
+  - A graph larger than the limit still can't be dropped or cleared that way (#164).
+
 ## 0.37.2, 29 December 2026
 
 REA-022 only where something is undecided (#159). `semops check` reported it, "left undecided
