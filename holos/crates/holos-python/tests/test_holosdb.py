@@ -607,6 +607,15 @@ def test_a_query_past_its_timeout_raises_and_is_still_a_holos_error(tmp_path):
     assert issubclass(holosdb.QueryTimeoutError, holosdb.HolosError)
 
 
+def test_the_commit_limit_is_its_own_holos_error():
+    # A persistent store's limit on one commit (#155) is caught on its own, so a program can
+    # take the bulk path rather than read "corrupt store" in a message. The Rust tests reach
+    # the limit itself; four million buffered rows is too many for a unit test here.
+    assert issubclass(holosdb.CommitLimitError, holosdb.HolosError)
+    assert holosdb.CommitLimitError.__module__ == "holosdb"
+    assert "CommitLimitError" in holosdb.__all__
+
+
 @pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf")])
 def test_a_timeout_must_be_a_positive_number_of_seconds(bad):
     with pytest.raises(ValueError):

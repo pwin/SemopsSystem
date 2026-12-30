@@ -787,6 +787,7 @@ one-line text the server always sent. The kinds, by the tail of `type`:
 | `timeout` | 500 | The query ran past `--timeout`; the detail names the limit | Narrow it, or raise the limit |
 | `memory-ceiling` | 500 | The process grew past `--max-query-memory` while answering; the detail carries the numbers | Narrow it, or size the ceiling — a third of what you can spare |
 | `spill-ceiling` | 500 | A spilling `DISTINCT` or `ORDER BY` wrote more scratch than `--max-spill-disk` allows; the detail carries the numbers | Narrow it, raise the ceiling, or point `TMPDIR` at a volume with room |
+| `commit-limit` | 500 | On a persistent store, an update changed more than one commit holds, about 400,000 quads. Nothing was written, and the store is unharmed | Load data that large with `holos load --bulk`, or split the update |
 | `evaluation` | 500 | The evaluator failed for another reason; the detail says which | Report it with the query |
 | `internal` | 500 | The store or the server failed | The log has the same message; report it |
 
