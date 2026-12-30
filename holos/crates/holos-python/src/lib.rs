@@ -49,6 +49,7 @@ pyo3::create_exception!(holosdb, SyntaxError, HolosError);
 pyo3::create_exception!(holosdb, PolicyError, HolosError);
 pyo3::create_exception!(holosdb, QueryRefusedError, HolosError);
 pyo3::create_exception!(holosdb, QueryTimeoutError, HolosError);
+pyo3::create_exception!(holosdb, CommitLimitError, HolosError);
 
 /// The engine's own classification ([`holos_engine::EngineError::kind`]), as exception types a
 /// caller can catch separately. A refusal and a timeout are the deployment's limits, not the
@@ -66,6 +67,7 @@ fn map_engine_error(e: &holos_engine::EngineError) -> PyErr {
         "refused" => QueryRefusedError::new_err(e.detail()),
         "timeout" => QueryTimeoutError::new_err(e.detail()),
         "policy" => PolicyError::new_err(e.detail()),
+        "commit-limit" => CommitLimitError::new_err(e.detail()),
         _ => HolosError::new_err(e.to_string()),
     }
 }
@@ -77,7 +79,14 @@ fn map_evaluation_error(e: spareval::QueryEvaluationError) -> PyErr {
 }
 
 fn map_store_error(e: &holos_store::StorageError) -> PyErr {
-    HolosError::new_err(e.to_string())
+    match e {
+        // A deliberate limit, not damage: catchable on its own, so a program can take the
+        // bulk path instead (pwin/SemopsSystem#155).
+        holos_store::StorageError::LimitExceeded(detail) => {
+            CommitLimitError::new_err(detail.clone())
+        }
+        _ => HolosError::new_err(e.to_string()),
+    }
 }
 
 // ---------------------------------------------------------------------------------
@@ -2312,6 +2321,10 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add(
         "QueryTimeoutError",
         module.py().get_type::<QueryTimeoutError>(),
+    )?;
+    module.add(
+        "CommitLimitError",
+        module.py().get_type::<CommitLimitError>(),
     )?;
     module.add_class::<PyStore>()?;
     module.add_class::<PyPrincipal>()?;

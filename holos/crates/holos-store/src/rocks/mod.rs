@@ -141,6 +141,8 @@ pub struct RocksStorage {
     scan_verify_checksums: bool,
     /// How many times the current or most recent bulk load spilled.
     spills: usize,
+    /// How many buffered operations a commit scope may hold. See [`MAX_SCOPE_OPS`].
+    max_scope_ops: usize,
 }
 
 /// How many buffered operations a commit scope may hold.
@@ -727,6 +729,7 @@ impl RocksStorage {
             scan_async_io: DEFAULT_SCAN_ASYNC_IO,
             scan_verify_checksums: true,
             spills: 0,
+            max_scope_ops: MAX_SCOPE_OPS,
         })
     }
 
@@ -802,6 +805,17 @@ impl RocksStorage {
     /// scan and gives up `RocksDB`'s detection of a corrupt block, so it is not a default.
     pub fn set_scan_verify_checksums(&mut self, enabled: bool) {
         self.scan_verify_checksums = enabled;
+    }
+
+    /// Sets how many buffered operations a commit scope may hold before it refuses with
+    /// [`StorageError::LimitExceeded`]. The default is 4,194,304 (`4 << 20`), about 400,000
+    /// quads.
+    ///
+    /// For tests, which need to reach the limit without buffering four million rows to get
+    /// there, and for an operator who wants it lower. Raising it trades memory for larger
+    /// atomic commits: the whole scope is held in one batch until it commits.
+    pub fn set_max_scope_ops(&mut self, ops: usize) {
+        self.max_scope_ops = ops.max(1);
     }
 
     /// Read options for an iteration, carrying whatever readahead is configured.
@@ -1282,12 +1296,15 @@ impl RocksStorage {
         // database until the commit, so a crash before it leaves the store as it was.
         if let Some(scope) = self.scope.as_mut() {
             scope.pending.extend(ops);
-            if scope.pending.len() > MAX_SCOPE_OPS {
-                return Err(StorageError::corruption(format!(
-                    "a commit scope exceeded {MAX_SCOPE_OPS} buffered operations, about \
-                     {} quads. A commit that large is a load, and a load belongs on the bulk \
-                     path, which is built for the volume and does not promise atomicity.",
-                    MAX_SCOPE_OPS / 10
+            if scope.pending.len() > self.max_scope_ops {
+                return Err(StorageError::limit_exceeded(format!(
+                    "commit too large: this change buffers more than {} operations, about {} \
+                     quads, in one commit, which is the limit. Nothing was written. A change \
+                     that large is a load: load the data on the bulk path (`semops load \
+                     --bulk`, or `Store.load(..., bulk=True)` in Python), which is built for the \
+                     volume and does not promise atomicity.",
+                    self.max_scope_ops,
+                    self.max_scope_ops / 10
                 )));
             }
             return Ok(());

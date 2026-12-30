@@ -25,6 +25,15 @@ pub enum StorageError {
     /// an in-memory store, say. Callers turn it into an explanation rather than a retry.
     #[error("{0}")]
     Unsupported(String),
+    /// A deliberate limit was reached. The store is unharmed and nothing was written. The
+    /// request needs another shape, and the message says which limit it reached and the way
+    /// past it.
+    ///
+    /// Distinct from [`StorageError::Corruption`], which this used to be reported as
+    /// (pwin/SemopsSystem#155): "corrupt store" read as damage, when the store was fine and
+    /// the limit was one it sets on purpose.
+    #[error("{0}")]
+    LimitExceeded(String),
 }
 
 impl StorageError {
@@ -32,6 +41,12 @@ impl StorageError {
     #[must_use]
     pub fn corruption(detail: impl Into<String>) -> Self {
         Self::Corruption(detail.into())
+    }
+
+    /// Builds a limit error.
+    #[must_use]
+    pub fn limit_exceeded(detail: impl Into<String>) -> Self {
+        Self::LimitExceeded(detail.into())
     }
 }
 
