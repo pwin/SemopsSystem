@@ -245,6 +245,14 @@ class Store:
         policy: Policy | None = None,
         base_iri: str | None = None,
     ) -> dict[str, int]: ...
+    def drop_graph(
+        self,
+        graph: IRI | str,
+        *,
+        batch: int = 200_000,
+        principal: Principal | None = None,
+        policy: Policy | None = None,
+    ) -> int: ...
     def entail(
         self,
         *,

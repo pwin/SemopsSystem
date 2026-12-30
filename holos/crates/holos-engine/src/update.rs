@@ -75,6 +75,53 @@ pub fn update(
     apply(engine, session, &parsed)
 }
 
+/// How many quads [`drop_graph_in_batches`] removes in one commit unless told otherwise: about
+/// 1.2 million buffered operations, a quarter of what a commit holds.
+pub const DROP_BATCH: usize = 200_000;
+
+/// Removes the named graph `graph` in batches of at most `batch` quads, each its own commit,
+/// then the graph itself, and returns the number of quads removed.
+///
+/// For a graph larger than one commit holds (pwin/SemopsSystem#164). `DROP GRAPH` removes a
+/// graph in one commit, all or nothing, and on a persistent store a commit holds the removal
+/// of about 700,000 quads. This holds one batch at a time, so the graph's size does not
+/// matter; and it is not all or nothing: each batch is, and a failure part-way leaves the
+/// quads not yet removed, which running it again removes. Policy applies as to any update,
+/// because each batch is one.
+///
+/// # Errors
+///
+/// As [`update`], and [`EngineError::BadRequest`] for a graph the store does not have.
+pub fn drop_graph_in_batches(
+    engine: &mut Engine,
+    session: &mut Session,
+    graph: &NamedNode,
+    batch: usize,
+) -> Result<u64, EngineError> {
+    if !engine
+        .store()
+        .contains_named_graph(GraphNameRef::NamedNode(graph.as_ref()))?
+    {
+        return Err(EngineError::BadRequest(format!("no such graph: {graph}")));
+    }
+    let delete = format!(
+        "DELETE {{ GRAPH {graph} {{ ?s ?p ?o }} }}          WHERE {{ {{ SELECT ?s ?p ?o WHERE {{ GRAPH {graph} {{ ?s ?p ?o }} }} LIMIT {} }} }}",
+        batch.max(1)
+    );
+    let mut removed = 0;
+    loop {
+        // A batch that removes nothing ends it: the graph is empty, or what is left is what
+        // this session may not see, which the `DROP` below then refuses.
+        let deleted = update(engine, session, &delete, None)?.deleted;
+        if deleted == 0 {
+            break;
+        }
+        removed += deleted;
+    }
+    update(engine, session, &format!("DROP GRAPH {graph}"), None)?;
+    Ok(removed)
+}
+
 /// Parses an update without applying it.
 ///
 /// Separate so a caller that has to adjust the parsed form first — the SPARQL Protocol's
