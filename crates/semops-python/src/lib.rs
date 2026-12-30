@@ -183,9 +183,26 @@ fn parse_text(
     format: &str,
     base: Option<&str>,
 ) -> PyResult<(Vec<Triple>, run::Origins)> {
-    let rdf_format = oxrdfio::RdfFormat::from_extension(format)
+    // The names `holos` takes (`turtle`, `ntriples`, ...) as well as extensions and media
+    // types, so `check_text(text, "turtle")` works as `Store.load_text(text, format="turtle")`.
+    let named = match format.to_ascii_lowercase().as_str() {
+        "turtle" => Some(oxrdfio::RdfFormat::Turtle),
+        "ntriples" | "n-triples" => Some(oxrdfio::RdfFormat::NTriples),
+        "nquads" | "n-quads" => Some(oxrdfio::RdfFormat::NQuads),
+        "rdfxml" => Some(oxrdfio::RdfFormat::RdfXml),
+        "json-ld" => Some(oxrdfio::RdfFormat::JsonLd {
+            profile: oxrdfio::JsonLdProfileSet::empty(),
+        }),
+        _ => None,
+    };
+    let rdf_format = named
+        .or_else(|| oxrdfio::RdfFormat::from_extension(format))
         .or_else(|| oxrdfio::RdfFormat::from_media_type(format))
-        .ok_or_else(|| PyValueError::new_err(format!("unknown RDF format {format:?}")))?;
+        .ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown RDF format {format:?}; expected turtle, ntriples, trig, nquads, rdfxml,                  n3 or jsonld, or an extension or media type"
+            ))
+        })?;
     run::origins::parse_with_origins(text.as_bytes(), rdf_format, base)
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
@@ -392,6 +409,121 @@ fn prefix_alignment<'py>(
         .call_method1("loads", (report.to_string(),))
 }
 
+/// Two versions of an ontology compared, as `semops diff` compares them and the Ontology
+/// Quality Suite's `version-diff`: classes, properties, subclass edges, disjointness,
+/// equivalence, domains, ranges, property characteristics and labels and comments. Removing
+/// or narrowing anything is a major change, adding or widening a minor one, and changing only
+/// labels and comments a patch. Imports are not followed.
+///
+/// `old` and `new` are files. Returns the suite's `diff.json` as a dict: `old` and `new`, each
+/// kind of change (`added_classes`, `removed_properties`, `narrowed_domain`, ...), and `bump`,
+/// the suggested bump (`major`, `minor`, `patch` or `none`). Beside them are
+/// `version_claims`, the release's version claims the change does not bear out (each `kind`
+/// and `message`: an `owl:backwardCompatibleWith` on a major change, an `owl:versionInfo`
+/// that is not the version in `owl:versionIRI`, a version that moved by less than the change
+/// calls for), and `text`, the report as the command prints it. A file that cannot be read is
+/// an `OSError`.
+#[pyfunction]
+fn diff<'py>(
+    py: Python<'py>,
+    old: std::path::PathBuf,
+    new: std::path::PathBuf,
+) -> PyResult<Bound<'py, PyAny>> {
+    let report = py.detach(|| -> PyResult<serde_json::Value> {
+        let io = |e: run::Error| PyIOError::new_err(e.to_string());
+        let old_triples = run::load(&[old.as_path()]).map_err(io)?;
+        let new_triples = run::load(&[new.as_path()]).map_err(io)?;
+        let comparison = semops_checks::diff::compare(&old_triples, &new_triples);
+        let mut value = comparison.json();
+        value["text"] = serde_json::Value::String(
+            comparison.text(&old.to_string_lossy(), &new.to_string_lossy()),
+        );
+        Ok(value)
+    })?;
+    py.import("json")?
+        .call_method1("loads", (report.to_string(),))
+}
+
+/// The quality checks' repairs, run on an ontology file, as `semops repair` runs them: the
+/// checks, then each finding's quick fix, a SPARQL Update bound to the finding and to the
+/// project's standards, one after another. Nothing is written: the repaired document is
+/// returned.
+///
+/// `checks` limits it to those checks' findings; the default is every check with a repair.
+/// `language` is the language tag of labels a repair adds, `version_info` the
+/// `owl:versionInfo` one adds, `ontology_base` the base IRI of an `owl:Ontology` one declares,
+/// and `redundant_equivalence_policy` (`keepEquivalentClass` or `keepSubClassOf`) which axiom
+/// LOG-003's repair keeps.
+///
+/// Returns a dict: `text`, the repaired document; `rewritten`, whether it was written out
+/// whole, without the file's comments and layout (a repair removed triples, or the file is
+/// not Turtle), rather than the original with the added triples appended; and `repairs`, one
+/// dict per repair made, with `check_id`, `title`, `focus_node`, `kind` (`insert` or
+/// `replace`), `added` and `removed` (how many triples) and `update`, the SPARQL Update run.
+/// A file that cannot be read is an `OSError`; a repair that fails, a `ValueError`.
+#[pyfunction]
+#[pyo3(signature = (path, *, checks = None, language = "en", version_info = "0.1.0", ontology_base = "https://example.org/ontology/", redundant_equivalence_policy = "keepEquivalentClass"))]
+fn repair<'py>(
+    py: Python<'py>,
+    path: std::path::PathBuf,
+    checks: Option<Vec<String>>,
+    language: &str,
+    version_info: &str,
+    ontology_base: &str,
+    redundant_equivalence_policy: &str,
+) -> PyResult<Bound<'py, PyAny>> {
+    if !matches!(
+        redundant_equivalence_policy,
+        "keepEquivalentClass" | "keepSubClassOf"
+    ) {
+        return Err(PyValueError::new_err(format!(
+            "redundant_equivalence_policy is keepEquivalentClass or keepSubClassOf, not {redundant_equivalence_policy:?}"
+        )));
+    }
+    let standards = semops_checks::repair::Standards {
+        default_language_tag: language.to_owned(),
+        redundant_equivalence_policy: redundant_equivalence_policy.to_owned(),
+        default_ontology_base_iri: ontology_base.to_owned(),
+        default_version_info: version_info.to_owned(),
+        ..semops_checks::repair::Standards::default()
+    };
+    let checks = checks.unwrap_or_default();
+    let report = py.detach(|| -> PyResult<serde_json::Value> {
+        use semops_checks::repair::{self, Kind};
+        let (document, prefixes) =
+            repair::load_document(&path).map_err(|e| PyIOError::new_err(e.to_string()))?;
+        let original = std::fs::read_to_string(&path).unwrap_or_default();
+        let turtle = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("ttl"));
+        let repaired =
+            repair::repair_document(document, &prefixes, &original, turtle, &checks, &standards)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let repairs: Vec<serde_json::Value> = repaired
+            .applied
+            .iter()
+            .map(|a| {
+                serde_json::json!({
+                    "check_id": a.outcome.check_id,
+                    "title": a.outcome.title,
+                    "focus_node": a.focus_node,
+                    "kind": if a.outcome.kind == Kind::Insert { "insert" } else { "replace" },
+                    "added": a.outcome.added.len(),
+                    "removed": a.outcome.removed.len(),
+                    "update": a.outcome.update,
+                })
+            })
+            .collect();
+        Ok(serde_json::json!({
+            "text": repaired.text,
+            "rewritten": repaired.rewritten,
+            "repairs": repairs,
+        }))
+    })?;
+    py.import("json")?
+        .call_method1("loads", (report.to_string(),))
+}
+
 /// Runs the `semops` command with `argv`, program name first, and returns its exit status:
 /// what the wheel's `semops` console script calls.
 ///
@@ -421,6 +553,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check_text, m)?)?;
     m.add_function(wrap_pyfunction!(list_checks, m)?)?;
     m.add_function(wrap_pyfunction!(prefix_alignment, m)?)?;
+    m.add_function(wrap_pyfunction!(diff, m)?)?;
+    m.add_function(wrap_pyfunction!(repair, m)?)?;
     m.add_function(wrap_pyfunction!(main, m)?)?;
     Ok(())
 }

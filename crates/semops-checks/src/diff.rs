@@ -826,3 +826,41 @@ pub fn claims_json(problems: &[ClaimProblem]) -> Value {
             .collect::<Vec<_>>()
     )
 }
+
+/// Two versions compared: what changed, the bump it calls for, and the version claims the
+/// change does not bear out. What `semops diff`, Python's `diff` and WebAssembly's `diff`
+/// all report, so the three agree.
+#[derive(Clone, Debug)]
+pub struct Comparison {
+    pub diff: Diff,
+    pub bump: Bump,
+    pub problems: Vec<ClaimProblem>,
+}
+
+/// Compares two versions of an ontology, as `semops diff` does.
+#[must_use]
+pub fn compare(old: &[Triple], new: &[Triple]) -> Comparison {
+    let (diff, bump) = diff(old, new);
+    let problems = check_claims(&claims(old), &claims(new), bump);
+    Comparison {
+        diff,
+        bump,
+        problems,
+    }
+}
+
+impl Comparison {
+    /// The suite's `diff.json`, with the version claims under `version_claims`.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        let mut json = to_json(&self.diff, self.bump);
+        json["version_claims"] = claims_json(&self.problems);
+        json
+    }
+
+    /// The suite's text report, naming the two versions `old_label` and `new_label`.
+    #[must_use]
+    pub fn text(&self, old_label: &str, new_label: &str) -> String {
+        report_with_claims(&self.diff, self.bump, old_label, new_label, &self.problems)
+    }
+}

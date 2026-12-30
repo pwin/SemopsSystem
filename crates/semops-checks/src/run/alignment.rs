@@ -141,6 +141,37 @@ impl Ontology {
         }
         Ok(ontology)
     }
+
+    /// The ontology set from documents held in memory, as `(name, text)` pairs, for a caller
+    /// with no files (WebAssembly). The format is told from the name as [`Ontology::read`]
+    /// tells it, and a name it cannot tell from is read as Turtle. A name given twice is read
+    /// once.
+    ///
+    /// # Errors
+    ///
+    /// If a document does not parse.
+    pub fn from_texts(documents: &[(&str, &str)]) -> Result<Self, Error> {
+        let mut ontology = Self::default();
+        for (name, text) in documents {
+            let shown = name.replace('\\', "/");
+            if ontology.files.contains(&shown) {
+                continue;
+            }
+            let format = format_of(Path::new(name)).unwrap_or(oxrdfio::RdfFormat::Turtle);
+            let declared = holos_engine::prefixes::declared(format, text.as_bytes(), None)
+                .map_err(|e| Error::new(format!("{shown}: {e}")))?;
+            for (prefix, namespace) in &declared {
+                ontology.by_prefix.add(prefix, namespace, &shown);
+                ontology.by_namespace.add(namespace, prefix, &shown);
+            }
+            for quad in oxrdfio::RdfParser::from_format(format).for_slice(text.as_bytes()) {
+                let quad = quad.map_err(|e| Error::new(format!("{shown}: {e}")))?;
+                ontology.triples.push(Triple::from(quad));
+            }
+            ontology.files.push(shown);
+        }
+        Ok(ontology)
+    }
 }
 
 /// A file's RDF format from its name: HOLOS's, and `.xml` as RDF/XML, as the suite reads it.

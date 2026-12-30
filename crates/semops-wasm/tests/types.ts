@@ -5,27 +5,33 @@
 
 import {
   check,
+  diff,
   listChecks,
   owlBounds,
   owlClassify,
   owlProfile,
   parse,
+  prefixAlignment,
+  repair,
   serialize,
   Store,
   sparqlAlgebra,
   validateTurtle,
 } from "../pkg-node/semops_wasm";
 import type {
+  AlignmentReport,
   BoundsReport,
   CheckInfo,
   CheckReport,
   Classification,
+  DiffReport,
   EntailReport,
   Finding,
   ParseResult,
   ProfileReport,
   Quad,
   QueryResult,
+  RepairReport,
   Severity,
   Term,
   ValidationResult,
@@ -40,6 +46,12 @@ const result: QueryResult = store.query("ASK {}", undefined);
 const entailed: EntailReport = store.entail("owl-rl", undefined, undefined);
 const text: string = serialize(matched, "nquads", undefined);
 const sse: string = sparqlAlgebra("SELECT * WHERE { ?s ?p ?o }", undefined);
+const versions: DiffReport = diff("<urn:a> a <urn:C> .", "<urn:a> a <urn:C> .", "turtle");
+const bump: "major" | "minor" | "patch" | "none" = versions.bump;
+const repaired: RepairReport = repair("<urn:a> a <urn:C> .", "turtle", { checks: ["DOC-001"] });
+const repairedPlain: RepairReport = repair("<urn:a> a <urn:C> .", undefined);
+const alignment: AlignmentReport = prefixAlignment({ "q.rq": "CONSTRUCT {} WHERE {}" }, { "o.ttl": "" });
+const clean: boolean = alignment.is_clean && repaired.rewritten && repairedPlain.repairs.length >= 0 && bump !== undefined;
 
 // The quality checks.
 const report: CheckReport = check("<urn:a> <urn:p> <urn:o> .", "turtle", "both", undefined, {

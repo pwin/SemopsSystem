@@ -47,6 +47,12 @@ semops.listChecks();  // the 61 checks, each with how check() runs it (`runs`, `
   computed by HOLOS).
 - **`check`, `listChecks`**: the quality checks. Each runs as a SHACL shape and as a SPARQL
   query, and the findings are merged as the Ontology Quality Suite merges them.
+- **`diff`, `repair`, `prefixAlignment`**: two versions of an ontology compared, with the
+  suggested version bump and the version claims the change does not bear out, as `semops
+  diff` compares them; the checks' repairs run on a document, returning the repaired
+  document, as `semops repair` runs them; and TARQL queries against their ontology set
+  (`{name: text}` each), as `semops prefix-alignment` reports them. Each returns the report
+  with the suite's field names.
 - **`version`**: the SemOps System release the module was built from.
 
 These classes and functions have the same names and signatures as in `holos-wasm` and
