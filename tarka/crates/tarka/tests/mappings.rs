@@ -8,7 +8,8 @@ use holos_engine::oxrdf;
 mod common;
 
 use common::*;
-use oxrdf::Graph;
+use oxrdf::vocab::xsd;
+use oxrdf::{Graph, Literal};
 use tarka::io::CsvOptions;
 
 /// (query, CSV, has a header row)
@@ -57,13 +58,27 @@ fn retail_as_tarql_and_as_ottr() {
 /// ottr2sparql's conversions run as they are: the library decomposed from the TARQL
 /// (its root templates carry the WHERE clause in `tq:` annotations), and the library
 /// from OTTR → TARQL → OTTR.
+///
+/// The first gives the native TARQL's output term for term: it keeps the TARQL's casts, and a
+/// cast gives the canonical value. The second types the cells for the hand-written OTTR's typed
+/// parameters with `STRDT`, which keeps each cell as written (SPARQL 1.1 §17.4.3.10;
+/// pwin/SemopsSystem#171), as OTTR keeps an argument's literal as given. So it gives the same
+/// values, with the CSV's lexical forms: `"250000.00"^^xsd:decimal` where the native TARQL's
+/// cast gives `"250000"`.
 #[test]
 fn converted_libraries() {
-    for library in ["retail/converted/ottr-from-tarql", "retail/converted/ottr-round-trip"] {
-        for (dataset, _) in RETAIL {
+    for (dataset, _) in RETAIL {
+        let expected = read_graph(&fixture(&format!("retail/expected/{dataset}.nt")));
+        let run = |library: &str| {
             let plan = ottr(&[fixture(library)], &[&format!("http://example.com/retail/q/{dataset}")], &[]);
-            let actual = run_csv(&plan, &fixture(&format!("retail/{dataset}.csv")), CsvOptions::default());
-            assert_same(&read_graph(&fixture(&format!("retail/expected/{dataset}.nt"))), &actual, &format!("{library} {dataset}"));
+            run_csv(&plan, &fixture(&format!("retail/{dataset}.csv")), CsvOptions::default())
+        };
+        assert_same(&expected, &run("retail/converted/ottr-from-tarql"), &format!("ottr-from-tarql {dataset}"));
+        let round_trip = run("retail/converted/ottr-round-trip");
+        assert_same(&by_value(&expected), &by_value(&round_trip), &format!("ottr-round-trip {dataset}, by value"));
+        if dataset == "customers" {
+            let as_written = Literal::new_typed_literal("250000.00", xsd::DECIMAL);
+            assert!(round_trip.iter().any(|t| t.object == as_written.as_ref().into()), "the round trip keeps the cell as written");
         }
     }
 }

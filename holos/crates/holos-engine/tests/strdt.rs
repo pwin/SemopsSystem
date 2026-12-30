@@ -35,7 +35,11 @@ fn values(data: &str, query: &str) -> Vec<String> {
 
 /// `?x` bound by one expression, with no data.
 fn bound(expression: &str) -> String {
-    values("", &format!("SELECT ?x WHERE {{ BIND({expression} AS ?x) }}")).remove(0)
+    values(
+        "",
+        &format!("SELECT ?x WHERE {{ BIND({expression} AS ?x) }}"),
+    )
+    .remove(0)
 }
 
 fn typed(lexical: &str, datatype: &str) -> String {
@@ -66,7 +70,10 @@ fn a_bound_strdt_keeps_the_lexical_form_it_is_given() {
 #[test]
 fn a_bound_strdt_keeps_a_derived_datatype() {
     assert_eq!(bound("STRDT(\"5\", xsd:int)"), typed("5", "int"));
-    assert_eq!(bound("STRDT(\"200\", xsd:unsignedByte)"), typed("200", "unsignedByte"));
+    assert_eq!(
+        bound("STRDT(\"200\", xsd:unsignedByte)"),
+        typed("200", "unsignedByte")
+    );
     assert_eq!(
         bound("STRDT(\"2019-03-01T09:30:00Z\", xsd:dateTimeStamp)"),
         typed("2019-03-01T09:30:00Z", "dateTimeStamp")
@@ -75,23 +82,44 @@ fn a_bound_strdt_keeps_a_derived_datatype() {
 
 #[test]
 fn a_canonical_literal_and_an_ill_typed_one_come_out_as_before() {
-    assert_eq!(bound("STRDT(\"5000\", xsd:decimal)"), typed("5000", "decimal"));
-    assert_eq!(bound("STRDT(\"true\", xsd:boolean)"), typed("true", "boolean"));
-    assert_eq!(bound("STRDT(\"abc\", xsd:integer)"), typed("abc", "integer"));
+    assert_eq!(
+        bound("STRDT(\"5000\", xsd:decimal)"),
+        typed("5000", "decimal")
+    );
+    assert_eq!(
+        bound("STRDT(\"true\", xsd:boolean)"),
+        typed("true", "boolean")
+    );
+    assert_eq!(
+        bound("STRDT(\"abc\", xsd:integer)"),
+        typed("abc", "integer")
+    );
     assert_eq!(bound("STRDT(\"x\", xsd:string)"), "\"x\"");
 }
 
 #[test]
 fn if_and_coalesce_return_the_literal_as_given() {
-    assert_eq!(bound("IF(true, STRDT(\"007\", xsd:integer), 0)"), typed("007", "integer"));
-    assert_eq!(bound("COALESCE(?nothing, STRDT(\"5\", xsd:int))"), typed("5", "int"));
+    assert_eq!(
+        bound("IF(true, STRDT(\"007\", xsd:integer), 0)"),
+        typed("007", "integer")
+    );
+    assert_eq!(
+        bound("COALESCE(?nothing, STRDT(\"5\", xsd:int))"),
+        typed("5", "int")
+    );
 }
 
 #[test]
 fn arithmetic_and_comparison_still_use_the_value() {
     // Inside another expression STRDT gives its value, as before.
-    assert_eq!(bound("STRDT(\"007\", xsd:integer) + 1"), typed("8", "integer"));
-    assert_eq!(bound("STRDT(\"5000.00\", xsd:decimal) = 5000"), typed("true", "boolean"));
+    assert_eq!(
+        bound("STRDT(\"007\", xsd:integer) + 1"),
+        typed("8", "integer")
+    );
+    assert_eq!(
+        bound("STRDT(\"5000.00\", xsd:decimal) = 5000"),
+        typed("true", "boolean")
+    );
     // And a variable bound to it is read back as its value.
     assert_eq!(
         values(
