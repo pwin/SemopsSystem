@@ -20,6 +20,20 @@ and `tarka/`, for their history before the workspace.
 - **Python, two gaps the consumers met:**
   - `Store.remove(subject, predicate, object, graph=None)` removes one quad, taking its terms as `add` takes them. A SPARQL update can't do that for a blank node, since it can't name one.
   - `check_text(text, format)` takes the format names `holos` takes (`turtle`, `ntriples`, `nquads`, `rdfxml`, `json-ld`), beside the extensions and media types it took. `"turtle"` used to be refused.
+- **The commit limit is reported as a limit, not as a corrupt store (#155).** On a persistent store, an update that buffers more than one commit holds (about 400,000 quads) used to fail with "corrupt store: a commit scope exceeded 4194304 buffered operations". That read as damage, when the store was fine and the limit is a deliberate one.
+  - It is now its own error, `StorageError::LimitExceeded`.
+  - Its message starts "commit too large", says that nothing was written, and names the bulk path.
+  - The engine gives it the kind `commit-limit`, so the server answers with a `commit-limit` problem document rather than `internal`. The status stays 500, like the other deployment limits.
+  - Python raises `CommitLimitError`, a `HolosError`.
+  - `RocksStorage::set_max_scope_ops` sets the limit.
+- **A graph of any size can be removed (#164).**
+  - The new `Store.drop_graph(graph, batch=200_000)` in Python, `holos drop --store DIR --graph IRI [--batch N]` and `semops drop` remove a named graph in batches, each its own commit, then the graph itself.
+  - It isn't all-or-nothing, as a SPARQL `DROP GRAPH` is. A failure part-way leaves what wasn't yet removed, and running it again removes that.
+  - Policy applies as to any update. The engine function is `holos_engine::update::drop_graph_in_batches`.
+- **A commit holds more (#164).**
+  - Inside a commit, the quad count, the store's generation and each predicate's count are now written once, with their final values, instead of once per quad.
+  - Removing a quad from a named graph now buffers six operations, not nine, so one commit holds the removal of about 700,000 quads instead of 466,000, with a third less memory.
+  - A SPARQL `DROP GRAPH` stays all-or-nothing, so a graph above that size still needs `drop_graph`. The limit's message says so.
 
 ## 0.37.2, 29 December 2026
 

@@ -607,6 +607,26 @@ def test_a_query_past_its_timeout_raises_and_is_still_a_holos_error(tmp_path):
     assert issubclass(holosdb.QueryTimeoutError, holosdb.HolosError)
 
 
+def test_drop_graph_removes_a_graph_in_batches(tmp_path):
+    # #164: a graph removed batch by batch, each its own commit, then the graph itself.
+    s = Store(str(tmp_path / "store")) if holosdb.has_rocksdb() else Store()
+    triples = " ".join(f"<{EX}s{i}> <{EX}p> <{EX}o{i}> ." for i in range(25))
+    s.update(f"INSERT DATA {{ GRAPH <{EX}g> {{ {triples} }} <{EX}a> <{EX}p> <{EX}b> }}")
+    assert s.drop_graph(f"{EX}g", batch=10) == 25
+    assert len(s) == 1 and s.named_graphs() == []
+    with pytest.raises(holosdb.HolosError, match="no such graph"):
+        s.drop_graph(IRI(f"{EX}g"))
+
+
+def test_the_commit_limit_is_its_own_holos_error():
+    # A persistent store's limit on one commit (#155) is caught on its own, so a program can
+    # take the bulk path rather than read "corrupt store" in a message. The Rust tests reach
+    # the limit itself; four million buffered rows is too many for a unit test here.
+    assert issubclass(holosdb.CommitLimitError, holosdb.HolosError)
+    assert holosdb.CommitLimitError.__module__ == "holosdb"
+    assert "CommitLimitError" in holosdb.__all__
+
+
 @pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf")])
 def test_a_timeout_must_be_a_positive_number_of_seconds(bad):
     with pytest.raises(ValueError):

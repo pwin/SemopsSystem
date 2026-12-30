@@ -141,6 +141,8 @@ pub struct RocksStorage {
     scan_verify_checksums: bool,
     /// How many times the current or most recent bulk load spilled.
     spills: usize,
+    /// How many buffered operations a commit scope may hold. See [`MAX_SCOPE_OPS`].
+    max_scope_ops: usize,
 }
 
 /// How many buffered operations a commit scope may hold.
@@ -727,6 +729,7 @@ impl RocksStorage {
             scan_async_io: DEFAULT_SCAN_ASYNC_IO,
             scan_verify_checksums: true,
             spills: 0,
+            max_scope_ops: MAX_SCOPE_OPS,
         })
     }
 
@@ -802,6 +805,17 @@ impl RocksStorage {
     /// scan and gives up `RocksDB`'s detection of a corrupt block, so it is not a default.
     pub fn set_scan_verify_checksums(&mut self, enabled: bool) {
         self.scan_verify_checksums = enabled;
+    }
+
+    /// Sets how many buffered operations a commit scope may hold before it refuses with
+    /// [`StorageError::LimitExceeded`]. The default is 4,194,304 (`4 << 20`), about 400,000
+    /// quads.
+    ///
+    /// For tests, which need to reach the limit without buffering four million rows to get
+    /// there, and for an operator who wants it lower. Raising it trades memory for larger
+    /// atomic commits: the whole scope is held in one batch until it commits.
+    pub fn set_max_scope_ops(&mut self, ops: usize) {
+        self.max_scope_ops = ops.max(1);
     }
 
     /// Read options for an iteration, carrying whatever readahead is configured.
@@ -1276,18 +1290,77 @@ impl RocksStorage {
         self.commit_ops(vec![Pending::Delete(family, key.into())])
     }
 
+    /// Appends to a scope's batch the bookkeeping rows its writes moved, with their values now:
+    /// the quad count and the generation if they changed, and each predicate whose count did.
+    /// The scope opened with `quad_count`, `predicate_counts` and `generation`.
+    fn bookkeeping(
+        &self,
+        pending: &mut Vec<Pending>,
+        quad_count: u64,
+        predicate_counts: &FxHashMap<TermId, u64>,
+        generation: u64,
+    ) {
+        if self.quad_count != quad_count {
+            pending.push(Pending::Put(
+                DEFAULT_CF,
+                META_QUADS.to_vec().into(),
+                self.quad_count.to_be_bytes().to_vec().into(),
+            ));
+        }
+        if self.generation != generation {
+            pending.push(Pending::Put(
+                DEFAULT_CF,
+                META_GENERATION.to_vec().into(),
+                self.generation.to_be_bytes().to_vec().into(),
+            ));
+        }
+        let mut predicates: Vec<TermId> = self
+            .predicate_counts
+            .keys()
+            .chain(predicate_counts.keys())
+            .copied()
+            .collect();
+        predicates.sort_unstable();
+        predicates.dedup();
+        for predicate in predicates {
+            let now = self.predicate_counts.get(&predicate);
+            if now == predicate_counts.get(&predicate) {
+                continue;
+            }
+            match now {
+                Some(n) => pending.push(Pending::Put(
+                    STATS,
+                    put_id(predicate).to_vec().into(),
+                    n.to_be_bytes().to_vec().into(),
+                )),
+                None => pending.push(Pending::Delete(STATS, put_id(predicate).to_vec().into())),
+            }
+        }
+    }
+
     /// Applies a group of writes atomically, or buffers them.
     fn commit_ops(&mut self, ops: Vec<Pending>) -> Result<()> {
         // A scope buffers without flushing: the whole point is that nothing reaches the
         // database until the commit, so a crash before it leaves the store as it was.
         if let Some(scope) = self.scope.as_mut() {
-            scope.pending.extend(ops);
-            if scope.pending.len() > MAX_SCOPE_OPS {
-                return Err(StorageError::corruption(format!(
-                    "a commit scope exceeded {MAX_SCOPE_OPS} buffered operations, about \
-                     {} quads. A commit that large is a load, and a load belongs on the bulk \
-                     path, which is built for the volume and does not promise atomicity.",
-                    MAX_SCOPE_OPS / 10
+            // The bookkeeping rows -- the quad count, the generation and each predicate's
+            // count -- live in memory as the scope runs and are written once, at the commit,
+            // with their final values. Buffered as every quad moved them, they were a third
+            // of a large update's operations, and of its memory (pwin/SemopsSystem#164).
+            scope
+                .pending
+                .extend(ops.into_iter().filter(|op| !is_bookkeeping(op)));
+            if scope.pending.len() > self.max_scope_ops {
+                return Err(StorageError::limit_exceeded(format!(
+                    "commit too large: this change buffers more than {} operations in one \
+                     commit, which is the limit: roughly {} quads added, or {} removed. \
+                     Nothing was written. Data that large is a load: load it on the bulk path \
+                     (`semops load --bulk`, or `Store.load(..., bulk=True)` in Python). A graph \
+                     that large is removed in batches (`semops drop --graph`, or \
+                     `Store.drop_graph()`). Neither promises atomicity.",
+                    self.max_scope_ops,
+                    self.max_scope_ops / 10,
+                    self.max_scope_ops / 6
                 )));
             }
             return Ok(());
@@ -2262,11 +2335,13 @@ impl Storage for RocksStorage {
         // One batch, one write. This is the whole guarantee: RocksDB applies a batch
         // atomically, so a crash lands either before the commit or after it.
         let ScopeState {
-            pending,
+            mut pending,
             quad_count,
             predicate_counts,
+            generation,
             ..
         } = scope;
+        self.bookkeeping(&mut pending, quad_count, &predicate_counts, generation);
         if let Err(e) = self.write_pending(pending, false) {
             // The batch did not land, so the counters must not keep the values the scope
             // gave them. They were advanced in memory as the scope ran, and dropping the
@@ -2758,6 +2833,17 @@ fn to_8(bytes: &[u8]) -> Result<[u8; 8]> {
     bytes
         .try_into()
         .map_err(|_| StorageError::corruption("expected an 8-byte value"))
+}
+
+/// Whether `op` writes a bookkeeping row: the quad count, the generation, or a predicate's
+/// count. A commit scope leaves these out of its buffer and writes their final values once.
+fn is_bookkeeping(op: &Pending) -> bool {
+    match op {
+        Pending::Put(family, key, _) if *family == DEFAULT_CF => {
+            &**key == META_QUADS || &**key == META_GENERATION
+        }
+        Pending::Put(family, ..) | Pending::Delete(family, _) => *family == STATS,
+    }
 }
 
 fn decrement(counts: &mut FxHashMap<TermId, u64>, predicate: TermId, ops: &mut Vec<Pending>) {

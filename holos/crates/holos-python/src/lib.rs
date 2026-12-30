@@ -49,6 +49,7 @@ pyo3::create_exception!(holosdb, SyntaxError, HolosError);
 pyo3::create_exception!(holosdb, PolicyError, HolosError);
 pyo3::create_exception!(holosdb, QueryRefusedError, HolosError);
 pyo3::create_exception!(holosdb, QueryTimeoutError, HolosError);
+pyo3::create_exception!(holosdb, CommitLimitError, HolosError);
 
 /// The engine's own classification ([`holos_engine::EngineError::kind`]), as exception types a
 /// caller can catch separately. A refusal and a timeout are the deployment's limits, not the
@@ -66,6 +67,7 @@ fn map_engine_error(e: &holos_engine::EngineError) -> PyErr {
         "refused" => QueryRefusedError::new_err(e.detail()),
         "timeout" => QueryTimeoutError::new_err(e.detail()),
         "policy" => PolicyError::new_err(e.detail()),
+        "commit-limit" => CommitLimitError::new_err(e.detail()),
         _ => HolosError::new_err(e.to_string()),
     }
 }
@@ -77,7 +79,14 @@ fn map_evaluation_error(e: spareval::QueryEvaluationError) -> PyErr {
 }
 
 fn map_store_error(e: &holos_store::StorageError) -> PyErr {
-    HolosError::new_err(e.to_string())
+    match e {
+        // A deliberate limit, not damage: catchable on its own, so a program can take the
+        // bulk path instead (pwin/SemopsSystem#155).
+        holos_store::StorageError::LimitExceeded(detail) => {
+            CommitLimitError::new_err(detail.clone())
+        }
+        _ => HolosError::new_err(e.to_string()),
+    }
 }
 
 // ---------------------------------------------------------------------------------
@@ -1313,6 +1322,42 @@ impl PyStore {
         Ok(dict.into_any().unbind())
     }
 
+    /// Removes a named graph however large it is, in batches of `batch` quads, and returns
+    /// how many quads it removed.
+    ///
+    /// `update("DROP GRAPH <g>")` removes a graph in one commit, all or nothing. On a
+    /// persistent store one commit holds the removal of about 700,000 quads, and a larger
+    /// graph raises `CommitLimitError`. This deletes in batches, each its own commit, so the
+    /// graph's size does not matter. It is not all or nothing: a failure part-way leaves the
+    /// quads not yet removed, and calling it again removes them. Policy applies as to
+    /// `update`.
+    #[pyo3(signature = (graph, *, batch=200_000, principal=None, policy=None))]
+    fn drop_graph(
+        &self,
+        py: Python<'_>,
+        graph: &Bound<'_, PyAny>,
+        batch: usize,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<u64> {
+        let Term::NamedNode(graph) = graph::resource(graph)? else {
+            return Err(PyValueError::new_err("a graph to drop is an IRI"));
+        };
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        py.detach(move || {
+            let mut outer = self.engine.write().map_err(|_| poisoned())?;
+            let engine = outer.as_mut().ok_or_else(closed)?;
+            let mut session = CoreSession::open(engine.store(), core_principal, core_policy)
+                .map_err(|e| PolicyError::new_err(e.to_string()))?;
+            holos_engine::update::drop_graph_in_batches(engine, &mut session, &graph, batch)
+                .map_err(|e| match e {
+                    holos_engine::EngineError::AccessDenied => PolicyError::new_err(e.to_string()),
+                    other => map_engine_error(&other),
+                })
+        })
+    }
+
     /// Materialises entailments into a graph of their own, as `holos entail` does.
     ///
     /// `profile` is `"rdfs"` (the default) or `"owl-rl"`: the OWL 2 RL/RDF rules on top of
@@ -2356,6 +2401,10 @@ pub fn _holosdb(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add(
         "QueryTimeoutError",
         module.py().get_type::<QueryTimeoutError>(),
+    )?;
+    module.add(
+        "CommitLimitError",
+        module.py().get_type::<CommitLimitError>(),
     )?;
     module.add_class::<PyStore>()?;
     module.add_class::<PyPrincipal>()?;
