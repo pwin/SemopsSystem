@@ -130,6 +130,28 @@ WHERE { BIND(CONCAT("ex:_Holder_", ?id) AS ?holder_IRI) }`;
 // the corrections to spargeo's answers are in the module the browser gets.
 // holos-wasm's graph API, under the same names here: parse and serialize without a store,
 // and the Store's own reads. Its full checks are in holos-wasm's smoke test.
+test('diff, repair and prefixAlignment answer as the command does', () => {
+  const v1 = '@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . ex:A a owl:Class . ex:B a owl:Class .';
+  const v2 = '@prefix ex: <https://example.org/> . @prefix owl: <http://www.w3.org/2002/07/owl#> . ex:A a owl:Class .';
+  const d = semops.diff(v1, v2, 'turtle');
+  assert.strictEqual(d.bump, 'major');
+  assert.strictEqual(d.removed_classes.length, 1, JSON.stringify(d.removed_classes));
+  assert.ok(d.text.includes('Suggested version bump'), d.text);
+  assert.strictEqual(semops.diff(v1, v1).bump, 'none');
+  // A class with no label: a repair adds one, appended to the Turtle as it was.
+  const r = semops.repair(v1, 'turtle', { language: 'en' });
+  assert.ok(Array.isArray(r.repairs) && typeof r.rewritten === 'boolean');
+  if (r.repairs.length && !r.rewritten) assert.ok(r.text.startsWith(v1), r.text);
+  assert.throws(() => semops.repair(v1, 'turtle', { redundantEquivalencePolicy: 'neither' }));
+  const a = semops.prefixAlignment(
+    { 'q.rq': 'PREFIX ex: <https://example.org/other#>\nCONSTRUCT { ?s a ex:Thing } WHERE { BIND(IRI(?id) AS ?s) }' },
+    { 'onto.ttl': '@prefix ex: <https://example.org/> . ex:Thing a <http://www.w3.org/2002/07/owl#Class> .' },
+  );
+  assert.strictEqual(a.is_clean, false);
+  assert.strictEqual(a.prefix_misalignments[0].kind, 'namespace_mismatch', JSON.stringify(a));
+  assert.ok(a.text.length > 0);
+});
+
 test('parse, serialize and the Store graph API are this package\'s too', () => {
   const { quads, prefixes, errors } = semops.parse(DATA, 'turtle', undefined);
   assert.strictEqual(quads.length, 4);

@@ -3,6 +3,21 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **`diff`, `repair` and `prefixAlignment` from Python and WebAssembly**, for the Ontology Quality Suite and the VS Code extension, which used to reach them only through the command line:
+  - **Python:**
+    - `so.diff(old, new)` returns the suite's `diff.json` as a dict, with `version_claims` and `text`.
+    - `so.repair(path, checks=None, language=..., version_info=..., ontology_base=..., redundant_equivalence_policy=...)` returns the repaired document, whether it was rewritten, and each repair made. It writes nothing.
+  - **semops-wasm:**
+    - `diff(oldText, newText, format?)` and `repair(text, format?, options?)` give the same reports for documents held in memory.
+    - `prefixAlignment(queries, ontologies, options?)` takes `{name: text}` for each.
+    - They are typed as `DiffReport`, `RepairReport` and `AlignmentReport`.
+  - **One implementation:**
+    - The command, Python and WebAssembly all run the same code: `semops_checks::diff::compare`, and `semops_checks::repair::repair_document`, which moved out of the command.
+    - `Ontology::from_texts` reads an ontology set from memory.
+    - `semops repair` now says when a document is rewritten because it isn't Turtle, rather than saying a repair removed triples.
+
 ## 0.37.2, 29 December 2026
 
 REA-022 only where something is undecided (#159). `semops check` reported it, "left undecided

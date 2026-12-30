@@ -6,6 +6,7 @@ are copies of the stubs the holosdb, shacl and tarka-rdf wheels ship (CI checks 
 the same).
 """
 
+from os import PathLike
 from typing import Literal, TypedDict
 
 from . import holos as _holosdb
@@ -127,4 +128,60 @@ class AlignmentReport(TypedDict):
 def prefix_alignment(
     queries: list[str], ontology: list[str], *, ignore_prefixes: list[str] | None = None
 ) -> AlignmentReport: ...
+class VersionClaim(TypedDict):
+    kind: str
+    message: str
+
+class DiffReport(TypedDict, total=False):
+    """The suite's `diff.json`, with `version_claims` and `text`. Each kind of change is a list."""
+
+    old: str
+    new: str
+    bump: Literal["major", "minor", "patch", "none"]
+    added_classes: list
+    removed_classes: list
+    added_properties: list
+    removed_properties: list
+    added_subclass_edges: list
+    removed_subclass_edges: list
+    added_disjoint_pairs: list
+    removed_disjoint_pairs: list
+    added_equivalent_classes: list
+    removed_equivalent_classes: list
+    added_equivalent_properties: list
+    removed_equivalent_properties: list
+    added_characteristics: list
+    removed_characteristics: list
+    narrowed_domain: list
+    widened_domain: list
+    narrowed_range: list
+    widened_range: list
+    changed_annotation_terms: list
+    version_claims: list[VersionClaim]
+    text: str
+
+class Repair(TypedDict):
+    check_id: str
+    title: str
+    focus_node: str
+    kind: Literal["insert", "replace"]
+    added: int
+    removed: int
+    update: str
+
+class RepairReport(TypedDict):
+    text: str
+    rewritten: bool
+    repairs: list[Repair]
+
+def diff(old: str | PathLike[str], new: str | PathLike[str]) -> DiffReport: ...
+def repair(
+    path: str | PathLike[str],
+    *,
+    checks: list[str] | None = None,
+    language: str = "en",
+    version_info: str = "0.1.0",
+    ontology_base: str = "https://example.org/ontology/",
+    redundant_equivalence_policy: Literal["keepEquivalentClass", "keepSubClassOf"] = "keepEquivalentClass",
+) -> RepairReport: ...
 def main(argv: list[str]) -> int: ...
