@@ -275,3 +275,21 @@ def test_run_csv_normalizes_column_names_and_takes_a_sample(tmp_path):
     sample = upper.run_csv(csv, format="ntriples", normalize=True, test=2)
     assert sample.count("\n") == 2
     assert "p3" not in sample
+
+
+def test_strdt_carries_the_cell_as_written(tmp_path):
+    """STRDT makes a literal with the lexical form and datatype it is given (SPARQL 1.1
+    §17.4.3.10; pwin/SemopsSystem#171), so a mapping carries the cell as written."""
+    csv = tmp_path / "cells.csv"
+    csv.write_text('v\n"5000.00"\n', encoding="utf-8")
+    query = (
+        "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n"
+        "CONSTRUCT { <urn:r> <urn:d> ?d . <urn:r> <urn:i> ?i . <urn:r> <urn:n> ?n }\n"
+        'WHERE { BIND(STRDT(?v, xsd:decimal) AS ?d) BIND(STRDT("5", xsd:int) AS ?i) '
+        "BIND(STRDT(?v, xsd:decimal) + 1 AS ?n) }\n"
+    )
+    out = tarka_rdf.Mapping.tarql(query).run_csv(csv, format="ntriples")
+    xsd = "http://www.w3.org/2001/XMLSchema#"
+    assert f'<urn:r> <urn:d> "5000.00"^^<{xsd}decimal> .' in out, out
+    assert f'<urn:r> <urn:i> "5"^^<{xsd}int> .' in out, out
+    assert f'<urn:r> <urn:n> "5001"^^<{xsd}decimal> .' in out, out

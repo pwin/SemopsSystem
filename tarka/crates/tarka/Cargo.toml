@@ -19,5 +19,7 @@ tarka-ottr.workspace = true
 tarka-tarql.workspace = true
 
 [dev-dependencies]
+# Comparing literals by value in tests/common (by_value); already in the tree.
+oxsdatatypes.workspace = true
 # The function table every evaluator is tested against (tests/functions.rs).
 semops-functions.workspace = true
