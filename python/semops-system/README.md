@@ -125,6 +125,12 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.39.0: `check` and `check_text` take three new parameters:
+  - `checks=[...]`, which runs only those checks; the others are not run, and `not_run` lists
+    them as not asked for;
+  - `inference="rdfs"` or `"owl-rl"`;
+  - `registry=`, `shapes=` and `sparql=`, a project's own checks in place of the embedded ones,
+    as the Ontology Quality Suite's `--registry`, `--shapes` and `--sparql-dir`.
 - 0.38.0: `STRDT` keeps the lexical form and datatype it is given, as SPARQL 1.1 has it:
   `STRDT("5000.00", xsd:decimal)` used to give `"5000"`. New in this release:
   - `so.diff` and `so.repair`;
