@@ -29,6 +29,7 @@ holos — an RDF 1.2 store with SPARQL 1.2 and policy enforced at the scan
 USAGE
     holos query    --data <FILE>... (--query <SPARQL> | --query-file <FILE>) [POLICY] [OPTIONS]
     holos update   --store <DIR> (--update <SPARQL> | --update-file <FILE>) [POLICY]
+    holos drop     --store <DIR> --graph <IRI> [--batch <N>] [POLICY]
     holos load     --store <DIR> --data <FILE>... [--bulk]
     holos stats    --data <FILE>...
     holos dump     --data <FILE>... [POLICY] [--format <F>] [--pretty]
@@ -139,6 +140,16 @@ UPDATE
                              store is left exactly as it was. Policy applies to every quad
                              written, and the WHERE clause is filtered by read policy, so
                              a principal cannot delete what it cannot see.
+
+DROP
+    --graph <IRI>            The named graph to remove, however large.
+    --batch <N>              Quads removed per commit (default 200000).
+
+                             `DROP GRAPH` in an update removes a graph in one commit, and a
+                             persistent store's commit holds the removal of about 700,000
+                             quads. `drop` removes it in batches, each its own commit, then
+                             the graph. It is not all-or-nothing: a failure part-way leaves
+                             what was not yet removed, and running it again removes that.
 
 DUMP
     --format <FORMAT>        RDF serialisation for `dump`: nq (default), nt, trig, ttl,
@@ -354,6 +365,7 @@ fn run(args: &[String]) -> Result<Option<bool>> {
         "stats" => stats(&engine, &opts),
         "dump" => dump(&engine, &opts),
         "update" => update_command(&mut engine, &opts),
+        "drop" => drop_command(&mut engine, &opts),
         "backup" => backup(&engine, &opts),
         "compact" => compact(&engine, &opts),
         "entail" => return entail(&mut engine, &opts),
@@ -1055,6 +1067,29 @@ fn update_command(engine: &mut Engine, opts: &Options) -> Result<()> {
         outcome.deleted,
         outcome.graphs_created,
         outcome.graphs_dropped,
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Removes a named graph however large, in batches (pwin/SemopsSystem#164).
+fn drop_command(engine: &mut Engine, opts: &Options) -> Result<()> {
+    let Some(graph) = &opts.drop_graph else {
+        bail!("drop needs --graph <IRI>");
+    };
+    let graph = oxrdf::NamedNode::new(graph.trim_start_matches('<').trim_end_matches('>'))
+        .with_context(|| format!("--graph {graph} is not an IRI"))?;
+    let mut session = opts.session(engine)?;
+    let started = std::time::Instant::now();
+    let removed = holos_engine::update::drop_graph_in_batches(
+        engine,
+        &mut session,
+        &graph,
+        opts.drop_batch.unwrap_or(holos_engine::update::DROP_BATCH),
+    )?;
+    engine.store_mut().flush()?;
+    eprintln!(
+        "dropped {graph}: {removed} quads in {:.3}s",
         started.elapsed().as_secs_f64()
     );
     Ok(())
@@ -1870,6 +1905,8 @@ struct Options {
     query: Option<String>,
     query_file: Option<String>,
     update: Option<String>,
+    drop_graph: Option<String>,
+    drop_batch: Option<usize>,
     update_file: Option<String>,
     default_graphs: Vec<String>,
     named_graphs: Vec<String>,
@@ -2001,6 +2038,8 @@ impl Options {
                 "--base" => o.base = Some(value(&mut i)?),
                 "--query" => o.query = Some(value(&mut i)?),
                 "--update" => o.update = Some(value(&mut i)?),
+                "--graph" => o.drop_graph = Some(value(&mut i)?),
+                "--batch" => o.drop_batch = Some(value(&mut i)?.parse()?),
                 "--update-file" => o.update_file = Some(value(&mut i)?),
                 "--default-graph" => o.default_graphs.push(value(&mut i)?),
                 "--named-graph" => o.named_graphs.push(value(&mut i)?),
