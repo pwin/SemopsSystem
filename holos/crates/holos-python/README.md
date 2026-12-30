@@ -100,7 +100,9 @@ dict key; a `Literal` is equal only to the same literal. A subject or predicate 
 `load` loads a file. `holosdb.prefixes("ontology.ttl")` (or `prefixes_text(turtle)`) gives the
 prefixes a document declares, which a store does not keep, in the order it first declares
 them, and `store.serialize(prefixes={"ex": EX})` (or `dump(..., prefixes=...)`) writes them
-back, sorted by name, as the Turtle and TriG writers always write them.
+back, sorted by name, as the Turtle and TriG writers always write them. With `pretty=True`
+Turtle and TriG are laid out for people to read: a blank node used once is written in place
+as `[ ... ]`, and a list as `( ... )`. The graph read back is the same.
 
 `holosdb.parse("ontology.ttl")` (or `parse_text(turtle)`) reads a document without a store, as
 `{"quads": [...], "prefixes": {...}, "errors": [...]}`. The quads come in the order the

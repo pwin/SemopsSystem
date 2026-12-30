@@ -102,6 +102,15 @@ export interface QuadLike {
 }
 /** `{prefix: namespace}`. */
 export type Prefixes = Record<string, string>;
+/** How `serialize` lays a document out. */
+export interface SerializeOptions {
+  /**
+   * Lay Turtle and TriG out for people to read: a blank node used once is written in place
+   * as `[ … ]`, and a well-formed list as `( … )`. The graph read back is the same. Other
+   * formats ignore it.
+   */
+  pretty?: boolean;
+}
 /** One syntax error `parse` found. Lines and columns count from zero, as editors count them. */
 export interface ParseError {
   message: string;

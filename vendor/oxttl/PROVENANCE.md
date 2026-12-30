@@ -1,7 +1,7 @@
 # Provenance
 
 This is **oxttl 0.2.5** from the [Oxigraph](https://github.com/oxigraph/oxigraph) project, as
-published on [crates.io](https://crates.io/crates/oxttl/0.2.5), with the four changes below.
+published on [crates.io](https://crates.io/crates/oxttl/0.2.5), with the five changes below.
 The workspace `Cargo.toml` puts it in place of the registry crate with `[patch.crates-io]`,
 so `oxrdfio` and every crate here resolve this copy.
 
@@ -28,7 +28,7 @@ clippy warning in a member. And `[lints.rust]` allows `unfulfilled_lint_expectat
 expect a warning the clippy this workspace uses no longer gives on public methods.
 
 It is a workspace member, as `vendor/oxsdatatypes` and `vendor/spareval` are, so that its own
-tests, upstream's and the twelve added, run here.
+tests, upstream's and the ones added here, run here.
 
 ## The changes
 
@@ -175,6 +175,28 @@ The tests are `semops_version_tests` at the end of `src/line_formats.rs` (which 
 `rdf-12` feature: `cargo test -p oxttl --features rdf-12`) and a case in `holos-engine`'s
 `document` tests.
 
+### Turtle and TriG nested for reading
+
+New: `src/pretty.rs`, declared in `src/lib.rs`. The changes are in `src/trig.rs` and `src/turtle.rs` (pwin/SemopsSystem#165).
+
+The problem: upstream's serializers stream, so every blank node gets a label, and a list comes out as its `rdf:first` and `rdf:rest` triples. A SHACL shape or an OWL restriction came out as labelled fragments. People read these files, and ottr_tooling's `shapes` command, the case that raised it, needed nesting to leave rdflib's writer.
+
+The change: `TriGSerializer::with_pretty` and `TurtleSerializer::with_pretty` lay the document out with nesting, as an option, so that nothing written without it changes.
+- **Buffering.** The low-level serializer holds the quads (`pretty`, `held`), and `finish` writes them through `pretty::write`.
+- **Nesting:**
+  - A blank node used once is written in place as `[ … ]`.
+  - A well-formed list is written as `( … )`, and `rdf:nil` as an object as `()`.
+- **Labels kept** for a blank node that:
+  - is used twice;
+  - names a graph;
+  - is inside a triple term;
+  - is described in another graph;
+  - is on a cycle.
+- **Same terms.** Terms are written by upstream's own `TurtleTerm` and `TurtlePredicate`, through constructors added for the module, so IRIs, prefixes and lexical forms are as without it.
+- **Prelude.** Upstream's prelude (`@base`, `@prefix`) moved into `write_prelude`, which both modes call.
+
+The tests are in `src/pretty.rs`: the layout, labels kept, a cycle, lists (well formed, malformed and empty), `TriG`, triple terms and lexical forms. Each also reads the output back and compares it with the input, canonicalised. `TriGSerializer::with_pretty`'s doc example is one more. `holos-engine`'s dump tests and the Python and wasm smoke tests cover the option through each surface.
+
 ## Updating
 
 Dropping this copy is right once an upstream release recovers this way. Before that, moving
@@ -186,7 +208,14 @@ trait implementation), the line-jump check at the wrapper's start and the flag s
 stack's branch, and the test module. In `src/lexer.rs`: the three places in
 `recognize_string` and `line_jump_in_string`. In `src/line_formats.rs`: the
 `ExpectVersionSpecifier` state, its arm, the `VERSION` arm in `ExpectSubject`, and the test
-module. And the manifest's changes above.
+module. In `src/trig.rs`:
+- the `pretty` field, its initialiser and `with_pretty` on `TriGSerializer`;
+- `pretty` and `held` on `LowLevelTriGSerializer`, and their initialisers in `low_level`;
+- the branches at the top of `serialize_quad` and of `finish`;
+- `write_prelude`, which upstream's prelude moved into;
+- the constructors of `TurtleTerm` and `TurtlePredicate`, which became `pub(crate)`.
+
+In `src/turtle.rs`: `with_pretty`. Then copy `src/pretty.rs` over and declare it in `src/lib.rs`. And the manifest's changes above.
 
 `oxrdfio` pins `oxttl` to an exact version, so this copy's version has to be the one the
 locked `oxrdfio` asks for: `oxrdfio` 0.2.7 asks for `=0.2.5`. Otherwise cargo ignores the

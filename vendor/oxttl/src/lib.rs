@@ -10,6 +10,8 @@ mod line_formats;
 pub mod n3;
 pub mod nquads;
 pub mod ntriples;
+// Added in SemOps System: Turtle and TriG nested for reading (#165).
+mod pretty;
 mod terse;
 mod toolkit;
 pub mod trig;

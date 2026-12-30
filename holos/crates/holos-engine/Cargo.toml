@@ -16,6 +16,8 @@ holos-owl.workspace = true
 oxrdf.workspace = true
 oxiri = "0.2"
 oxrdfio.workspace = true
+# The vendored oxttl's nested Turtle and TriG (#165), which oxrdfio does not reach.
+oxttl = { path = "../../../vendor/oxttl", version = "0.2", features = ["rdf-12"] }
 oxrdfxml.workspace = true
 quick-xml.workspace = true
 spargebra.workspace = true
