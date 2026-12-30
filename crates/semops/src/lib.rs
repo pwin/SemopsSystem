@@ -303,6 +303,11 @@ enum Command {
         /// default, none, checks the asserted triples, as the Ontology Quality Suite does.
         #[arg(long, value_enum, default_value_t = InferenceArg::None)]
         inference: InferenceArg,
+        /// Run only this check, by id; repeatable. The others are not run at all, and are
+        /// listed on standard error as not asked for, so a run made in stages pays for each
+        /// check once. An id the registry does not have is an error.
+        #[arg(long = "check", value_name = "ID")]
+        checks: Vec<String>,
         /// A module catalogue (OASIS XML, as `semops closure catalog` writes it). In SARIF, a
         /// finding whose origin is a module version the catalogue maps to a file points at
         /// that file, where its focus node is written, rather than at the merged input.
@@ -508,6 +513,8 @@ struct Options {
     out: Option<PathBuf>,
     engine: run::Engine,
     inference: run::Inference,
+    /// The checks to run: every one when empty.
+    checks: Vec<String>,
     /// A module catalogue, for SARIF locations in the modules' own files.
     catalog: Option<PathBuf>,
     /// TARQL query files and folders, for TQL-001 to TQL-005.
@@ -1051,6 +1058,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
             stringency,
             engine,
             inference,
+            checks,
             catalog,
             out,
             list,
@@ -1070,6 +1078,7 @@ fn run_check(command: Command) -> Result<ExitCode> {
                     out,
                     engine: engine.into(),
                     inference: inference.into(),
+                    checks,
                     catalog,
                     queries,
                 },
@@ -1171,6 +1180,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         out,
         engine,
         inference,
+        checks,
         catalog,
         queries,
     } = options;
@@ -1227,10 +1237,22 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
     } else {
         None
     };
+    let selection = if checks.is_empty() {
+        run::Selection::all()
+    } else {
+        run::Selection::only(&checks, registry)?
+    };
     let mut report = if data.is_empty() {
         let entailed = run::infer(&triples, inference)?;
         triples.extend(entailed);
-        run::check_with(&triples, registry, &semops_checks::queries(), engine)?
+        run::check_selected(
+            &triples,
+            None,
+            registry,
+            &semops_checks::queries(),
+            engine,
+            &selection,
+        )?
     } else {
         let data_paths: Vec<&std::path::Path> = data.iter().map(PathBuf::as_path).collect();
         let (mut data_triples, data_origins) = run::load_with_origins(&data_paths)?;
@@ -1239,15 +1261,23 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
         // entail about it is what CNF-001 to CNF-005 compare.
         let both: Vec<_> = triples.iter().chain(&data_triples).cloned().collect();
         data_triples.extend(run::infer(&both, inference)?);
-        run::check_with_data(
+        run::check_selected(
             &triples,
-            &data_triples,
+            Some(&data_triples),
             registry,
             &semops_checks::queries(),
             engine,
+            &selection,
         )?
     };
-    if let Some(tarql) = tarql {
+    if let Some(mut tarql) = tarql {
+        if !selection.is_all() {
+            tarql.findings.retain(|f| {
+                f.check_id
+                    .as_deref()
+                    .is_some_and(|id| selection.includes(id))
+            });
+        }
         report.extend(tarql);
     }
     run::attribute(&mut report.findings, &origins);
@@ -1309,7 +1339,7 @@ fn check(files: &[PathBuf], data: &[PathBuf], options: Options) -> Result<ExitCo
 
     // What did not run, on standard error, so no format's report reads as every check's. One
     // line per reason; `--list` names the checks.
-    let skipped = run::not_run(registry, engine, given)?;
+    let skipped = run::not_run_selected(registry, engine, given, &selection)?;
     if !skipped.is_empty() {
         let total = registry.checks().len();
         eprintln!(

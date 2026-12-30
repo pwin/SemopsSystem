@@ -120,25 +120,79 @@ fn run_checks<'py>(
     origins: &run::Origins,
     engine_name: &str,
     severities: &Severities,
+    inference: &str,
+    checks: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let engine = engine(engine_name)?;
+    let inference = match inference {
+        "none" => run::Inference::None,
+        "rdfs" => run::Inference::Rdfs,
+        "owl-rl" => run::Inference::OwlRl,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "unknown inference {other:?}; expected \"none\", \"rdfs\" or \"owl-rl\""
+            )));
+        }
+    };
     let registry = semops_checks::Registry::builtin();
+    let selection = match checks {
+        None => run::Selection::all(),
+        Some(ids) => run::Selection::only(&ids, registry)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?,
+    };
     // The checks hold no Python objects, so other threads may run while they do.
     let mut outcome = py
         .detach(|| -> Result<Run, run::Error> {
-            let mut outcome = match data {
-                None => run::check_with(triples, registry, &semops_checks::queries(), engine),
-                Some(data) => {
-                    run::check_with_data(triples, data, registry, &semops_checks::queries(), engine)
-                }
-            }?;
-            if !queries.is_empty() {
-                outcome.extend(run::tarql::check(
+            // The TARQL checks read the asserted graph, as `semops check` runs them.
+            let tarql = if queries.is_empty() {
+                None
+            } else {
+                Some(run::tarql::check(
                     queries,
                     triples,
                     registry,
                     &semops_checks::queries(),
-                )?);
+                )?)
+            };
+            // A closure goes with what it is about, as `semops check --inference` adds it: with
+            // the graph, or, when data is given apart, with the data, since what the ontology's
+            // axioms entail about the data is what CNF-001 to CNF-005 compare.
+            let mut outcome = match data {
+                None => {
+                    let mut closed = triples.to_vec();
+                    closed.extend(run::infer(triples, inference)?);
+                    run::check_selected(
+                        &closed,
+                        None,
+                        registry,
+                        &semops_checks::queries(),
+                        engine,
+                        &selection,
+                    )
+                }
+                Some(data) => {
+                    let mut closed = data.to_vec();
+                    let both: Vec<Triple> = triples.iter().chain(data).cloned().collect();
+                    closed.extend(run::infer(&both, inference)?);
+                    run::check_selected(
+                        triples,
+                        Some(&closed),
+                        registry,
+                        &semops_checks::queries(),
+                        engine,
+                        &selection,
+                    )
+                }
+            }?;
+            if let Some(mut tarql) = tarql {
+                if !selection.is_all() {
+                    tarql.findings.retain(|f| {
+                        f.check_id
+                            .as_deref()
+                            .is_some_and(|id| selection.includes(id))
+                    });
+                }
+                outcome.extend(tarql);
             }
             Ok(outcome)
         })
@@ -164,8 +218,8 @@ fn run_checks<'py>(
         data: data.is_some(),
         queries: !queries.is_empty(),
     };
-    for (id, why) in
-        run::not_run(registry, engine, given).map_err(|e| PyValueError::new_err(e.to_string()))?
+    for (id, why) in run::not_run_selected(registry, engine, given, &selection)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?
     {
         let d = PyDict::new(py);
         d.set_item("check_id", id)?;
@@ -237,8 +291,17 @@ fn parse_text(
 /// check's own severity as `declared_severity`, and `severity_changes` lists each re-mapping
 /// (`check_id`, `declared`, `applied`, `findings`). An unknown check id or stage, or a level
 /// a policy file would not accept, is a `ValueError`.
+///
+/// `inference`, `"rdfs"` or `"owl-rl"`, adds that closure to the graph before the checks
+/// run, as `semops check --inference` does: with the data, when `data` is given. The default,
+/// `"none"`, checks what is asserted.
+///
+/// `checks`, a list of check ids, runs only those, as `semops check --check` does: the others
+/// are not run at all (not run and dropped), and are listed in `not_run` as not asked for. A
+/// caller that runs the checks in stages pays for each once. An id the registry does not
+/// have is a `ValueError`.
 #[pyfunction]
-#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None, queries = None))]
+#[pyo3(signature = (*paths, engine = "both", data = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None))]
 #[allow(clippy::too_many_arguments)]
 fn check<'py>(
     py: Python<'py>,
@@ -249,6 +312,8 @@ fn check<'py>(
     severity_policy: Option<&str>,
     stringency: Option<&str>,
     queries: Option<Vec<String>>,
+    inference: &str,
+    checks: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     if paths.is_empty() {
         return Err(PyValueError::new_err("check() needs at least one file"));
@@ -277,6 +342,8 @@ fn check<'py>(
         &origins,
         engine,
         &severities,
+        inference,
+        checks,
     )
 }
 
@@ -286,10 +353,10 @@ fn check<'py>(
 /// `data`, RDF text too (in `data_format`, or `format` when that is not given), is checked
 /// against the ontology `text` gives, as `check(..., data=[...])` checks files, so data held
 /// in memory needs no temporary file. `queries`, a dict of TARQL query texts by file name, is
-/// reviewed as `check(..., queries=[...])` reviews files. `severity`, `severity_policy` and
-/// `stringency` are as for `check`.
+/// reviewed as `check(..., queries=[...])` reviews files. `severity`, `severity_policy`,
+/// `stringency`, `inference` and `checks` are as for `check`.
 #[pyfunction]
-#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None, queries = None))]
+#[pyo3(signature = (text, format = "ttl", engine = "both", base = None, data = None, data_format = None, severity = None, severity_policy = None, stringency = None, queries = None, inference = "none", checks = None))]
 #[allow(clippy::too_many_arguments)]
 fn check_text<'py>(
     py: Python<'py>,
@@ -303,6 +370,8 @@ fn check_text<'py>(
     severity_policy: Option<&str>,
     stringency: Option<&str>,
     queries: Option<std::collections::BTreeMap<String, String>>,
+    inference: &str,
+    checks: Option<Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let severities = severities(severity, severity_policy, stringency)?;
     let (triples, mut origins) = parse_text(text, format, base)?;
@@ -327,6 +396,8 @@ fn check_text<'py>(
         &origins,
         engine,
         &severities,
+        inference,
+        checks,
     )
 }
 
