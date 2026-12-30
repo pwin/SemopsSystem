@@ -9,7 +9,7 @@ mod common;
 
 use common::*;
 use oxrdf::vocab::xsd;
-use oxrdf::{Graph, Literal};
+use oxrdf::{Graph, Literal, Term, Triple};
 use tarka::io::CsvOptions;
 
 /// (query, CSV, has a header row)
@@ -108,5 +108,39 @@ fn instances_expand_like_lutra() {
         let mut triples = Vec::new();
         tarka::expand_instances(&lib, &doc.instances, &mut triples).unwrap();
         assert_same(&read_graph(&fixture(expected)), &triples.into_iter().collect(), instances);
+    }
+}
+
+/// The graph with each literal of an XSD datatype it knows written in that datatype's canonical
+/// form, so that equal values are equal terms: `"250000.00"^^xsd:decimal` as `"250000"`.
+pub fn by_value(g: &Graph) -> Graph {
+    g.iter()
+        .map(|t| {
+            let t = t.into_owned();
+            Triple::new(t.subject, t.predicate, canonical_literal(t.object))
+        })
+        .collect()
+}
+
+fn canonical_literal(term: Term) -> Term {
+    use oxsdatatypes::{Boolean, Date, DateTime, Decimal, Double, Float, Integer, Time};
+    let Term::Literal(literal) = &term else {
+        return term;
+    };
+    let value = literal.value();
+    let canonical = match literal.datatype().as_str().strip_prefix("http://www.w3.org/2001/XMLSchema#") {
+        Some("decimal") => value.parse::<Decimal>().ok().map(|v| v.to_string()),
+        Some("integer") => value.parse::<Integer>().ok().map(|v| v.to_string()),
+        Some("boolean") => value.parse::<Boolean>().ok().map(|v| v.to_string()),
+        Some("double") => value.parse::<Double>().ok().map(|v| v.to_string()),
+        Some("float") => value.parse::<Float>().ok().map(|v| v.to_string()),
+        Some("dateTime") => value.parse::<DateTime>().ok().map(|v| v.to_string()),
+        Some("date") => value.parse::<Date>().ok().map(|v| v.to_string()),
+        Some("time") => value.parse::<Time>().ok().map(|v| v.to_string()),
+        _ => None,
+    };
+    match canonical {
+        Some(lexical) => Literal::new_typed_literal(lexical, literal.datatype().into_owned()).into(),
+        None => term,
     }
 }

@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use oxrdf::dataset::CanonicalizationAlgorithm;
-use oxrdf::{Graph, Literal, Term, Triple};
+use oxrdf::{Graph, Triple};
 use oxrdfio::{RdfFormat, RdfParser};
 use tarka::io::{CsvOptions, CsvSource};
 use tarka::ottr::{CompileOptions, Library};
@@ -31,40 +31,6 @@ pub fn read_graph(path: &Path) -> Graph {
             Triple::new(q.subject, q.predicate, q.object)
         })
         .collect()
-}
-
-/// The graph with each literal of an XSD datatype it knows written in that datatype's canonical
-/// form, so that equal values are equal terms: `"250000.00"^^xsd:decimal` as `"250000"`.
-pub fn by_value(g: &Graph) -> Graph {
-    g.iter()
-        .map(|t| {
-            let t = t.into_owned();
-            Triple::new(t.subject, t.predicate, canonical_literal(t.object))
-        })
-        .collect()
-}
-
-fn canonical_literal(term: Term) -> Term {
-    use oxsdatatypes::{Boolean, Date, DateTime, Decimal, Double, Float, Integer, Time};
-    let Term::Literal(literal) = &term else {
-        return term;
-    };
-    let value = literal.value();
-    let canonical = match literal.datatype().as_str().strip_prefix("http://www.w3.org/2001/XMLSchema#") {
-        Some("decimal") => value.parse::<Decimal>().ok().map(|v| v.to_string()),
-        Some("integer") => value.parse::<Integer>().ok().map(|v| v.to_string()),
-        Some("boolean") => value.parse::<Boolean>().ok().map(|v| v.to_string()),
-        Some("double") => value.parse::<Double>().ok().map(|v| v.to_string()),
-        Some("float") => value.parse::<Float>().ok().map(|v| v.to_string()),
-        Some("dateTime") => value.parse::<DateTime>().ok().map(|v| v.to_string()),
-        Some("date") => value.parse::<Date>().ok().map(|v| v.to_string()),
-        Some("time") => value.parse::<Time>().ok().map(|v| v.to_string()),
-        _ => None,
-    };
-    match canonical {
-        Some(lexical) => Literal::new_typed_literal(lexical, literal.datatype().into_owned()).into(),
-        None => term,
-    }
 }
 
 fn canonical(g: &Graph) -> Graph {
