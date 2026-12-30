@@ -3,7 +3,15 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.39.0, 30 December 2026
+
+This release has what the Ontology Quality Suite needs to run its checks through `so.check`
+rather than through a runner of its own (#177):
+- a run can choose its checks, and the others are not run at all;
+- a project's own registry, queries and shapes can take the place of the embedded ones;
+- Python gets `inference=`.
+
+Nothing a run gave before changes: every new parameter defaults to what it did.
 
 - **A run of chosen checks, a project's own checks, and inference from Python (#177).** For the Ontology Quality Suite to run its checks through `so.check`, in its stages:
   - `checks=["LOG-001", ...]` on Python's `check` and `check_text`, and `--check ID` (repeatable) on `semops check`, run only those checks. The others are not run at all, not run and dropped: the portable queries are not evaluated, and a native check (the OWL 2 RL closure, the OWL 2 reasoning, the profiles, the literal, vocabulary and conformance checks) runs only when one of its ids is chosen. They are listed in `not_run`, and on standard error, as not asked for. An unknown id is an error.
