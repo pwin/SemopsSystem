@@ -17,6 +17,9 @@ and `tarka/`, for their history before the workspace.
     - The command, Python and WebAssembly all run the same code: `semops_checks::diff::compare`, and `semops_checks::repair::repair_document`, which moved out of the command.
     - `Ontology::from_texts` reads an ontology set from memory.
     - `semops repair` now says when a document is rewritten because it isn't Turtle, rather than saying a repair removed triples.
+- **Python, two gaps the consumers met:**
+  - `Store.remove(subject, predicate, object, graph=None)` removes one quad, taking its terms as `add` takes them. A SPARQL update can't do that for a blank node, since it can't name one.
+  - `check_text(text, format)` takes the format names `holos` takes (`turtle`, `ntriples`, `nquads`, `rdfxml`, `json-ld`), beside the extensions and media types it took. `"turtle"` used to be refused.
 
 ## 0.37.2, 29 December 2026
 

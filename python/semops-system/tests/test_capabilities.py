@@ -558,3 +558,10 @@ def test_repair_returns_the_repaired_document_and_writes_nothing():
     assert {r["check_id"] for r in so.repair(shop, checks=[one])["repairs"]} == {one}
     with pytest.raises(ValueError):
         so.repair(shop, redundant_equivalence_policy="neither")
+
+
+def test_check_text_takes_the_format_names_holos_takes():
+    # Valid as Turtle and as N-Triples alike.
+    text = "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .\n"
+    for name in ("turtle", "ttl", "ntriples", "nt", "text/turtle"):
+        assert "findings" in so.check_text(text, name), name

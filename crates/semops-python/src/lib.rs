@@ -183,9 +183,26 @@ fn parse_text(
     format: &str,
     base: Option<&str>,
 ) -> PyResult<(Vec<Triple>, run::Origins)> {
-    let rdf_format = oxrdfio::RdfFormat::from_extension(format)
+    // The names `holos` takes (`turtle`, `ntriples`, ...) as well as extensions and media
+    // types, so `check_text(text, "turtle")` works as `Store.load_text(text, format="turtle")`.
+    let named = match format.to_ascii_lowercase().as_str() {
+        "turtle" => Some(oxrdfio::RdfFormat::Turtle),
+        "ntriples" | "n-triples" => Some(oxrdfio::RdfFormat::NTriples),
+        "nquads" | "n-quads" => Some(oxrdfio::RdfFormat::NQuads),
+        "rdfxml" => Some(oxrdfio::RdfFormat::RdfXml),
+        "json-ld" => Some(oxrdfio::RdfFormat::JsonLd {
+            profile: oxrdfio::JsonLdProfileSet::empty(),
+        }),
+        _ => None,
+    };
+    let rdf_format = named
+        .or_else(|| oxrdfio::RdfFormat::from_extension(format))
         .or_else(|| oxrdfio::RdfFormat::from_media_type(format))
-        .ok_or_else(|| PyValueError::new_err(format!("unknown RDF format {format:?}")))?;
+        .ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "unknown RDF format {format:?}; expected turtle, ntriples, trig, nquads, rdfxml,                  n3 or jsonld, or an extension or media type"
+            ))
+        })?;
     run::origins::parse_with_origins(text.as_bytes(), rdf_format, base)
         .map_err(|e| PyValueError::new_err(e.to_string()))
 }
