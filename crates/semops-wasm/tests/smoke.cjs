@@ -137,6 +137,15 @@ test('parse, serialize and the Store graph API are this package\'s too', () => {
   assert.strictEqual(errors.length, 0);
   const text = semops.serialize(quads, 'turtle', prefixes);
   assert.ok(text.includes('ex:inkwell'), text);
+  // Nested for reading (#165): a blank node used once in place, a list as a list.
+  const nested = semops.parse('@prefix ex: <https://example.org/> . ex:s ex:p [ ex:q ( 1 2 ) ] .', 'turtle', undefined);
+  const pretty = semops.serialize(nested.quads, 'turtle', nested.prefixes, { pretty: true });
+  assert.ok(pretty.includes('ex:s ex:p [ ex:q ( 1 2 ) ] .'), pretty);
+  assert.ok(!semops.serialize(nested.quads, 'turtle', nested.prefixes).includes('[ ex:q'), 'the default is unchanged');
+  const nestedStore = new semops.Store();
+  nestedStore.addAll(nested.quads);
+  assert.ok(nestedStore.serialize('turtle', nested.prefixes, { pretty: true }).includes('( 1 2 )'));
+  nestedStore.free();
   const store = new semops.Store();
   assert.strictEqual(store.addAll(quads), 4);
   const shops = store.subjects(undefined, { termType: 'NamedNode', value: 'https://example.org/Shop' }, undefined);

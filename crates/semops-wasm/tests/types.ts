@@ -39,6 +39,8 @@ const objects: Term[] = matched.map((q) => q.object);
 const result: QueryResult = store.query("ASK {}", undefined);
 const entailed: EntailReport = store.entail("owl-rl", undefined, undefined);
 const text: string = serialize(matched, "nquads", undefined);
+const pretty: string = serialize(matched, "turtle", { ex: "urn:ex:" }, { pretty: true });
+const prettyStore: string = store.serialize("turtle", undefined, { pretty: true });
 const sse: string = sparqlAlgebra("SELECT * WHERE { ?s ?p ?o }", undefined);
 
 // The quality checks.

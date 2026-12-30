@@ -3,6 +3,18 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **Turtle and TriG laid out for people to read, as an option (#165).**
+  - Where nothing else uses a blank node, it is written in place as `[ … ]`.
+  - A well-formed list is written as `( … )`.
+  - The graph read back is the same, and every term is written as before.
+  - It is off by default, so no existing output changes. Switch it on with:
+    - `pretty=True` on Python's `Store.serialize` and `Store.dump`;
+    - `{ pretty: true }` as `serialize`'s new last argument in semops-wasm and holos-wasm, on the rdf-js function and the Store's method. Code that passes three arguments still type-checks.
+    - `--pretty` on `holos dump` and `semops dump`.
+  - It is in the vendored oxttl's `TriGSerializer` and `TurtleSerializer` (`with_pretty`), and `holos_engine::dump::QuadWriter` sets up every document, so each surface lays out alike.
+
 ## 0.37.2, 29 December 2026
 
 REA-022 only where something is undecided (#159). `semops check` reported it, "left undecided

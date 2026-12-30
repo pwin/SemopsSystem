@@ -753,6 +753,8 @@ impl<'a> Iterator for TriGPrefixesIter<'a> {
 pub struct TriGSerializer {
     base_iri: Option<Iri<String>>,
     prefixes: BTreeMap<String, String>,
+    /// Added in SemOps System: the nested layout (`with_pretty`).
+    pretty: bool,
 }
 
 impl TriGSerializer {
@@ -762,7 +764,44 @@ impl TriGSerializer {
         Self {
             base_iri: None,
             prefixes: BTreeMap::new(),
+            pretty: false,
         }
+    }
+
+    /// Added in SemOps System. Lays the document out for people to read: a blank node used
+    /// once is written in place as `[ … ]`, and a well-formed list as `( … )`
+    /// (pwin/SemopsSystem#165).
+    ///
+    /// The terms are written as without it, and the graph read back is the same. The
+    /// serializer then holds the document until `finish`, since whether a blank node can be
+    /// nested depends on every other use of it.
+    ///
+    /// ```
+    /// use oxrdf::{BlankNode, NamedNodeRef, QuadRef, GraphNameRef};
+    /// use oxttl::TriGSerializer;
+    ///
+    /// let shape = NamedNodeRef::new("http://example.com/S")?;
+    /// let property = NamedNodeRef::new("http://www.w3.org/ns/shacl#property")?;
+    /// let path = NamedNodeRef::new("http://www.w3.org/ns/shacl#path")?;
+    /// let name = NamedNodeRef::new("http://example.com/name")?;
+    /// let p = BlankNode::new("p")?;
+    /// let mut serializer = TriGSerializer::new()
+    ///     .with_prefix("sh", "http://www.w3.org/ns/shacl#")?
+    ///     .with_prefix("ex", "http://example.com/")?
+    ///     .with_pretty()
+    ///     .for_writer(Vec::new());
+    /// serializer.serialize_quad(QuadRef::new(shape, property, p.as_ref(), GraphNameRef::DefaultGraph))?;
+    /// serializer.serialize_quad(QuadRef::new(p.as_ref(), path, name, GraphNameRef::DefaultGraph))?;
+    /// assert_eq!(
+    ///     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix ex: <http://example.com/> .\nex:S sh:property [ sh:path ex:name ] .\n",
+    ///     String::from_utf8(serializer.finish()?)?
+    /// );
+    /// # Result::<_, Box<dyn std::error::Error>>::Ok(())
+    /// ```
+    #[inline]
+    pub fn with_pretty(mut self) -> Self {
+        self.pretty = true;
+        self
     }
 
     #[inline]
@@ -912,6 +951,8 @@ impl TriGSerializer {
             prelude_written: false,
             current_graph_name: GraphName::DefaultGraph,
             current_subject_predicate: None,
+            pretty: self.pretty,
+            held: Vec::new(),
         }
     }
 }
@@ -1050,6 +1091,11 @@ pub struct LowLevelTriGSerializer {
     prelude_written: bool,
     current_graph_name: GraphName,
     current_subject_predicate: Option<(NamedOrBlankNode, NamedNode)>,
+    /// Added in SemOps System: whether to lay the document out with nesting (see
+    /// [`TriGSerializer::with_pretty`]).
+    pretty: bool,
+    /// What the nested layout holds until `finish`.
+    held: Vec<Quad>,
 }
 
 impl LowLevelTriGSerializer {
@@ -1059,19 +1105,12 @@ impl LowLevelTriGSerializer {
         q: impl Into<QuadRef<'a>>,
         mut writer: impl Write,
     ) -> io::Result<()> {
-        if !self.prelude_written {
-            self.prelude_written = true;
-            if let Some(base_iri) = &self.base_iri {
-                writeln!(writer, "@base <{base_iri}> .")?;
-            }
-            for (prefix_name, prefix_iri) in &self.prefixes {
-                writeln!(
-                    writer,
-                    "@prefix {prefix_name}: <{}> .",
-                    relative_iri(prefix_iri, &self.base_iri)
-                )?;
-            }
+        // Added in SemOps System: the nested layout holds the document until `finish`.
+        if self.pretty {
+            self.held.push(q.into().into_owned());
+            return Ok(());
         }
+        self.write_prelude(&mut writer)?;
         let q = q.into();
         if q.graph_name == self.current_graph_name.as_ref() {
             if let Some((current_subject, current_predicate)) =
@@ -1172,8 +1211,36 @@ impl LowLevelTriGSerializer {
         }
     }
 
+    /// Added in SemOps System, from upstream's start of `serialize_quad`: the `@base` and
+    /// `@prefix` lines, once, before the first statement.
+    fn write_prelude(&mut self, mut writer: impl Write) -> io::Result<()> {
+        if !self.prelude_written {
+            self.prelude_written = true;
+            if let Some(base_iri) = &self.base_iri {
+                writeln!(writer, "@base <{base_iri}> .")?;
+            }
+            for (prefix_name, prefix_iri) in &self.prefixes {
+                writeln!(
+                    writer,
+                    "@prefix {prefix_name}: <{}> .",
+                    relative_iri(prefix_iri, &self.base_iri)
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// Finishes to write the file.
     pub fn finish(&mut self, mut writer: impl Write) -> io::Result<()> {
+        // Added in SemOps System: the nested layout writes everything here.
+        if self.pretty {
+            let held = std::mem::take(&mut self.held);
+            if !held.is_empty() {
+                self.write_prelude(&mut writer)?;
+                crate::pretty::write(&held, &self.prefixes, &self.base_iri, &mut writer)?;
+            }
+            return Ok(());
+        }
         if self.current_subject_predicate.is_some() {
             writeln!(writer, " .")?;
         }
@@ -1184,10 +1251,26 @@ impl LowLevelTriGSerializer {
     }
 }
 
-struct TurtlePredicate<'a> {
+pub(crate) struct TurtlePredicate<'a> {
     named_node: NamedNodeRef<'a>,
     prefixes: &'a Vec<(String, String)>,
     base_iri: &'a Option<Iri<String>>,
+}
+
+impl<'a> TurtlePredicate<'a> {
+    /// Added in SemOps System: a predicate as the writer writes it, for the nested layout
+    /// (`crate::pretty`).
+    pub(crate) fn new(
+        named_node: NamedNodeRef<'a>,
+        prefixes: &'a Vec<(String, String)>,
+        base_iri: &'a Option<Iri<String>>,
+    ) -> Self {
+        Self {
+            named_node,
+            prefixes,
+            base_iri,
+        }
+    }
 }
 
 impl fmt::Display for TurtlePredicate<'_> {
@@ -1205,10 +1288,26 @@ impl fmt::Display for TurtlePredicate<'_> {
     }
 }
 
-struct TurtleTerm<'a> {
+pub(crate) struct TurtleTerm<'a> {
     term: TermRef<'a>,
     prefixes: &'a Vec<(String, String)>,
     base_iri: &'a Option<Iri<String>>,
+}
+
+impl<'a> TurtleTerm<'a> {
+    /// Added in SemOps System: a term as the writer writes it, for the nested layout
+    /// (`crate::pretty`).
+    pub(crate) fn new(
+        term: TermRef<'a>,
+        prefixes: &'a Vec<(String, String)>,
+        base_iri: &'a Option<Iri<String>>,
+    ) -> Self {
+        Self {
+            term,
+            prefixes,
+            base_iri,
+        }
+    }
 }
 
 impl fmt::Display for TurtleTerm<'_> {

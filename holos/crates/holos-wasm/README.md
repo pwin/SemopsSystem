@@ -138,6 +138,7 @@ const { parse, serialize, sparqlAlgebra, Store } = require('holos-wasm-node');
 const { quads, prefixes, errors } = parse(text, 'turtle', baseIri);
 
 serialize(quads, 'turtle', { ex: 'https://example.org/' });   // a document, prefixed
+serialize(quads, 'turtle', prefixes, { pretty: true });        // nested: [ … ] and ( … )
 
 // A query's algebra in SSE, the notation Jena introduced: what the query means, where
 // Store.explain() says how the engine ran it. An update is written too.

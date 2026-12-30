@@ -249,7 +249,8 @@ ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 # without a word; and inside a TriG graph block, the statements after an error were read
 # into the default graph. And a short string left open now ends at its line: upstream let it
 # swallow the rest of the document. And N-Triples and N-Quads read RDF 1.2's `VERSION`
-# directive, which upstream refused. See vendor/oxttl/PROVENANCE.md.
+# directive, which upstream refused. And Turtle and TriG can be written nested for people to
+# read, as an option (#165). See vendor/oxttl/PROVENANCE.md.
 [patch.crates-io]
 oxsdatatypes = { path = "vendor/oxsdatatypes" }
 oxttl = { path = "vendor/oxttl" }

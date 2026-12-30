@@ -16,11 +16,11 @@
 use crate::view::DatasetView;
 use crate::{Engine, EngineError};
 use flate2::write::GzEncoder;
-use oxrdf::{GraphName, NamedOrBlankNode, Quad, Term};
-use oxrdfio::{RdfFormat, RdfSerializer};
+use oxrdf::{GraphName, NamedOrBlankNode, Quad, QuadRef, Term};
+use oxrdfio::{RdfFormat, RdfSerializer, WriterQuadSerializer};
 use spareval::QueryResults;
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 /// The default graph and the named graphs together. A plain `?s ?p ?o` would silently omit
@@ -73,6 +73,24 @@ pub fn write_prefixed<W: Write>(
     view: &DatasetView<'_>,
     format: RdfFormat,
     prefixes: &[(String, String)],
+    writer: W,
+) -> Result<(u64, W), EngineError> {
+    write_with(view, format, prefixes, false, writer)
+}
+
+/// [`write_prefixed`], laying Turtle and `TriG` out for people to read when `pretty`: a blank
+/// node used once is written in place as `[ … ]`, and a well-formed list as `( … )`
+/// (pwin/SemopsSystem#165). Other formats ignore it. The graph read back is the same either
+/// way; only the layout differs, and a pretty document is held until its end is written.
+///
+/// # Errors
+///
+/// As [`write_prefixed`].
+pub fn write_with<W: Write>(
+    view: &DatasetView<'_>,
+    format: RdfFormat,
+    prefixes: &[(String, String)],
+    pretty: bool,
     mut writer: W,
 ) -> Result<(u64, W), EngineError> {
     // A dump streams, so whether it will hold a triple term is asked first. Only for the
@@ -92,13 +110,7 @@ pub fn write_prefixed<W: Write>(
         ));
     };
 
-    let mut serializer = RdfSerializer::from_format(format);
-    for (prefix, namespace) in prefixes {
-        serializer = serializer.with_prefix(prefix, namespace).map_err(|e| {
-            EngineError::BadRequest(format!("prefix {prefix}: <{namespace}> is not an IRI: {e}"))
-        })?;
-    }
-    let mut serializer = serializer.for_writer(writer);
+    let mut serializer = QuadWriter::new(format, prefixes, pretty, writer)?;
     let mut written = 0_u64;
     for solution in solutions {
         let solution = solution?;
@@ -128,7 +140,7 @@ pub fn write_prefixed<W: Write>(
             object: o.clone(),
             graph_name,
         };
-        serializer.serialize_quad(quad.as_ref()).map_err(|e| {
+        serializer.quad(quad.as_ref()).map_err(|e| {
             // oxrdfio's own message says what is wrong but not what to do about it, and these
             // are the failures a caller will actually hit.
             match why_not(format, quad.as_ref()) {
@@ -139,6 +151,95 @@ pub fn write_prefixed<W: Write>(
         written += 1;
     }
     Ok((written, serializer.finish()?))
+}
+
+/// A writer of quads in one format, with prefixes where the format has them, and Turtle and
+/// `TriG` nested for reading when asked (see [`write_with`]).
+///
+/// The one place a document is set up, so the dump, Python's `serialize`, and the
+/// WebAssembly `serialize` of rdf-js quads lay a document out alike.
+pub struct QuadWriter<W: Write>(Sink<W>);
+
+enum Sink<W: Write> {
+    Any(WriterQuadSerializer<W>),
+    Turtle(oxttl::turtle::WriterTurtleSerializer<W>),
+    TriG(oxttl::trig::WriterTriGSerializer<W>),
+}
+
+impl<W: Write> QuadWriter<W> {
+    /// Starts a document in `format`, declaring `prefixes`.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::BadRequest`] for a namespace that is not an IRI.
+    pub fn new(
+        format: RdfFormat,
+        prefixes: &[(String, String)],
+        pretty: bool,
+        writer: W,
+    ) -> Result<Self, EngineError> {
+        let bad = |prefix: &str, namespace: &str, e: &dyn std::fmt::Display| {
+            EngineError::BadRequest(format!("prefix {prefix}: <{namespace}> is not an IRI: {e}"))
+        };
+        if pretty && matches!(format, RdfFormat::Turtle | RdfFormat::TriG) {
+            let mut trig = oxttl::TriGSerializer::new().with_pretty();
+            let mut turtle = oxttl::TurtleSerializer::new().with_pretty();
+            for (prefix, namespace) in prefixes {
+                if format == RdfFormat::Turtle {
+                    turtle = turtle
+                        .with_prefix(prefix, namespace)
+                        .map_err(|e| bad(prefix, namespace, &e))?;
+                } else {
+                    trig = trig
+                        .with_prefix(prefix, namespace)
+                        .map_err(|e| bad(prefix, namespace, &e))?;
+                }
+            }
+            return Ok(Self(if format == RdfFormat::Turtle {
+                Sink::Turtle(turtle.for_writer(writer))
+            } else {
+                Sink::TriG(trig.for_writer(writer))
+            }));
+        }
+        let mut serializer = RdfSerializer::from_format(format);
+        for (prefix, namespace) in prefixes {
+            serializer = serializer
+                .with_prefix(prefix, namespace)
+                .map_err(|e| bad(prefix, namespace, &e))?;
+        }
+        Ok(Self(Sink::Any(serializer.for_writer(writer))))
+    }
+
+    /// Writes one quad. Turtle has no graph names, so a quad in a named graph is refused there,
+    /// as the streaming writer refuses it; [`why_not`] says what to use instead.
+    ///
+    /// # Errors
+    ///
+    /// When writing fails, or the format cannot carry the quad.
+    pub fn quad(&mut self, quad: QuadRef<'_>) -> io::Result<()> {
+        match &mut self.0 {
+            Sink::Any(s) => s.serialize_quad(quad),
+            Sink::TriG(s) => s.serialize_quad(quad),
+            Sink::Turtle(s) if quad.graph_name.is_default_graph() => s.serialize_triple(quad),
+            Sink::Turtle(_) => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Turtle cannot hold a named graph",
+            )),
+        }
+    }
+
+    /// Ends the document and returns the writer.
+    ///
+    /// # Errors
+    ///
+    /// When writing fails.
+    pub fn finish(self) -> io::Result<W> {
+        match self.0 {
+            Sink::Any(s) => s.finish(),
+            Sink::Turtle(s) => s.finish(),
+            Sink::TriG(s) => s.finish(),
+        }
+    }
 }
 
 /// What `format` cannot carry in `quad`, said so that the reader knows what to use instead,
@@ -201,6 +302,22 @@ pub fn to_file_prefixed(
     format: Option<RdfFormat>,
     prefixes: &[(String, String)],
 ) -> Result<u64, EngineError> {
+    to_file_with(view, path, format, prefixes, false)
+}
+
+/// [`to_file_prefixed`], laying Turtle and `TriG` out for people to read when `pretty` (see
+/// [`write_with`]).
+///
+/// # Errors
+///
+/// As [`to_file_prefixed`].
+pub fn to_file_with(
+    view: &DatasetView<'_>,
+    path: &Path,
+    format: Option<RdfFormat>,
+    prefixes: &[(String, String)],
+    pretty: bool,
+) -> Result<u64, EngineError> {
     let format = match format {
         Some(format) => format,
         None => crate::source::format_for_path(path).ok_or_else(|| {
@@ -218,6 +335,7 @@ pub fn to_file_prefixed(
         crate::source::is_compressed(path),
         format,
         prefixes,
+        pretty,
     )
     .and_then(|written| {
         std::fs::rename(&partial, path)?;
@@ -235,13 +353,15 @@ fn write_file(
     compressed: bool,
     format: RdfFormat,
     prefixes: &[(String, String)],
+    pretty: bool,
 ) -> Result<u64, EngineError> {
     let file = BufWriter::new(File::create(partial)?);
     if compressed {
-        let (written, encoder) = write_prefixed(
+        let (written, encoder) = write_with(
             view,
             format,
             prefixes,
+            pretty,
             GzEncoder::new(file, flate2::Compression::default()),
         )?;
         encoder
@@ -251,7 +371,7 @@ fn write_file(
             .sync_all()?;
         Ok(written)
     } else {
-        let (written, file) = write_prefixed(view, format, prefixes, file)?;
+        let (written, file) = write_with(view, format, prefixes, pretty, file)?;
         file.into_inner()
             .map_err(std::io::IntoInnerError::into_error)?
             .sync_all()?;
@@ -338,6 +458,34 @@ mod tests {
         for format in [RdfFormat::Turtle, RdfFormat::NTriples, RdfFormat::TriG] {
             assert!(write(&view, format, Vec::new()).is_ok(), "{format:?}");
         }
+    }
+
+    #[test]
+    fn a_pretty_dump_nests_and_reads_back_the_same() {
+        let data = "<urn:s> <urn:p> _:b . _:b <urn:q> _:l .                     _:l <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> \"x\" .                     _:l <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest>                     <http://www.w3.org/1999/02/22-rdf-syntax-ns#nil> .";
+        let mut engine = crate::Engine::new();
+        engine
+            .bulk_load(data.as_bytes(), RdfFormat::Turtle, None)
+            .expect("load");
+        let session = Session::unrestricted(engine.store()).expect("session");
+        let view = engine.view(&session);
+        let prefixes = [("ex".to_owned(), "urn:".to_owned())];
+        for format in [RdfFormat::Turtle, RdfFormat::TriG] {
+            let (written, bytes) =
+                write_with(&view, format, &prefixes, true, Vec::new()).expect("dump");
+            let text = String::from_utf8(bytes).expect("UTF-8");
+            assert_eq!(written, 4);
+            assert!(text.contains("[ ex:q ( \"x\" ) ]"), "{text}");
+            let mut back = crate::Engine::new();
+            back.bulk_load(text.as_bytes(), format, None)
+                .expect("reads back");
+            assert_eq!(back.store().len(), 4, "{text}");
+        }
+        // N-Triples has no layout to change.
+        let (_, plain) = write(&view, RdfFormat::NTriples, Vec::new()).expect("dump");
+        let (_, pretty) =
+            write_with(&view, RdfFormat::NTriples, &[], true, Vec::new()).expect("dump");
+        assert_eq!(plain, pretty);
     }
 
     fn dump(data: &str, format: RdfFormat) -> String {

@@ -132,6 +132,7 @@ class Store:
         prefixes: dict[str, str] | None = None,
         principal: Principal | None = None,
         policy: Policy | None = None,
+        pretty: bool = False,
     ) -> int: ...
     def serialize(
         self,
@@ -141,6 +142,7 @@ class Store:
         principal: Principal | None = None,
         policy: Policy | None = None,
         canonical: bool = False,
+        pretty: bool = False,
     ) -> str: ...
     def canonical_hash(
         self,

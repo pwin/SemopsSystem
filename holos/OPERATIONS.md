@@ -399,6 +399,7 @@ point of it. It defaults to N-Quads, the only line-based format that carries the
 ```sh
 holos dump --store ./var/store                       # N-Quads
 holos dump --store ./var/store --format trig         # or nt, ttl, rdf, jsonld
+holos dump --store ./var/store --format ttl --pretty # Turtle nested for reading: [ … ], ( … )
 ```
 
 Dumping a quad store as N-Triples silently flattens named graphs into one, so the format

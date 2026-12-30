@@ -772,8 +772,13 @@ impl PyStore {
     /// into place when finished, so an earlier backup at the same path survives a failure.
     /// With `principal` and `policy` it writes what that principal may read, as `query` does.
     /// `prefixes`, `{prefix: namespace}`, are declared in a format that has prefixes (Turtle,
-    /// TriG) and used to write names short.
-    #[pyo3(signature = (path, *, format=None, prefixes=None, principal=None, policy=None))]
+    /// TriG) and used to write names short. `pretty=True` lays Turtle and TriG out for people
+    /// to read, as `serialize` does.
+    #[pyo3(signature = (path, *, format=None, prefixes=None, principal=None, policy=None, pretty=false))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "keyword arguments, as Python sees them"
+    )]
     fn dump(
         &self,
         py: Python<'_>,
@@ -782,6 +787,7 @@ impl PyStore {
         prefixes: Option<&Bound<'_, PyDict>>,
         principal: Option<PyPrincipal>,
         policy: Option<PyPolicy>,
+        pretty: bool,
     ) -> PyResult<u64> {
         let rdf_format = match format {
             Some(name) => format_by_name(name)?,
@@ -797,11 +803,12 @@ impl PyStore {
             let session = CoreSession::open(guard.store(), core_principal, core_policy)
                 .map_err(|e| PolicyError::new_err(e.to_string()))?;
             let view = guard.view(&session);
-            holos_engine::dump::to_file_prefixed(
+            holos_engine::dump::to_file_with(
                 &view,
                 Path::new(path),
                 Some(rdf_format),
                 &prefixes,
+                pretty,
             )
             .map_err(|e| match e {
                 holos_engine::EngineError::Io(io) => {
@@ -1028,7 +1035,15 @@ impl PyStore {
     /// one statement per line, sorted, the same text for the same dataset however it was
     /// loaded. It needs `format="nquads"`, and refuses a store with an RDF 1.2 triple term,
     /// which RDFC-1.0 does not define. `canonical_hash()` gives the text's hash.
-    #[pyo3(signature = (*, format="turtle", prefixes=None, principal=None, policy=None, canonical=false))]
+    ///
+    /// `pretty=True` lays Turtle and TriG out for people to read: a blank node used once is
+    /// written in place as `[ ... ]`, and a well-formed list as `( ... )`. The graph read back
+    /// is the same. Other formats ignore it.
+    #[pyo3(signature = (*, format="turtle", prefixes=None, principal=None, policy=None, canonical=false, pretty=false))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "keyword arguments, as Python sees them"
+    )]
     fn serialize(
         &self,
         py: Python<'_>,
@@ -1037,6 +1052,7 @@ impl PyStore {
         principal: Option<PyPrincipal>,
         policy: Option<PyPolicy>,
         canonical: bool,
+        pretty: bool,
     ) -> PyResult<String> {
         let rdf_format = format_by_name(format)?;
         if canonical {
@@ -1062,7 +1078,7 @@ impl PyStore {
                 .map_err(|e| PolicyError::new_err(e.to_string()))?;
             let view = guard.view(&session);
             let (_, bytes) =
-                holos_engine::dump::write_prefixed(&view, rdf_format, &prefixes, Vec::new())
+                holos_engine::dump::write_with(&view, rdf_format, &prefixes, pretty, Vec::new())
                     .map_err(|e| map_engine_error(&e))?;
             String::from_utf8(bytes).map_err(|e| HolosError::new_err(e.to_string()))
         })
