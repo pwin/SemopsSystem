@@ -62,7 +62,9 @@ moved keeps the check's own severity as `declared_severity`, and `severity_chang
 every re-mapping. `inference="rdfs"` or `"owl-rl"` adds that closure before the checks run,
 as `semops check --inference` does, and `checks=["LOG-001", ...]` runs only those checks, as
 `semops check --check` does: the rest are not run at all, and `not_run` lists them as not asked
-for. A run is a dict: `findings`, `failed` (the checks whose
+for. `registry=` (a `registry.json`), `shapes=` (a directory) and `sparql=` (a list of
+directories) put a project's own checks in place of the embedded ones, as the Ontology Quality
+Suite's `--registry`, `--shapes` and `--sparql-dir` do. A run is a dict: `findings`, `failed` (the checks whose
 query did not run) and `complete`, which is false when any did not.
 
 `so.holos.owl_profile(paths)` reads RDF files as one graph of OWL 2 axioms and says which of

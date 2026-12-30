@@ -270,7 +270,13 @@ pub fn check_with(
     queries: &[crate::Query],
     engine: Engine,
 ) -> Result<Run, Error> {
-    run_arms(triples, None, registry, queries, engine, &Selection::all())
+    let shapes = crate::builtin_shapes();
+    let arms = Arms {
+        registry,
+        queries,
+        shapes: &shapes,
+    };
+    run_arms(triples, None, &arms, engine, &Selection::all())
 }
 
 /// Which checks a run makes: every one, or only those named.
@@ -335,25 +341,29 @@ impl Selection {
 pub fn check_selected(
     triples: &[Triple],
     data: Option<&[Triple]>,
-    registry: &crate::Registry,
-    queries: &[crate::Query],
+    checks: &crate::Checks,
     engine: Engine,
     selection: &Selection,
 ) -> Result<Run, Error> {
+    let arms = Arms {
+        registry: &checks.registry,
+        queries: &checks.queries,
+        shapes: &checks.shapes,
+    };
     match data {
-        None => run_arms(triples, None, registry, queries, engine, selection),
+        None => run_arms(triples, None, &arms, engine, selection),
         Some(data) => {
             let both: Vec<Triple> = triples.iter().chain(data).cloned().collect();
-            run_arms(
-                &both,
-                Some((triples, data)),
-                registry,
-                queries,
-                engine,
-                selection,
-            )
+            run_arms(&both, Some((triples, data)), &arms, engine, selection)
         }
     }
+}
+
+/// What the arms run: a registry, its queries and its shapes.
+struct Arms<'a> {
+    registry: &'a crate::Registry,
+    queries: &'a [crate::Query],
+    shapes: &'a [crate::ShapesFile],
 }
 
 /// [`check_with`] over an ontology and data given apart: every check over the two together,
@@ -371,11 +381,16 @@ pub fn check_with_data(
     engine: Engine,
 ) -> Result<Run, Error> {
     let both: Vec<Triple> = ontology.iter().chain(data).cloned().collect();
+    let shapes = crate::builtin_shapes();
+    let arms = Arms {
+        registry,
+        queries,
+        shapes: &shapes,
+    };
     run_arms(
         &both,
         Some((ontology, data)),
-        registry,
-        queries,
+        &arms,
         engine,
         &Selection::all(),
     )
@@ -384,15 +399,19 @@ pub fn check_with_data(
 fn run_arms(
     triples: &[Triple],
     apart: Option<(&[Triple], &[Triple])>,
-    registry: &crate::Registry,
-    queries: &[crate::Query],
+    arms: &Arms<'_>,
     engine: Engine,
     selection: &Selection,
 ) -> Result<Run, Error> {
+    let (registry, queries) = (arms.registry, arms.queries);
+    // A native check runs when it is chosen and the registry has it: a project's own registry
+    // without REA-005 cannot report it, so the closure is not computed for it.
+    let wanted = |id: &str| selection.includes(id) && registry.get(id).is_some();
+    let any_wanted = |ids: &[&str]| ids.iter().any(|id| wanted(id));
     let shacl = if engine == Engine::Sparql {
         Vec::new()
     } else {
-        shacl::check(triples, registry)?
+        shacl::check_with_shapes(triples, registry, arms.shapes)?
     };
     let (sparql, mut outcomes) = if engine == Engine::Shacl {
         (Vec::new(), Vec::new())
@@ -401,24 +420,24 @@ fn run_arms(
     } else {
         let chosen: Vec<crate::Query> = queries
             .iter()
-            .filter(|q| selection.includes(q.id))
-            .copied()
+            .filter(|q| selection.includes(&q.id))
+            .cloned()
             .collect();
         portable(triples, registry, &chosen)?
     };
-    let literals = if selection.includes("DAT-001") {
+    let literals = if wanted("DAT-001") {
         merge::extract(&literal::check(triples), registry, literal::SOURCE)
     } else {
         Vec::new()
     };
-    let vocabulary = if selection.includes("VOC-001") {
+    let vocabulary = if wanted("VOC-001") {
         merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE)
     } else {
         Vec::new()
     };
     // A closure that cannot be computed leaves REA-005 and REA-006 unrun, which is reported
     // as a query that failed is: nothing found must not read as nothing wrong.
-    let reasoning = if !selection.any(&reasoning::IDS) {
+    let reasoning = if !any_wanted(&reasoning::IDS) {
         Vec::new()
     } else {
         match reasoning::check(triples) {
@@ -436,18 +455,18 @@ fn run_arms(
             }
         }
     };
-    let profiles = if selection.any(&profile::IDS) {
+    let profiles = if any_wanted(&profile::IDS) {
         merge::extract(&profile::check(triples), registry, profile::SOURCE)
     } else {
         Vec::new()
     };
-    let dl = if selection.any(&dl::IDS) {
+    let dl = if any_wanted(&dl::IDS) {
         merge::extract(&dl::check(triples), registry, dl::SOURCE)
     } else {
         Vec::new()
     };
     let conformance = match apart {
-        Some((o, d)) if selection.any(&conformance::IDS) => conformance::check(o, d),
+        Some((o, d)) if any_wanted(&conformance::IDS) => conformance::check(o, d),
         _ => Vec::new(),
     };
     let mut findings = merge::unify(vec![
@@ -598,23 +617,35 @@ impl Coverage {
 ///
 /// If the embedded shapes do not parse, which the tests rule out.
 pub fn coverage(registry: &crate::Registry) -> Result<Vec<Coverage>, Error> {
+    coverage_of(registry, &crate::queries(), &crate::builtin_shapes())
+}
+
+/// [`coverage`] for a registry with its own queries and shapes ([`crate::Checks`]).
+///
+/// # Errors
+///
+/// If a shapes file does not parse.
+pub fn coverage_of(
+    registry: &crate::Registry,
+    queries: &[crate::Query],
+    shapes_files: &[crate::ShapesFile],
+) -> Result<Vec<Coverage>, Error> {
     use std::collections::BTreeSet;
 
-    let queries = crate::queries();
     let portable: BTreeSet<&str> = queries
         .iter()
         .filter(|q| !q.subject_specific)
-        .map(|q| q.id)
+        .map(|q| q.id.as_str())
         .collect();
     let facts_graph: BTreeSet<&str> = queries
         .iter()
         .filter(|q| q.subject_specific)
-        .map(|q| q.id)
+        .map(|q| q.id.as_str())
         .collect();
 
     // Every node shape, and every property shape one holds, resolved as a finding from it
     // would be.
-    let graph = shapes_graph()?;
+    let graph = shacl::shapes_graph_of(shapes_files)?;
     let node_shape = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#NodeShape");
     let property = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#property");
     let shapes = graph
@@ -687,7 +718,10 @@ pub fn not_run(
     engine: Engine,
     given: Given,
 ) -> Result<Vec<(String, &'static str)>, Error> {
-    not_run_selected(registry, engine, given, &Selection::all())
+    Ok(coverage(registry)?
+        .into_iter()
+        .filter_map(|c| c.not_run_under(engine, given).map(|why| (c.id, why)))
+        .collect())
 }
 
 /// [`not_run`], and every check `selection` leaves out, which a run that chose its checks
@@ -697,20 +731,22 @@ pub fn not_run(
 ///
 /// As [`coverage`].
 pub fn not_run_selected(
-    registry: &crate::Registry,
+    checks: &crate::Checks,
     engine: Engine,
     given: Given,
     selection: &Selection,
 ) -> Result<Vec<(String, &'static str)>, Error> {
-    Ok(coverage(registry)?
-        .into_iter()
-        .filter_map(|c| {
-            if !selection.includes(&c.id) {
-                return Some((c.id, "is not among the checks asked for"));
-            }
-            c.not_run_under(engine, given).map(|why| (c.id, why))
-        })
-        .collect())
+    Ok(
+        coverage_of(&checks.registry, &checks.queries, &checks.shapes)?
+            .into_iter()
+            .filter_map(|c| {
+                if !selection.includes(&c.id) {
+                    return Some((c.id, "is not among the checks asked for"));
+                }
+                c.not_run_under(engine, given).map(|why| (c.id, why))
+            })
+            .collect(),
+    )
 }
 
 /// The portable arm: every query on HOLOS, its results as findings.
@@ -757,7 +793,7 @@ pub(crate) fn construct_all(
             error: None,
             triples: 0,
         };
-        match construct(&view, query.text) {
+        match construct(&view, &query.text) {
             // The blank nodes a template mints are relabelled per query, so two queries'
             // results can never share a node whatever labels the engine chose.
             Ok(triples) => {

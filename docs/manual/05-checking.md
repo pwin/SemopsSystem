@@ -164,6 +164,15 @@ run and dropped, so a run made in stages, as the Ontology Quality Suite makes th
 the closure and the OWL 2 reasoning once. They are listed on standard error as not asked for.
 An id the registry does not have is an error.
 
+A project's own checks take the place of the embedded ones with `--registry FILE` (a
+`registry.json`), `--shapes DIR` (the `*.ttl` directly in it) and `--sparql-dir DIR` (every
+`*.rq` under it, repeatable), any of the three alone, as the Ontology Quality Suite's options
+of the same names. A query names its check by `sh:sourceConstraintComponent`, a shape by its
+name or `oq:checkId`, as the embedded ones do. A check written both ways reports the same
+`sh:resultPath` from each, so that under `--engine both` the two results merge into one. The
+native checks (the closure, the OWL 2 reasoning, the profiles, the literal and vocabulary
+checks) run only when the registry has their ids.
+
 A run without `--data` or `--queries` leaves the checks that need them out. It says so on
 its standard error, whatever the format, so a report is not read as all 61 checks':
 

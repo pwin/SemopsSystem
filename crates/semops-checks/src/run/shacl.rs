@@ -26,8 +26,18 @@ use shacl::{TermId, TermStore, Vocab};
 ///
 /// If a shapes file does not parse, which the crate's tests rule out for the embedded ones.
 pub fn shapes_graph() -> Result<Graph, Error> {
+    shapes_graph_of(&crate::builtin_shapes())
+}
+
+/// The shapes `files` give, as one graph, each file's blank nodes its own: the embedded ones,
+/// or a project's own ([`crate::Checks`]).
+///
+/// # Errors
+///
+/// If a shapes file does not parse.
+pub fn shapes_graph_of(files: &[crate::ShapesFile]) -> Result<Graph, Error> {
     let mut graph = Graph::new();
-    for file in crate::shapes() {
+    for file in files {
         let mut triples = Vec::new();
         for quad in RdfParser::from_format(RdfFormat::Turtle).for_slice(file.text.as_bytes()) {
             let quad = quad.map_err(|e| Error(format!("{}: {e}", file.path)))?;
@@ -55,13 +65,18 @@ fn intern(
     builder.build()
 }
 
-/// Runs the shapes over `data`, as findings from the `shacl` arm.
+/// Runs `shapes` (the embedded ones, or a project's own) over `data`, as findings from the
+/// `shacl` arm.
 ///
 /// # Errors
 ///
 /// If the shapes do not compile or validation fails to run.
-pub fn check(data: &[Triple], registry: &crate::Registry) -> Result<Vec<Finding>, Error> {
-    let shapes_ox = shapes_graph()?;
+pub fn check_with_shapes(
+    data: &[Triple],
+    registry: &crate::Registry,
+    shapes: &[crate::ShapesFile],
+) -> Result<Vec<Finding>, Error> {
+    let shapes_ox = shapes_graph_of(shapes)?;
     let mut store = TermStore::new();
     let vocab = Vocab::new(&mut store);
     let shapes = intern(

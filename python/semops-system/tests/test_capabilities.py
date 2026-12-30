@@ -137,6 +137,59 @@ ex:rex a ex:Dog , ex:Robot .
         so.check_text(text, "ttl", inference="owl")
 
 
+def test_check_takes_a_projects_own_registry_queries_and_shapes(tmp_path):
+    # pwin/SemopsSystem#177: the suite's --registry, --sparql-dir and --shapes.
+    import json
+
+    (tmp_path / "sparql").mkdir()
+    (tmp_path / "shapes").mkdir()
+    (tmp_path / "registry.json").write_text(json.dumps({
+        "namespace": "https://semantechs.co.uk/ontology-quality/",
+        "checks": [{
+            "id": "HOU-001", "category": "quality", "metric": "documentation", "default_severity": "Warning",
+            "title": "Class without a comment", "description": "Every class says what it is for.",
+            "remediation": "Add an rdfs:comment.", "cucumber_feature": "", "cucumber_scenario": "",
+        }],
+    }), encoding="utf-8")
+    (tmp_path / "sparql" / "HOU-001.rq").write_text("""
+PREFIX oq: <https://semantechs.co.uk/ontology-quality/>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+CONSTRUCT { _:r a sh:ValidationResult ; sh:resultSeverity sh:Warning ; sh:focusNode ?c ;
+            sh:resultPath rdfs:comment ;
+            sh:sourceConstraintComponent oq:HOU-001 ; sh:resultMessage "no comment" . }
+WHERE { ?c a owl:Class . FILTER(isIRI(?c)) FILTER NOT EXISTS { ?c rdfs:comment ?x } }
+""", encoding="utf-8")
+    (tmp_path / "shapes" / "house.ttl").write_text("""
+@prefix oq: <https://semantechs.co.uk/ontology-quality/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+oq:HOU-001 a sh:NodeShape ; sh:targetClass owl:Class ;
+    sh:property [ sh:path rdfs:comment ; sh:minCount 1 ; sh:severity sh:Warning ] .
+""", encoding="utf-8")
+    text = """
+@prefix ex: <http://example.org/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Commented a owl:Class ; rdfs:comment "Has one." .
+ex:Bare a owl:Class .
+"""
+    house = {"registry": str(tmp_path / "registry.json"), "sparql": [str(tmp_path / "sparql")],
+             "shapes": str(tmp_path / "shapes")}
+    for engine in ("sparql", "shacl", "both"):
+        run = so.check_text(text, "ttl", engine=engine, **house)
+        assert [(f["check_id"], f["focus_node"]) for f in run["findings"]] == [("HOU-001", "http://example.org/Bare")], engine
+    # The house registry's ids are the ones checks= and severity= know.
+    assert so.check_text(text, "ttl", checks=["HOU-001"], **house)["findings"]
+    assert not so.check_text(text, "ttl", severity={"HOU-001": "off"}, **house)["findings"]
+    with pytest.raises(ValueError, match="LOG-001"):
+        so.check_text(text, "ttl", checks=["LOG-001"], **house)
+    with pytest.raises(ValueError):
+        so.check_text(text, "ttl", shapes=str(tmp_path / "missing"))
+
+
 TWO_MODULES = """
 @prefix : <https://example.org/m#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
