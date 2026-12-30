@@ -3,7 +3,16 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.38.0, 30 December 2026
+
+One answer changes, which is why this is a minor release: `STRDT` keeps the lexical form and
+datatype it is given (#171). A query or TARQL mapping that typed a value with it now gets the value
+as written, where it used to get the canonical form. Everything else is new:
+- an option to lay Turtle and TriG out for reading (#165);
+- `diff`, `repair` and `prefixAlignment` from Python and WebAssembly;
+- `Store.remove`, `Store.drop_graph` and `QuerySolution.node` in Python;
+- a store that reports its commit limit as a limit (#155) and can remove a graph of any size
+  (#164).
 
 - **Turtle and TriG laid out for people to read, as an option (#165).**
   - Where nothing else uses a blank node, it is written in place as `[ … ]`.
