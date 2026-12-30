@@ -120,6 +120,12 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.38.0: `STRDT` keeps the lexical form and datatype it is given, as SPARQL 1.1 has it:
+  `STRDT("5000.00", xsd:decimal)` used to give `"5000"`. New in this release:
+  - `so.diff` and `so.repair`;
+  - `Store.remove`, `Store.drop_graph` and `QuerySolution.node`;
+  - `pretty=True` on `serialize` and `dump`, which writes Turtle with `[ … ]` and `( … )`;
+  - `CommitLimitError`, for an update too large for one commit.
 - 0.37.2: `semops check` no longer reports REA-022 ("left undecided whether any other class is
   unsatisfiable") just because an ontology has a data property range or a functional data
   property, which on their own cannot make a class unsatisfiable. It still does where a class
