@@ -1278,6 +1278,42 @@ impl PyStore {
         Ok(dict.into_any().unbind())
     }
 
+    /// Removes a named graph however large it is, in batches of `batch` quads, and returns
+    /// how many quads it removed.
+    ///
+    /// `update("DROP GRAPH <g>")` removes a graph in one commit, all or nothing. On a
+    /// persistent store one commit holds the removal of about 700,000 quads, and a larger
+    /// graph raises `CommitLimitError`. This deletes in batches, each its own commit, so the
+    /// graph's size does not matter. It is not all or nothing: a failure part-way leaves the
+    /// quads not yet removed, and calling it again removes them. Policy applies as to
+    /// `update`.
+    #[pyo3(signature = (graph, *, batch=200_000, principal=None, policy=None))]
+    fn drop_graph(
+        &self,
+        py: Python<'_>,
+        graph: &Bound<'_, PyAny>,
+        batch: usize,
+        principal: Option<PyPrincipal>,
+        policy: Option<PyPolicy>,
+    ) -> PyResult<u64> {
+        let Term::NamedNode(graph) = graph::resource(graph)? else {
+            return Err(PyValueError::new_err("a graph to drop is an IRI"));
+        };
+        let core_policy = policy.map_or_else(CorePolicy::permit_all, |p| p.inner);
+        let core_principal = principal.map_or_else(CorePrincipal::anonymous, |p| p.inner);
+        py.detach(move || {
+            let mut outer = self.engine.write().map_err(|_| poisoned())?;
+            let engine = outer.as_mut().ok_or_else(closed)?;
+            let mut session = CoreSession::open(engine.store(), core_principal, core_policy)
+                .map_err(|e| PolicyError::new_err(e.to_string()))?;
+            holos_engine::update::drop_graph_in_batches(engine, &mut session, &graph, batch)
+                .map_err(|e| match e {
+                    holos_engine::EngineError::AccessDenied => PolicyError::new_err(e.to_string()),
+                    other => map_engine_error(&other),
+                })
+        })
+    }
+
     /// Materialises entailments into a graph of their own, as `holos entail` does.
     ///
     /// `profile` is `"rdfs"` (the default) or `"owl-rl"`: the OWL 2 RL/RDF rules on top of

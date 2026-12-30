@@ -154,8 +154,10 @@ once with `QueryRefusedError` rather than discovered by the operating system.
 
 Failures come as types you can tell apart without reading the message: `SyntaxError`,
 `PolicyError`, `QueryRefusedError`, `QueryTimeoutError` and `CommitLimitError`, all of them
-`HolosError`. `CommitLimitError` is a persistent store's limit on one commit, about 400,000
-quads: nothing was written, and data that large belongs in `load(..., bulk=True)`.
+`HolosError`. `CommitLimitError` is a persistent store's limit on one commit, roughly
+400,000 quads added or 700,000 removed: nothing was written. Data that large belongs in
+`load(..., bulk=True)`, and a graph that large is removed with `store.drop_graph(graph)`,
+which deletes it in batches, each its own commit.
 
 `validate()` returns every result, not just a count:
 

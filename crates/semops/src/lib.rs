@@ -62,6 +62,9 @@ enum Command {
     /// Run a SPARQL update against a store (holos update).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Update(Forward),
+    /// Remove a named graph however large, in batches (holos drop).
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Drop(Forward),
     /// Validate RDF against SHACL shapes (shacl).
     #[command(disable_help_flag = true, disable_version_flag = true)]
     Validate(Forward),
@@ -616,6 +619,7 @@ fn run_cli(args: Vec<OsString>) -> Result<ExitCode> {
         Command::Load(f) => ("load", f),
         Command::Query(f) => ("query", f),
         Command::Update(f) => ("update", f),
+        Command::Drop(f) => ("drop", f),
         Command::Validate(f) => ("validate", f),
         Command::Map(f) => ("map", f),
         Command::Stats(f) => ("stats", f),
