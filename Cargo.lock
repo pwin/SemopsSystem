@@ -1482,6 +1482,7 @@ dependencies = [
  "oxrdfio",
  "oxrdfxml",
  "oxsdatatypes",
+ "oxttl",
  "quick-xml 0.37.5",
  "rstar 0.12.2",
  "rustc-hash",

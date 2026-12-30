@@ -24,7 +24,6 @@ use oxrdf::{
     BaseDirection, BlankNode, GraphName, Literal, NamedNode, NamedOrBlankNode, Quad, Term, TermRef,
     Triple,
 };
-use oxrdfio::RdfSerializer;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -173,6 +172,17 @@ fn optional(value: &JsValue) -> Result<Option<Term>, JsValue> {
 
 /// `{prefix: namespace}` from JavaScript, sorted by prefix: the Turtle and TriG writers write
 /// prefixes by name whatever order they are given, so sorting only says so.
+/// `options.pretty`, false when `options` is absent or does not say. Optional, and last, so a
+/// caller written before it existed still type-checks.
+fn pretty(options: Option<&js_sys::Object>) -> bool {
+    options.is_some_and(|options| {
+        js_sys::Reflect::get(options, &JsValue::from_str("pretty"))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    })
+}
+
 fn prefix_pairs(prefixes: &JsValue) -> Result<Vec<(String, String)>, JsValue> {
     if absent(prefixes) {
         return Ok(Vec::new());
@@ -281,7 +291,8 @@ pub fn sparql_algebra(text: &str, base: Option<String>) -> Result<String, JsValu
 }
 
 /// Write rdf-js quads as a document, with `prefixes` (`{prefix: namespace}`) where the format
-/// has them.
+/// has them. `options.pretty` lays Turtle and TriG out for people to read: a blank node used
+/// once nested as `[ … ]`, a well-formed list as `( … )`.
 ///
 /// Turtle and N-Triples have nowhere to put a graph name, so a quad in a named graph is
 /// refused there rather than moved into the default graph; use `trig` or `nquads`.
@@ -290,14 +301,12 @@ pub fn serialize(
     #[wasm_bindgen(unchecked_param_type = "Iterable<QuadLike>")] quads: JsValue,
     format: &str,
     #[wasm_bindgen(unchecked_param_type = "Prefixes | null | undefined")] prefixes: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SerializeOptions")] options: Option<
+        js_sys::Object,
+    >,
 ) -> Result<String, JsValue> {
     let rdf_format = crate::format_by_name(format)?;
-    let mut serializer = RdfSerializer::from_format(rdf_format);
-    for (name, namespace) in prefix_pairs(&prefixes)? {
-        serializer = serializer
-            .with_prefix(&name, &namespace)
-            .map_err(|e| refused(&format!("prefix {name}: <{namespace}>"), e))?;
-    }
+    let prefix_list = prefix_pairs(&prefixes)?;
     let quads = quads_from_js(&quads)?;
     // Turtle and TriG that need RDF 1.2 say so first (#120).
     let has_triple_term = quads.iter().any(|q| matches!(q.object, Term::Triple(_)));
@@ -305,9 +314,15 @@ pub fn serialize(
     if holos_engine::dump::announces_version(rdf_format, has_triple_term) {
         out.extend_from_slice(holos_engine::dump::VERSION_LINE.as_bytes());
     }
-    let mut writer = serializer.for_writer(out);
+    let mut writer = holos_engine::dump::QuadWriter::new(
+        rdf_format,
+        &prefix_list,
+        pretty(options.as_ref()),
+        out,
+    )
+    .map_err(|e| JsValue::from(JsError::new(&e.to_string())))?;
     for quad in quads {
-        writer.serialize_quad(quad.as_ref()).map_err(|e| {
+        writer.quad(quad.as_ref()).map_err(|e| {
             match holos_engine::dump::why_not(rdf_format, quad.as_ref()) {
                 Some(why) => JsValue::from(JsError::new(&format!("cannot write {why} ({e})"))),
                 None => failed("writing a quad", &e),
@@ -606,20 +621,28 @@ impl Store {
 
     /// Everything the store holds, as a document in `format`, with `prefixes`
     /// (`{prefix: namespace}`) where the format has them. As `dump`, which it is with
-    /// prefixes.
+    /// prefixes. `options.pretty` lays Turtle and TriG out for people to read.
     #[wasm_bindgen(js_name = serialize)]
     pub fn serialize_store(
         &self,
         format: &str,
         #[wasm_bindgen(unchecked_param_type = "Prefixes | null | undefined")] prefixes: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "SerializeOptions")] options: Option<
+            js_sys::Object,
+        >,
     ) -> Result<String, JsValue> {
         let rdf_format = crate::format_by_name(format)?;
         let prefixes = prefix_pairs(&prefixes)?;
         let session = self.session()?;
         let view = self.engine.view(&session);
-        let (_, bytes) =
-            holos_engine::dump::write_prefixed(&view, rdf_format, &prefixes, Vec::new())
-                .map_err(|e| failed("serialising the store", &e))?;
+        let (_, bytes) = holos_engine::dump::write_with(
+            &view,
+            rdf_format,
+            &prefixes,
+            pretty(options.as_ref()),
+            Vec::new(),
+        )
+        .map_err(|e| failed("serialising the store", &e))?;
         String::from_utf8(bytes).map_err(|e| failed("the serialiser produced invalid UTF-8", &e))
     }
 

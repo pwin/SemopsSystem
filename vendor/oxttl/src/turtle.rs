@@ -952,6 +952,16 @@ impl TurtleSerializer {
             inner: self.inner.low_level(),
         }
     }
+
+    /// Added in SemOps System. Lays the document out for people to read: a blank node used
+    /// once is written in place as `[ … ]`, and a well-formed list as `( … )`
+    /// (pwin/SemopsSystem#165). See
+    /// [`TriGSerializer::with_pretty`].
+    #[inline]
+    pub fn with_pretty(mut self) -> Self {
+        self.inner = self.inner.with_pretty();
+        self
+    }
 }
 
 /// Writes a Turtle file to a [`Write`] implementation.

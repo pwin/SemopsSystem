@@ -32,7 +32,7 @@ USAGE
     holos drop     --store <DIR> --graph <IRI> [--batch <N>] [POLICY]
     holos load     --store <DIR> --data <FILE>... [--bulk]
     holos stats    --data <FILE>...
-    holos dump     --data <FILE>... [POLICY]
+    holos dump     --data <FILE>... [POLICY] [--format <F>] [--pretty]
     holos validate --data <FILE>... [--shapes <FILE>]
     holos backup   --store <DIR> --to <DIR>
     holos compact  --store <DIR> --to <DIR>
@@ -57,6 +57,8 @@ DATA
                              is in memory and is discarded on exit.
     --bulk                   Buffer writes and skip the write-ahead log while loading. Much
                              faster; a load interrupted part-way must be discarded.
+    --pretty                 dump: lay Turtle and TriG out for people to read, a blank node
+                             used once nested as [ ... ] and a list as ( ... ).
 
 MAINTENANCE
     --entail-graph <IRI>     Where `entail` writes. Its own graph so it can be dropped again
@@ -1027,7 +1029,8 @@ fn dump(engine: &Engine, opts: &Options) -> Result<()> {
         bail!("`--format json` is `entail`'s report; `dump` writes RDF: nq, nt, trig, ttl, rdf or jsonld");
     }
     let format = opts.format.unwrap_or(RdfFormat::NQuads);
-    let (written, _) = holos_engine::dump::write(&view, format, stdout().lock())?;
+    let (written, _) =
+        holos_engine::dump::write_with(&view, format, &[], opts.pretty, stdout().lock())?;
     eprintln!("{written} quads");
     Ok(())
 }
@@ -1944,6 +1947,7 @@ struct Options {
     audit: bool,
     store: Option<String>,
     bulk: bool,
+    pretty: bool,
     shapes: Option<String>,
     report: bool,
     engine: Option<String>,
@@ -2133,6 +2137,7 @@ impl Options {
                     };
                 }
                 "--bulk" => o.bulk = true,
+                "--pretty" => o.pretty = true,
                 "--shapes" => o.shapes = Some(value(&mut i)?),
                 "--report" => o.report = true,
                 "--engine" => o.engine = Some(value(&mut i)?),

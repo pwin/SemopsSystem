@@ -930,6 +930,26 @@ def test_prefixes_are_read_from_the_document_and_written_back(tmp_path):
     assert len(back) == len(s), "the dump reads back whole"
 
 
+def test_pretty_turtle_nests_blank_nodes_and_lists(tmp_path):
+    # #165: a blank node used once is written in place, and a list as a list; the graph read
+    # back is the same.
+    s = Store()
+    s.load_text(
+        f"@prefix ex: <{EX}> . ex:shape ex:property [ ex:path ex:name ; ex:in ( 1 2 ) ] .",
+        format="turtle",
+    )
+    text = s.serialize(prefixes={"ex": EX}, pretty=True)
+    assert "ex:shape ex:property [" in text and "ex:in ( 1 2 )" in text, text
+    assert "_:" not in text, text
+    assert "_:" in s.serialize(prefixes={"ex": EX}), "the default is unchanged"
+    back = Store()
+    back.load_text(text, format="turtle")
+    assert back.canonical_hash() == s.canonical_hash()
+    out = tmp_path / "shape.ttl"
+    s.dump(str(out), prefixes={"ex": EX}, pretty=True)
+    assert out.read_text(encoding="utf-8") == text
+
+
 def test_load_text_reads_rdf_from_memory():
     s = Store()
     turtle = f'@prefix ex: <{EX}> . ex:a ex:p "x" ; ex:q <rel> .'

@@ -692,6 +692,11 @@ check('serialize writes quads with prefixes, and they read back the same', () =>
   // A quad in a named graph has nowhere to go in Turtle, and is refused rather than moved.
   assert.throws(() => holos.serialize([q(nn('urn:ex:a'), nn('urn:ex:p'), nn('urn:ex:b'), nn('urn:ex:g'))], 'turtle', undefined));
   assert.ok(holos.serialize([q(nn('urn:ex:a'), nn('urn:ex:p'), nn('urn:ex:b'), nn('urn:ex:g'))], 'trig', undefined).includes('urn:ex:g'));
+  // Nested for reading (#165), and the graph reads back the same.
+  const nested = holos.parse('@prefix ex: <urn:ex:> . ex:s ex:p [ ex:q ( 1 2 ) ] .', 'turtle', undefined);
+  const pretty = holos.serialize(nested.quads, 'turtle', { ex: 'urn:ex:' }, { pretty: true });
+  assert.ok(pretty.includes('ex:s ex:p [ ex:q ( 1 2 ) ] .'), pretty);
+  assert.strictEqual(holos.parse(pretty, 'turtle', undefined).quads.length, nested.quads.length);
 });
 
 check('the Store holds rdf-js quads: add, has, match, subjects, objects, value, items, delete', () => {
