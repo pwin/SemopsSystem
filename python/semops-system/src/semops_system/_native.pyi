@@ -17,6 +17,7 @@ __version__: str
 
 _Engine = Literal["both", "sparql", "shacl"]
 _Severity = Literal["Violation", "Warning", "Info"]
+_Inference = Literal["none", "rdfs", "owl-rl"]
 
 class Finding(TypedDict):
     check_id: str | None
@@ -81,6 +82,8 @@ def check(
     severity_policy: str | None = None,
     stringency: str | None = None,
     queries: list[str] | None = None,
+    inference: _Inference = "none",
+    checks: list[str] | None = None,
 ) -> CheckRun: ...
 def check_text(
     text: str,
@@ -93,6 +96,8 @@ def check_text(
     severity_policy: str | None = None,
     stringency: str | None = None,
     queries: dict[str, str] | None = None,
+    inference: _Inference = "none",
+    checks: list[str] | None = None,
 ) -> CheckRun: ...
 def list_checks() -> list[CheckInfo]: ...
 

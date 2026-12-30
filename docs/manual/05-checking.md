@@ -159,6 +159,11 @@ counts an individual that a domain puts in a class disjoint with one it is asser
 `--data`, the closure of the ontology and the data together goes with the data. The default,
 `none`, checks the asserted triples, as the suite does.
 
+`--check ID`, repeatable, runs only those checks. The others are not run at all, rather than
+run and dropped, so a run made in stages, as the Ontology Quality Suite makes them, pays for
+the closure and the OWL 2 reasoning once. They are listed on standard error as not asked for.
+An id the registry does not have is an error.
+
 A run without `--data` or `--queries` leaves the checks that need them out. It says so on
 its standard error, whatever the format, so a report is not read as all 61 checks':
 
@@ -168,7 +173,8 @@ semops: 51 of the registry's 61 checks ran; `semops check --list` names the 10 t
    5  reads TARQL query files, and runs when they are given with --queries
 ```
 
-In Python, `check()` and `check_text()` return the same as `not_run`. They take TARQL queries
+In Python, `check()` and `check_text()` return the same as `not_run`, and take
+`inference="rdfs"` or `"owl-rl"` and `checks=[...]` as `--inference` and `--check`. They take TARQL queries
 too: `check(..., queries=[...])` takes files and folders, and `check_text(..., queries={...})`
 takes query texts by file name, as `check()` in the wasm packages does.
 

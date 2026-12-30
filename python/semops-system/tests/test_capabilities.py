@@ -91,6 +91,52 @@ def test_the_quality_checks_run_on_text_and_files(tmp_path):
         so.check(str(path), engine="owl")
 
 
+STAGED = """
+@prefix ex: <http://example.org/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Employee a owl:Class .
+ex:Contractor a owl:Class ; rdfs:subClassOf ex:Employee ; owl:disjointWith ex:Employee .
+ex:Intern a owl:Class ; rdfs:subClassOf ex:Missing .
+"""
+
+
+def test_check_runs_only_the_checks_asked_for(tmp_path):
+    # pwin/SemopsSystem#177: a caller running the checks in stages runs each once.
+    everything = so.check_text(STAGED, "ttl")
+    found = {f["check_id"] for f in everything["findings"]}
+    assert {"LOG-001", "VOC-001"} <= found and any(i.startswith("REA-") for i in found)
+    run = so.check_text(STAGED, "ttl", checks=["LOG-001", "VOC-001"])
+    assert {f["check_id"] for f in run["findings"]} == {"LOG-001", "VOC-001"}
+    left_out = {n["check_id"] for n in run["not_run"] if n["reason"] == "is not among the checks asked for"}
+    assert len(left_out) == len(so.list_checks()) - 2 and "LOG-001" not in left_out
+    path = tmp_path / "staged.ttl"
+    path.write_text(STAGED, encoding="utf-8")
+    assert {f["check_id"] for f in so.check(str(path), checks=["LOG-001"])["findings"]} == {"LOG-001"}
+    with pytest.raises(ValueError, match="LOG-999"):
+        so.check_text(STAGED, "ttl", checks=["LOG-999"])
+
+
+def test_check_adds_a_closure_when_asked():
+    # Every Dog is an Animal, and Animal is disjoint with Robot. Asserted, rex is a Dog and a
+    # Robot; with the RDFS closure rex is an Animal too, which REA-001 reads as asserted.
+    text = """
+@prefix ex: <http://example.org/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+ex:Dog a owl:Class ; rdfs:subClassOf ex:Animal .
+ex:Animal a owl:Class ; owl:disjointWith ex:Robot .
+ex:Robot a owl:Class .
+ex:rex a ex:Dog , ex:Robot .
+"""
+    asserted = so.check_text(text, "ttl", checks=["REA-001"])
+    closed = so.check_text(text, "ttl", checks=["REA-001"], inference="rdfs")
+    assert len(closed["findings"]) > len(asserted["findings"])
+    assert so.check_text(text, "ttl", inference="none", checks=["REA-001"]) == asserted
+    with pytest.raises(ValueError, match="inference"):
+        so.check_text(text, "ttl", inference="owl")
+
+
 TWO_MODULES = """
 @prefix : <https://example.org/m#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .

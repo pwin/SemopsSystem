@@ -59,7 +59,10 @@ the data as text, so data held in memory needs no file. `severity`, such as
 default, as `semops check --severity` does, and `severity_policy=` with `stringency=` reads
 the Ontology Quality Suite's policy file, as `--severity-policy` does. A finding that was
 moved keeps the check's own severity as `declared_severity`, and `severity_changes` lists
-every re-mapping. A run is a dict: `findings`, `failed` (the checks whose
+every re-mapping. `inference="rdfs"` or `"owl-rl"` adds that closure before the checks run,
+as `semops check --inference` does, and `checks=["LOG-001", ...]` runs only those checks, as
+`semops check --check` does: the rest are not run at all, and `not_run` lists them as not asked
+for. A run is a dict: `findings`, `failed` (the checks whose
 query did not run) and `complete`, which is false when any did not.
 
 `so.holos.owl_profile(paths)` reads RDF files as one graph of OWL 2 axioms and says which of

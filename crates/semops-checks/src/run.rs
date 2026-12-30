@@ -270,7 +270,90 @@ pub fn check_with(
     queries: &[crate::Query],
     engine: Engine,
 ) -> Result<Run, Error> {
-    run_arms(triples, None, registry, queries, engine)
+    run_arms(triples, None, registry, queries, engine, &Selection::all())
+}
+
+/// Which checks a run makes: every one, or only those named.
+///
+/// A check left out is not run at all, not run and its findings dropped: the portable
+/// queries are not evaluated, and a native check (the closure, the OWL 2 reasoning, the
+/// profiles, the literal and vocabulary checks, the conformance checks) runs only when one
+/// of its ids is chosen. So a caller that runs the checks in stages, as the Ontology Quality
+/// Suite does, pays for each once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selection(Option<std::collections::BTreeSet<String>>);
+
+impl Selection {
+    /// Every check.
+    #[must_use]
+    pub fn all() -> Self {
+        Self(None)
+    }
+
+    /// Only the checks `ids` names.
+    ///
+    /// # Errors
+    ///
+    /// If an id is not a check in `registry`, so a typo is not a check quietly not run.
+    pub fn only<S: AsRef<str>>(ids: &[S], registry: &crate::Registry) -> Result<Self, Error> {
+        let mut chosen = std::collections::BTreeSet::new();
+        for id in ids {
+            let id = id.as_ref();
+            if registry.get(id).is_none() {
+                return Err(Error(format!("{id} is not a check in the registry")));
+            }
+            chosen.insert(id.to_owned());
+        }
+        Ok(Self(Some(chosen)))
+    }
+
+    /// Whether the check `id` runs.
+    #[must_use]
+    pub fn includes(&self, id: &str) -> bool {
+        self.0.as_ref().is_none_or(|chosen| chosen.contains(id))
+    }
+
+    /// Whether any of `ids` runs.
+    #[must_use]
+    pub fn any(&self, ids: &[&str]) -> bool {
+        ids.iter().any(|id| self.includes(id))
+    }
+
+    /// Whether this is every check.
+    #[must_use]
+    pub fn is_all(&self) -> bool {
+        self.0.is_none()
+    }
+}
+
+/// [`check_with`] or [`check_with_data`] (when `data` is given), running only the checks
+/// `selection` chooses.
+///
+/// # Errors
+///
+/// As [`check`].
+pub fn check_selected(
+    triples: &[Triple],
+    data: Option<&[Triple]>,
+    registry: &crate::Registry,
+    queries: &[crate::Query],
+    engine: Engine,
+    selection: &Selection,
+) -> Result<Run, Error> {
+    match data {
+        None => run_arms(triples, None, registry, queries, engine, selection),
+        Some(data) => {
+            let both: Vec<Triple> = triples.iter().chain(data).cloned().collect();
+            run_arms(
+                &both,
+                Some((triples, data)),
+                registry,
+                queries,
+                engine,
+                selection,
+            )
+        }
+    }
 }
 
 /// [`check_with`] over an ontology and data given apart: every check over the two together,
@@ -288,7 +371,14 @@ pub fn check_with_data(
     engine: Engine,
 ) -> Result<Run, Error> {
     let both: Vec<Triple> = ontology.iter().chain(data).cloned().collect();
-    run_arms(&both, Some((ontology, data)), registry, queries, engine)
+    run_arms(
+        &both,
+        Some((ontology, data)),
+        registry,
+        queries,
+        engine,
+        &Selection::all(),
+    )
 }
 
 fn run_arms(
@@ -297,6 +387,7 @@ fn run_arms(
     registry: &crate::Registry,
     queries: &[crate::Query],
     engine: Engine,
+    selection: &Selection,
 ) -> Result<Run, Error> {
     let shacl = if engine == Engine::Sparql {
         Vec::new()
@@ -305,41 +396,82 @@ fn run_arms(
     };
     let (sparql, mut outcomes) = if engine == Engine::Shacl {
         (Vec::new(), Vec::new())
-    } else {
+    } else if selection.is_all() {
         portable(triples, registry, queries)?
+    } else {
+        let chosen: Vec<crate::Query> = queries
+            .iter()
+            .filter(|q| selection.includes(q.id))
+            .copied()
+            .collect();
+        portable(triples, registry, &chosen)?
     };
-    let literals = merge::extract(&literal::check(triples), registry, literal::SOURCE);
-    let vocabulary = merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE);
+    let literals = if selection.includes("DAT-001") {
+        merge::extract(&literal::check(triples), registry, literal::SOURCE)
+    } else {
+        Vec::new()
+    };
+    let vocabulary = if selection.includes("VOC-001") {
+        merge::extract(&vocabulary::check(triples), registry, vocabulary::SOURCE)
+    } else {
+        Vec::new()
+    };
     // A closure that cannot be computed leaves REA-005 and REA-006 unrun, which is reported
     // as a query that failed is: nothing found must not read as nothing wrong.
-    let reasoning = match reasoning::check(triples) {
-        Ok(results) => merge::extract(&results, registry, reasoning::SOURCE),
-        Err(error) => {
-            for id in reasoning::IDS {
-                outcomes.push(QueryOutcome {
-                    id: id.to_owned(),
-                    path: format!("native:{}", reasoning::SOURCE),
-                    error: Some(error.clone()),
-                    triples: 0,
-                });
+    let reasoning = if !selection.any(&reasoning::IDS) {
+        Vec::new()
+    } else {
+        match reasoning::check(triples) {
+            Ok(results) => merge::extract(&results, registry, reasoning::SOURCE),
+            Err(error) => {
+                for id in reasoning::IDS {
+                    outcomes.push(QueryOutcome {
+                        id: id.to_owned(),
+                        path: format!("native:{}", reasoning::SOURCE),
+                        error: Some(error.clone()),
+                        triples: 0,
+                    });
+                }
+                Vec::new()
             }
-            Vec::new()
         }
     };
-    let profiles = merge::extract(&profile::check(triples), registry, profile::SOURCE);
-    let dl = merge::extract(&dl::check(triples), registry, dl::SOURCE);
-    let conformance = apart.map_or_else(Vec::new, |(o, d)| conformance::check(o, d));
+    let profiles = if selection.any(&profile::IDS) {
+        merge::extract(&profile::check(triples), registry, profile::SOURCE)
+    } else {
+        Vec::new()
+    };
+    let dl = if selection.any(&dl::IDS) {
+        merge::extract(&dl::check(triples), registry, dl::SOURCE)
+    } else {
+        Vec::new()
+    };
+    let conformance = match apart {
+        Some((o, d)) if selection.any(&conformance::IDS) => conformance::check(o, d),
+        _ => Vec::new(),
+    };
+    let mut findings = merge::unify(vec![
+        shacl,
+        sparql,
+        literals,
+        vocabulary,
+        reasoning,
+        profiles,
+        dl,
+        conformance,
+    ]);
+    // The shapes run as one graph, so a shape's findings for a check left out are dropped
+    // here; and a native check that reports more than one id reports only those chosen.
+    if !selection.is_all() {
+        findings.retain(|f| {
+            f.check_id
+                .as_deref()
+                .is_some_and(|id| selection.includes(id))
+        });
+        outcomes.retain(|o| selection.includes(&o.id));
+    }
     Ok(Run {
-        findings: merge::unify(vec![
-            shacl,
-            sparql,
-            literals,
-            vocabulary,
-            reasoning,
-            profiles,
-            dl,
-            conformance,
-        ]),
+        findings,
         queries: outcomes,
     })
 }
@@ -555,9 +687,29 @@ pub fn not_run(
     engine: Engine,
     given: Given,
 ) -> Result<Vec<(String, &'static str)>, Error> {
+    not_run_selected(registry, engine, given, &Selection::all())
+}
+
+/// [`not_run`], and every check `selection` leaves out, which a run that chose its checks
+/// did not run either.
+///
+/// # Errors
+///
+/// As [`coverage`].
+pub fn not_run_selected(
+    registry: &crate::Registry,
+    engine: Engine,
+    given: Given,
+    selection: &Selection,
+) -> Result<Vec<(String, &'static str)>, Error> {
     Ok(coverage(registry)?
         .into_iter()
-        .filter_map(|c| c.not_run_under(engine, given).map(|why| (c.id, why)))
+        .filter_map(|c| {
+            if !selection.includes(&c.id) {
+                return Some((c.id, "is not among the checks asked for"));
+            }
+            c.not_run_under(engine, given).map(|why| (c.id, why))
+        })
         .collect())
 }
 

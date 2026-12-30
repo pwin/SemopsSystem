@@ -3,6 +3,13 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **A run of chosen checks, and inference from Python (#177).** For the Ontology Quality Suite to run its checks through `so.check`, in its stages:
+  - `checks=["LOG-001", ...]` on Python's `check` and `check_text`, and `--check ID` (repeatable) on `semops check`, run only those checks. The others are not run at all, not run and dropped: the portable queries are not evaluated, and a native check (the OWL 2 RL closure, the OWL 2 reasoning, the profiles, the literal, vocabulary and conformance checks) runs only when one of its ids is chosen. They are listed in `not_run`, and on standard error, as not asked for. An unknown id is an error.
+  - `inference="rdfs"` or `"owl-rl"` on Python's `check` and `check_text` adds the closure before the checks run, as `semops check --inference` already did.
+  - In the engine: `run::Selection`, `run::check_selected` and `run::not_run_selected`.
+
 ## 0.38.0, 30 December 2026
 
 One answer changes, which is why this is a minor release: `STRDT` keeps the lexical form and
