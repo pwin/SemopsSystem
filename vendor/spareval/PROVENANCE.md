@@ -1,7 +1,7 @@
 # Provenance
 
 This is **spareval 0.2.9** from the [Oxigraph](https://github.com/oxigraph/oxigraph) project,
-as published on [crates.io](https://crates.io/crates/spareval/0.2.9), with the one change below.
+as published on [crates.io](https://crates.io/crates/spareval/0.2.9), with the two changes below.
 The workspace `Cargo.toml` puts it in place of the registry crate with `[patch.crates-io]`, so
 every crate here resolves this copy: HOLOS, its adaptation of the SHACL engine, SHACL_Engine
 itself and tarka. Before SemOps System, HOLOS and SHACL_Engine each vendored the same `src/`
@@ -31,7 +31,9 @@ adding OpenTelemetry to `holos-server` re-resolved the lock with `sha1` and `sha
 compiling. One range for all three keeps them together. `md-5` 0.11 is out, so moving all
 three to 0.11 together is the later step.
 
-## The change
+## The changes
+
+### `+` with the duration on either side
 
 `src/expression.rs`: the evaluator for `Expression::Add`, and one function,
 `temporal_operand_first`, placed before `enum NumericBinaryOperands`.
@@ -56,7 +58,31 @@ The change puts the temporal operand first before `NumericBinaryOperands::new` i
 commute and is untouched: `duration - dateTime` is still an error. Without `sep-0002` the
 function returns its arguments as they came.
 
+### A bound `STRDT` keeps the literal as given
+
+`src/expression.rs` adds `build_bound_expression_evaluator` and `literal_as_given`, placed before `build_expression_evaluator`. `src/eval.rs` adds `bound_expression_evaluator` and uses it in `GraphPattern::Extend`'s evaluator (pwin/SemopsSystem#171).
+
+**The problem.** SPARQL 1.1 §17.4.3.10 has `STRDT` make a literal "with lexical form and type as specified by the arguments". Upstream built that literal and turned it straight into an `ExpressionTerm`, which holds a known datatype as its value. So a variable bound to `STRDT("5000.00", xsd:decimal)` came out as `"5000"^^xsd:decimal`, and one bound to `STRDT("5", xsd:int)` as `"5"^^xsd:integer`. The lexical form and the derived datatype were both lost.
+
+Stored literals were not affected. A variable, `IF` and `COALESCE` pass a stored term through untouched, by `try_build_internal_expression_evaluator`. Only a literal an expression makes goes through `ExpressionTerm`.
+
+**The change.** Where `BIND` binds a value, and a projected or grouped expression, which the algebra makes a `BIND`:
+- `STRDT`, directly or as the branch `IF` or `COALESCE` returns, gives the parsed value only when writing it out gives back the same literal.
+- Otherwise it gives `ExpressionTerm::OtherTypedLiteral` with the lexical form and datatype as given, as it already does for a datatype it does not know.
+
+Everywhere else nothing changes:
+- `STRDT` inside another expression still gives its value, so `STRDT("007", xsd:integer) + 1` is 8.
+- A variable bound to it is read back from the dataset as its value, as any stored literal is.
+
 ## Tests
+
+`crates/holos-engine/tests/strdt.rs`, through the whole engine:
+- non-canonical lexical forms of nine datatypes;
+- derived datatypes (`xsd:int`, `xsd:unsignedByte`, `xsd:dateTimeStamp`);
+- canonical and ill-typed forms, unchanged;
+- `IF` and `COALESCE`;
+- arithmetic, comparison, and a bound variable read back as its value;
+- a projected expression.
 
 `crates/holos-engine/tests/date_arithmetic.rs` adds the thirty pairs in both orders through the
 whole engine, optimizer included, and compares each sum with `oxsdatatypes` computing it directly;
@@ -69,9 +95,11 @@ change.
 
 Dropping this copy is right once an upstream release accepts `+` with the duration on either side,
 or once `sparopt` stops reordering `+` across types and HOLOS can leave the written order to
-users. Before that, moving to a later 0.2.x means taking its package and reapplying the change,
-which is self-contained in `src/expression.rs`: the `Expression::Add` evaluator's first line and
-`temporal_operand_first`.
+users. Before that, moving to a later 0.2.x means taking its package and reapplying the changes:
+- in `src/expression.rs`, the `Expression::Add` evaluator's first line and `temporal_operand_first`, then `build_bound_expression_evaluator` and `literal_as_given`;
+- in `src/eval.rs`, `bound_expression_evaluator` and its use in `Extend`.
+
+Dropping the second change is right once an upstream release keeps `STRDT`'s literal as given.
 
 `spareval` must stay at the version the other Oxigraph crates in the lock expect, and pins
 `oxsdatatypes` to an exact version, which the copy in `vendor/oxsdatatypes` has to match.

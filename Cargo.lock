@@ -4756,6 +4756,7 @@ name = "tarka"
 version = "0.37.2"
 dependencies = [
  "holos-engine",
+ "oxsdatatypes",
  "rayon",
  "semops-functions",
  "tarka-core",

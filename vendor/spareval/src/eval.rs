@@ -4,7 +4,8 @@ use crate::dataset::{ExpressionTerm, InternalQuad, QueryableDataset};
 use crate::error::QueryEvaluationError;
 use crate::expression::{
     CustomFunctionRegistry, ExpressionEvaluator, ExpressionEvaluatorContext, NumericBinaryOperands,
-    build_expression_evaluator, partial_cmp_literals, try_build_internal_expression_evaluator,
+    build_bound_expression_evaluator, build_expression_evaluator, partial_cmp_literals,
+    try_build_internal_expression_evaluator,
 };
 use crate::model::{QuerySolutionIter, QueryTripleIter};
 use crate::service::ServiceHandlerRegistry;
@@ -1506,8 +1507,10 @@ impl<'a, D: QueryableDataset<'a>> SimpleEvaluator<'a, D> {
                     }));
                 }
 
+                // Changed in SemOps System (pwin/SemopsSystem#171): the value bound keeps the
+                // lexical form and datatype `STRDT` was given; see `build_bound_expression_evaluator`.
                 let expression =
-                    self.expression_evaluator(expression, encoded_variables, stat_children)?;
+                    self.bound_expression_evaluator(expression, encoded_variables, stat_children)?;
                 let dataset = self.dataset.clone();
                 Rc::new(move |from| {
                     let expression = Rc::clone(&expression);
@@ -2048,6 +2051,27 @@ impl<'a, D: QueryableDataset<'a>> SimpleEvaluator<'a, D> {
         QueryEvaluationError,
     > {
         Ok(build_expression_evaluator(
+            expression,
+            &mut ExpressionContext {
+                evaluator: self,
+                encoded_variables,
+                stat_children,
+            },
+        )?)
+    }
+
+    /// Added in SemOps System (#171): as `expression_evaluator`, for an expression whose value
+    /// is bound to a variable.
+    pub(crate) fn bound_expression_evaluator(
+        &self,
+        expression: &Expression,
+        encoded_variables: &mut Vec<Variable>,
+        stat_children: &mut Vec<Rc<EvalNodeWithStats>>,
+    ) -> Result<
+        ExpressionEvaluator<'a, InternalTuple<D::InternalTerm>, ExpressionTerm>,
+        QueryEvaluationError,
+    > {
+        Ok(build_bound_expression_evaluator(
             expression,
             &mut ExpressionContext {
                 evaluator: self,
