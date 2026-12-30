@@ -130,3 +130,46 @@ fn an_added_block_reads_back_as_the_triples_it_adds() {
         .collect();
     assert_eq!(nt(&parsed), nt(&added));
 }
+
+/// `repair_document`, what the command, Python and WebAssembly run: on a Turtle file whose
+/// repairs only add, the original kept with a block appended; limited to one check, only that
+/// check's repairs; and on a document that is not Turtle, written out whole.
+#[test]
+fn repair_document_appends_to_turtle_and_rewrites_otherwise() {
+    let path = fixtures().join("repair/shop.ttl");
+    let original = std::fs::read_to_string(&path).expect("fixture");
+    let (document, prefixes) = repair::load_document(&path).expect("the fixture parses");
+    let all = repair::repair_document(
+        document.clone(),
+        &prefixes,
+        &original,
+        true,
+        &[],
+        &Standards::default(),
+    )
+    .expect("repairs");
+    assert!(!all.applied.is_empty());
+    let inserts_only = all
+        .applied
+        .iter()
+        .all(|a| a.outcome.kind == repair::Kind::Insert);
+    assert_eq!(all.rewritten, !inserts_only);
+    if inserts_only {
+        assert!(all.text.starts_with(&original), "the original is kept");
+    }
+    let one = all.applied[0].outcome.check_id.clone();
+    let only = repair::repair_document(
+        document.clone(),
+        &prefixes,
+        &original,
+        true,
+        std::slice::from_ref(&one),
+        &Standards::default(),
+    )
+    .expect("repairs");
+    assert!(only.applied.iter().all(|a| a.outcome.check_id == one));
+    let not_turtle =
+        repair::repair_document(document, &prefixes, "", false, &[], &Standards::default())
+            .expect("repairs");
+    assert!(not_turtle.rewritten);
+}

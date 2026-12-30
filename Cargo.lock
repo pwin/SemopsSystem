@@ -4202,6 +4202,7 @@ dependencies = [
  "semops-checks",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "shacl-wasm",
  "wasm-bindgen",
 ]

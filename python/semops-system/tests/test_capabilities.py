@@ -525,3 +525,43 @@ def test_prefix_alignment_reports_as_the_suite_tool_does():
     assert ignored["prefix_misalignments"] == []
     with pytest.raises(OSError, match="missing.ttl"):
         so.prefix_alignment([str(tarql / "alignment")], [str(tarql / "missing.ttl")])
+
+
+def test_diff_compares_two_versions_as_the_command_does():
+    from pathlib import Path
+
+    diff = Path(__file__).resolve().parents[3] / "crates/semops-checks/tests/fixtures/diff"
+    major = so.diff(diff / "v1.ttl", diff / "v2-major.ttl")
+    assert major["bump"] == "major"
+    assert "Suggested version bump" in major["text"]
+    assert so.diff(str(diff / "v1.ttl"), str(diff / "v2-patch.ttl"))["bump"] == "patch"
+    claims = so.diff(diff / "claims/v1.ttl", diff / "claims/v2-major-claims-compatible.ttl")
+    assert claims["version_claims"], claims
+    assert all({"kind", "message"} <= set(c) for c in claims["version_claims"])
+    with pytest.raises(OSError):
+        so.diff(diff / "missing.ttl", diff / "v1.ttl")
+
+
+def test_repair_returns_the_repaired_document_and_writes_nothing():
+    from pathlib import Path
+
+    shop = Path(__file__).resolve().parents[3] / "crates/semops-checks/tests/fixtures/repair/shop.ttl"
+    before = shop.read_bytes()
+    report = so.repair(shop)
+    assert shop.read_bytes() == before, "nothing is written"
+    assert report["repairs"]
+    assert {r["kind"] for r in report["repairs"]} <= {"insert", "replace"}
+    store = so.holos.Store()
+    store.load_text(report["text"], format="turtle")
+    assert len(store) > 0
+    one = report["repairs"][0]["check_id"]
+    assert {r["check_id"] for r in so.repair(shop, checks=[one])["repairs"]} == {one}
+    with pytest.raises(ValueError):
+        so.repair(shop, redundant_equivalence_policy="neither")
+
+
+def test_check_text_takes_the_format_names_holos_takes():
+    # Valid as Turtle and as N-Triples alike.
+    text = "<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2002/07/owl#Class> .\n"
+    for name in ("turtle", "ttl", "ntriples", "nt", "text/turtle"):
+        assert "findings" in so.check_text(text, name), name

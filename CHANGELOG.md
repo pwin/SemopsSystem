@@ -5,6 +5,21 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- **`diff`, `repair` and `prefixAlignment` from Python and WebAssembly**, for the Ontology Quality Suite and the VS Code extension, which used to reach them only through the command line:
+  - **Python:**
+    - `so.diff(old, new)` returns the suite's `diff.json` as a dict, with `version_claims` and `text`.
+    - `so.repair(path, checks=None, language=..., version_info=..., ontology_base=..., redundant_equivalence_policy=...)` returns the repaired document, whether it was rewritten, and each repair made. It writes nothing.
+  - **semops-wasm:**
+    - `diff(oldText, newText, format?)` and `repair(text, format?, options?)` give the same reports for documents held in memory.
+    - `prefixAlignment(queries, ontologies, options?)` takes `{name: text}` for each.
+    - They are typed as `DiffReport`, `RepairReport` and `AlignmentReport`.
+  - **One implementation:**
+    - The command, Python and WebAssembly all run the same code: `semops_checks::diff::compare`, and `semops_checks::repair::repair_document`, which moved out of the command.
+    - `Ontology::from_texts` reads an ontology set from memory.
+    - `semops repair` now says when a document is rewritten because it isn't Turtle, rather than saying a repair removed triples.
+- **Python, two gaps the consumers met:**
+  - `Store.remove(subject, predicate, object, graph=None)` removes one quad, taking its terms as `add` takes them. A SPARQL update can't do that for a blank node, since it can't name one.
+  - `check_text(text, format)` takes the format names `holos` takes (`turtle`, `ntriples`, `nquads`, `rdfxml`, `json-ld`), beside the extensions and media types it took. `"turtle"` used to be refused.
 - **`STRDT` keeps the lexical form and the datatype it is given (#171),** as SPARQL 1.1 §17.4.3.10 has it, in HOLOS, tarka and the SHACL engine alike.
   - A variable bound to `STRDT("5000.00", xsd:decimal)` used to hold `"5000"^^xsd:decimal`, and one bound to `STRDT("5", xsd:int)` held `"5"^^xsd:integer`. They now hold the literal as given.
   - A TARQL mapping that types a cell with `STRDT` carries the cell as written.

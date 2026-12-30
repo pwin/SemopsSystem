@@ -211,6 +211,88 @@ export interface BoundsReport {
     | { variables: string[]; certain: Record<string, string>[]; undecided: Record<string, string>[] }
     | { certain: boolean; possible: boolean };
 }
+
+/** A version claim the change does not bear out. */
+export interface VersionClaim { kind: string; message: string }
+
+/**
+ * What `diff()` returns: the Ontology Quality Suite's `diff.json`, with its field names. Each
+ * kind of change is a list; `bump` is the suggested bump.
+ */
+export interface DiffReport {
+  old: string;
+  new: string;
+  bump: "major" | "minor" | "patch" | "none";
+  added_classes: unknown[];
+  removed_classes: unknown[];
+  added_properties: unknown[];
+  removed_properties: unknown[];
+  added_subclass_edges: unknown[];
+  removed_subclass_edges: unknown[];
+  added_disjoint_pairs: unknown[];
+  removed_disjoint_pairs: unknown[];
+  added_equivalent_classes: unknown[];
+  removed_equivalent_classes: unknown[];
+  added_equivalent_properties: unknown[];
+  removed_equivalent_properties: unknown[];
+  added_characteristics: unknown[];
+  removed_characteristics: unknown[];
+  narrowed_domain: unknown[];
+  widened_domain: unknown[];
+  narrowed_range: unknown[];
+  widened_range: unknown[];
+  changed_annotation_terms: unknown[];
+  version_claims: VersionClaim[];
+  /** The report as `semops diff` prints it. */
+  text: string;
+}
+
+/** What `repair()` takes beside the document. Each has the command's default. */
+export interface RepairOptions {
+  /** Repair only these checks' findings; the default is every check with a repair. */
+  checks?: string[];
+  /** The language tag of labels a repair adds: "en". */
+  language?: string;
+  /** The owl:versionInfo a repair adds: "0.1.0". */
+  versionInfo?: string;
+  /** The base IRI of an owl:Ontology a repair declares. */
+  ontologyBase?: string;
+  /** Which axiom LOG-003's repair keeps. */
+  redundantEquivalencePolicy?: "keepEquivalentClass" | "keepSubClassOf";
+}
+
+/** One repair `repair()` made. */
+export interface Repair {
+  check_id: string;
+  title: string;
+  focus_node: string;
+  kind: "insert" | "replace";
+  /** How many triples it added and removed. */
+  added: number;
+  removed: number;
+  /** The SPARQL Update it ran. */
+  update: string;
+}
+
+/** What `repair()` returns. */
+export interface RepairReport {
+  /** The repaired document. */
+  text: string;
+  /** Whether it was written out whole, losing the original's comments and layout. */
+  rewritten: boolean;
+  repairs: Repair[];
+}
+
+/** What `prefixAlignment()` returns, with the suite's field names. */
+export interface AlignmentReport {
+  prefix_misalignments: { tarql_file: string; prefix: string; tarql_namespace: string; kind: "namespace_mismatch" | "prefix_name_mismatch" | "undeclared_namespace"; detail: string }[];
+  undeclared_terms: { kind: "class" | "property"; term: string; detail: string }[];
+  undeclared_iris: { tarql_file: string; iri: string; detail: string }[];
+  unparsed_queries: { tarql_file: string; error: string }[];
+  is_clean: boolean;
+  /** The report as `semops prefix-alignment` prints it. */
+  text: string;
+}
 "#;
 
 /// A finding, as JavaScript sees it.
@@ -780,4 +862,180 @@ pub fn owl_bounds(
         query,
     };
     to_object(&result)
+}
+
+/// Two versions of an ontology compared, as `semops diff` compares them and the Ontology
+/// Quality Suite's `version-diff`: classes, properties, subclass edges, disjointness,
+/// equivalence, domains, ranges, property characteristics, and labels and comments. Removing
+/// or narrowing anything is a major change, adding or widening a minor one, and changing only
+/// labels and comments a patch. Imports are not followed.
+///
+/// `old` and `new` are documents in `format` (Turtle unless given). Returns the suite's
+/// `diff.json`, with `version_claims`, the release's version claims the change does not bear
+/// out, and `text`, the report as the command prints it.
+///
+/// # Errors
+///
+/// If either document does not parse, or `format` is not one of the names `check` takes.
+#[wasm_bindgen(unchecked_return_type = "DiffReport")]
+pub fn diff(old: &str, new: &str, format: Option<String>) -> Result<JsValue, JsValue> {
+    let format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
+    let parse = |text: &str| {
+        run::origins::parse_with_origins(text.as_bytes(), format, None)
+            .map(|(triples, _)| triples)
+            .map_err(error)
+    };
+    let comparison = semops_checks::diff::compare(&parse(old)?, &parse(new)?);
+    let mut value = comparison.json();
+    value["text"] = serde_json::Value::String(comparison.text("old", "new"));
+    to_object(&value)
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct RepairOptions {
+    checks: Vec<String>,
+    language: Option<String>,
+    version_info: Option<String>,
+    ontology_base: Option<String>,
+    redundant_equivalence_policy: Option<String>,
+}
+
+/// The quality checks' repairs, run on a document, as `semops repair` runs them: the checks,
+/// then each finding's quick fix, a SPARQL Update bound to the finding and to the project's
+/// standards, one after another.
+///
+/// `text` is a document in `format` (Turtle unless given). Returns the repaired document, as
+/// `text`; `rewritten`, whether it was written out whole, without the original's comments and
+/// layout (a repair removed triples, or the document is not Turtle), rather than the original
+/// with the added triples appended; and `repairs`, one per repair made.
+///
+/// # Errors
+///
+/// If the document does not parse, `format` is not one of the names `check` takes, an option
+/// is not one the type allows, or a repair fails.
+#[wasm_bindgen(unchecked_return_type = "RepairReport")]
+pub fn repair(
+    text: &str,
+    format: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "RepairOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    use semops_checks::repair::{self, Kind, Standards};
+    let rdf_format = format_by_name(format.as_deref().unwrap_or("turtle"))?;
+    let options: RepairOptions = if options.is_undefined() || options.is_null() {
+        RepairOptions::default()
+    } else {
+        serde_wasm_bindgen::from_value(options).map_err(error)?
+    };
+    let defaults = Standards::default();
+    let policy = options
+        .redundant_equivalence_policy
+        .unwrap_or(defaults.redundant_equivalence_policy.clone());
+    if !matches!(policy.as_str(), "keepEquivalentClass" | "keepSubClassOf") {
+        return Err(error(format!(
+            "redundantEquivalencePolicy is keepEquivalentClass or keepSubClassOf, not {policy:?}"
+        )));
+    }
+    let standards = Standards {
+        default_language_tag: options
+            .language
+            .unwrap_or(defaults.default_language_tag.clone()),
+        redundant_equivalence_policy: policy,
+        default_ontology_base_iri: options
+            .ontology_base
+            .unwrap_or(defaults.default_ontology_base_iri.clone()),
+        default_version_info: options
+            .version_info
+            .unwrap_or(defaults.default_version_info.clone()),
+        ..defaults
+    };
+    let (triples, _) =
+        run::origins::parse_with_origins(text.as_bytes(), rdf_format, None).map_err(error)?;
+    let prefixes: std::collections::BTreeMap<String, String> =
+        holos_engine::prefixes::declared(rdf_format, text.as_bytes(), None)
+            .map_err(error)?
+            .into_iter()
+            .collect();
+    let repaired = repair::repair_document(
+        triples,
+        &prefixes,
+        text,
+        rdf_format == RdfFormat::Turtle,
+        &options.checks,
+        &standards,
+    )
+    .map_err(error)?;
+    let repairs: Vec<serde_json::Value> = repaired
+        .applied
+        .iter()
+        .map(|a| {
+            serde_json::json!({
+                "check_id": a.outcome.check_id,
+                "title": a.outcome.title,
+                "focus_node": a.focus_node,
+                "kind": if a.outcome.kind == Kind::Insert { "insert" } else { "replace" },
+                "added": a.outcome.added.len(),
+                "removed": a.outcome.removed.len(),
+                "update": a.outcome.update,
+            })
+        })
+        .collect();
+    to_object(&serde_json::json!({
+        "text": repaired.text,
+        "rewritten": repaired.rewritten,
+        "repairs": repairs,
+    }))
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct AlignmentOptions {
+    ignore_prefixes: Vec<String>,
+}
+
+/// TARQL queries against the ontology set they map into, as `semops prefix-alignment` reports
+/// them, and the Ontology Quality Suite's `tarql-prefix-alignment`.
+///
+/// `queries` and `ontologies` are `{name: text}`. An ontology's format is told from its name
+/// (`.ttl`, `.owl`, `.rdf`, `.xml`, `.nt`, ...), and Turtle when the name does not say. Each
+/// `PREFIX` a query declares is compared with the ontology documents' prefixes, leaving out
+/// `rdf`, `rdfs`, `owl`, `xsd`, `xml` and `options.ignorePrefixes`; then the classes and
+/// properties the CONSTRUCT templates build that the ontology set never declares are listed,
+/// and the IRIs the WHERE clauses name that it does not declare, in a namespace it declares
+/// other terms in.
+///
+/// # Errors
+///
+/// If an ontology document does not parse, or a template is not Turtle once its variables
+/// are entities.
+#[wasm_bindgen(js_name = prefixAlignment, unchecked_return_type = "AlignmentReport")]
+pub fn prefix_alignment(
+    #[wasm_bindgen(unchecked_param_type = "Record<string, string>")] queries: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Record<string, string>")] ontologies: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "{ ignorePrefixes?: string[] } | null")]
+    options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let queries: std::collections::BTreeMap<String, String> =
+        serde_wasm_bindgen::from_value(queries).map_err(error)?;
+    let ontologies: std::collections::BTreeMap<String, String> =
+        serde_wasm_bindgen::from_value(ontologies).map_err(error)?;
+    let options: AlignmentOptions = if options.is_undefined() || options.is_null() {
+        AlignmentOptions::default()
+    } else {
+        serde_wasm_bindgen::from_value(options).map_err(error)?
+    };
+    let sources: Vec<run::tarql::Source> = queries
+        .into_iter()
+        .map(|(path, text)| run::tarql::Source { path, text })
+        .collect();
+    let documents: Vec<(&str, &str)> = ontologies
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    let ontology = run::alignment::Ontology::from_texts(&documents).map_err(error)?;
+    let ignore = run::alignment::ignored(&options.ignore_prefixes);
+    let report = run::alignment::check(&sources, &ontology, &ignore).map_err(error)?;
+    let mut value = serde_json::to_value(&report).map_err(error)?;
+    value["text"] = serde_json::Value::String(report.text());
+    to_object(&value)
 }

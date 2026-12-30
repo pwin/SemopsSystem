@@ -496,3 +496,110 @@ mod tests {
         );
     }
 }
+
+/// One repair a document was given: the finding it answered and what it did.
+#[derive(Clone, Debug)]
+pub struct Applied {
+    pub focus_node: String,
+    pub outcome: Outcome,
+}
+
+/// A document's repairs, run one after another, and the document they leave.
+#[derive(Clone, Debug)]
+pub struct Repaired {
+    /// The repaired document. When nothing needed repair, it is the original. When every
+    /// repair only added triples to a Turtle file, it is the original with the added triples
+    /// appended as one block, keeping its comments and layout. Otherwise the whole document
+    /// is written out again, as Turtle.
+    pub text: String,
+    pub applied: Vec<Applied>,
+    /// Whether the document was written out whole, without its comments and layout.
+    pub rewritten: bool,
+}
+
+/// Runs the checks on `document`, then each finding's repair against what the repairs
+/// before it left, as `semops repair` does. `checks` limits it to those checks' findings;
+/// empty means every check with a repair. `original` is the document's text, and `turtle`
+/// whether it is Turtle, which decides whether added triples can be appended to it.
+///
+/// What `semops repair`, Python's `repair` and WebAssembly's `repair` all run, so the three
+/// agree.
+///
+/// # Errors
+///
+/// If the checks cannot run, a repair's update fails, or the document cannot be written.
+pub fn repair_document(
+    document: Vec<Triple>,
+    prefixes: &BTreeMap<String, String>,
+    original: &str,
+    turtle: bool,
+    checks: &[String],
+    standards: &Standards,
+) -> Result<Repaired, Error> {
+    let report = crate::run::check(&document)?;
+    let mut working = document;
+    let mut applied = Vec::new();
+    for finding in &report.findings {
+        let wanted = checks.is_empty()
+            || finding
+                .check_id
+                .as_deref()
+                .is_some_and(|id| checks.iter().any(|c| c == id));
+        if !wanted {
+            continue;
+        }
+        let Some(outcome) = compute(&working, finding, standards, prefixes)? else {
+            continue;
+        };
+        // A finding an earlier repair already dealt with changes nothing.
+        if outcome.added.is_empty() && outcome.removed.is_empty() {
+            continue;
+        }
+        working.clone_from(&outcome.result);
+        applied.push(Applied {
+            focus_node: finding.focus_node.clone(),
+            outcome,
+        });
+    }
+    if applied.is_empty() {
+        return Ok(Repaired {
+            text: original.to_owned(),
+            applied,
+            rewritten: false,
+        });
+    }
+    if turtle && applied.iter().all(|a| a.outcome.kind == Kind::Insert) {
+        let added: Vec<Triple> = applied
+            .iter()
+            .flat_map(|a| a.outcome.added.iter().cloned())
+            .collect();
+        let mut text = original.to_owned();
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&render_added(&added, prefixes));
+        return Ok(Repaired {
+            text,
+            applied,
+            rewritten: false,
+        });
+    }
+    let failed =
+        |e: &dyn std::fmt::Display| Error::new(format!("writing the repaired document: {e}"));
+    let mut serializer = oxrdfio::RdfSerializer::from_format(oxrdfio::RdfFormat::Turtle);
+    for (prefix, namespace) in prefixes {
+        serializer = serializer
+            .with_prefix(prefix, namespace)
+            .map_err(|e| failed(&e))?;
+    }
+    let mut writer = serializer.for_writer(Vec::new());
+    for triple in &working {
+        writer.serialize_triple(triple).map_err(|e| failed(&e))?;
+    }
+    let bytes = writer.finish().map_err(|e| failed(&e))?;
+    Ok(Repaired {
+        text: String::from_utf8(bytes).map_err(|e| failed(&e))?,
+        applied,
+        rewritten: true,
+    })
+}
