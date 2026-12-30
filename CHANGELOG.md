@@ -5,6 +5,11 @@ and `tarka/`, for their history before the workspace.
 
 ## Unreleased
 
+- **`STRDT` keeps the lexical form and the datatype it is given (#171),** as SPARQL 1.1 §17.4.3.10 has it, in HOLOS, tarka and the SHACL engine alike.
+  - A variable bound to `STRDT("5000.00", xsd:decimal)` used to hold `"5000"^^xsd:decimal`, and one bound to `STRDT("5", xsd:int)` held `"5"^^xsd:integer`. They now hold the literal as given.
+  - A TARQL mapping that types a cell with `STRDT` carries the cell as written.
+  - Arithmetic and comparison still use the value: `STRDT("007", xsd:integer) + 1` is 8.
+  - oxi-gen kept the form for dates, times and durations only. Where SemOps and oxi-gen differ, SemOps follows the recommendation.
 - **The commit limit is reported as a limit, not as a corrupt store (#155).** On a persistent store, an update that buffers more than one commit holds (about 400,000 quads) used to fail with "corrupt store: a commit scope exceeded 4194304 buffered operations". That read as damage, when the store was fine and the limit is a deliberate one.
   - It is now its own error, `StorageError::LimitExceeded`.
   - Its message starts "commit too large", says that nothing was written, and names the bulk path.

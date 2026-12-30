@@ -78,6 +78,80 @@ pub enum ExpressionEvaluationError<C> {
     },
 }
 
+/// Added in SemOps System (pwin/SemopsSystem#171): the evaluator of an expression whose value is
+/// bound to a variable (`BIND`, and a projected or grouped expression, which the algebra makes a
+/// `BIND`). As [`build_expression_evaluator`], except that a literal `STRDT` makes, directly or
+/// as the branch `IF` or `COALESCE` returns, keeps the lexical form and the datatype it was
+/// given, as SPARQL 1.1 §17.4.3.10 has it: `STRDT("5000.00", xsd:decimal)` is
+/// `"5000.00"^^xsd:decimal`, and `STRDT("5", xsd:int)` is `"5"^^xsd:int`.
+///
+/// Only the bound value needs this. Inside another expression the value is what is used, so
+/// there `STRDT` stays as upstream has it: `STRDT("007", xsd:integer) + 1` is 8. And a variable
+/// bound this way is read back from the dataset as any stored literal is, as its value.
+pub fn build_bound_expression_evaluator<'a, C: ExpressionEvaluatorContext<'a>>(
+    expression: &Expression,
+    context: &mut C,
+) -> Result<ExpressionEvaluator<'a, C::Tuple, ExpressionTerm>, ExpressionEvaluationError<C::Error>>
+{
+    Ok(match expression {
+        Expression::FunctionCall(Function::StrDt, parameters) if parameters.len() == 2 => {
+            let lexical_form = build_expression_evaluator(&parameters[0], context)?;
+            let datatype = build_expression_evaluator(&parameters[1], context)?;
+            Rc::new(move |tuple| {
+                let ExpressionTerm::StringLiteral(value) = lexical_form(tuple)? else {
+                    return None;
+                };
+                let ExpressionTerm::NamedNode(datatype) = datatype(tuple)? else {
+                    return None;
+                };
+                Some(literal_as_given(value, datatype))
+            })
+        }
+        Expression::If(a, b, c) => {
+            let a = build_expression_evaluator(a, context)?;
+            let b = build_bound_expression_evaluator(b, context)?;
+            let c = build_bound_expression_evaluator(c, context)?;
+            Rc::new(move |tuple| {
+                if a(tuple)?.effective_boolean_value()? {
+                    b(tuple)
+                } else {
+                    c(tuple)
+                }
+            })
+        }
+        Expression::Coalesce(l) => {
+            let l = l
+                .iter()
+                .map(|e| build_bound_expression_evaluator(e, context))
+                .collect::<Result<Vec<_>, _>>()?;
+            Rc::new(move |tuple| {
+                for e in &l {
+                    if let Some(result) = e(tuple) {
+                        return Some(result);
+                    }
+                }
+                None
+            })
+        }
+        _ => return build_expression_evaluator(expression, context),
+    })
+}
+
+/// Added in SemOps System (#171): a typed literal held as given. The parsed value when writing
+/// that out gives back the same literal; otherwise the literal itself, which a non-canonical
+/// lexical form, a derived datatype (`xsd:int`, `xsd:dateTimeStamp`) or an ill-typed form needs.
+fn literal_as_given(value: String, datatype: NamedNode) -> ExpressionTerm {
+    let literal = Literal::new_typed_literal(value, datatype);
+    let parsed = ExpressionTerm::from(Term::from(literal.clone()));
+    if Term::from(parsed.clone()) == Term::Literal(literal.clone()) {
+        return parsed;
+    }
+    match literal.destruct() {
+        (value, Some(datatype), ..) => ExpressionTerm::OtherTypedLiteral { value, datatype },
+        _ => parsed,
+    }
+}
+
 pub fn build_expression_evaluator<'a, C: ExpressionEvaluatorContext<'a>>(
     expression: &Expression,
     context: &mut C,
