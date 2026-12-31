@@ -1,7 +1,7 @@
 # Provenance
 
 This is **spareval 0.2.9** from the [Oxigraph](https://github.com/oxigraph/oxigraph) project,
-as published on [crates.io](https://crates.io/crates/spareval/0.2.9), with the two changes below.
+as published on [crates.io](https://crates.io/crates/spareval/0.2.9), with the four changes below.
 The workspace `Cargo.toml` puts it in place of the registry crate with `[patch.crates-io]`, so
 every crate here resolves this copy: HOLOS, its adaptation of the SHACL engine, SHACL_Engine
 itself and tarka. Before SemOps System, HOLOS and SHACL_Engine each vendored the same `src/`
@@ -74,6 +74,38 @@ Everywhere else nothing changes:
 - `STRDT` inside another expression still gives its value, so `STRDT("007", xsd:integer) + 1` is 8.
 - A variable bound to it is read back from the dataset as its value, as any stored literal is.
 
+### CONSTRUCT deduplicates a ground triple term
+
+`src/eval.rs`: `ConstructIterator::next`, and one function, `holds_blank_node`, placed before
+`struct ConstructIterator` (pwin/SemopsSystem#183).
+
+**The problem.** A CONSTRUCT result is a graph, a set of triples, and the iterator keeps the
+triples it has emitted so as to emit each once. It skips that set for a triple with a blank node,
+since a template's blank nodes are fresh for each solution and such a triple is new anyway. With
+`sparql-12`, upstream skipped it for every triple whose object is a triple term as well, blank
+node or not. So a template triple with a ground triple term in it came out once per solution:
+`<< :a :p :b ~ :r >>`'s `:r rdf:reifies <<( :a :p :b )>>`, or `:r :says <<( :a :p :b )>>`. A
+CONSTRUCT that made each cleaning decision of a supply-chain graph the reifier of its statement
+wrote each `rdf:reifies` triple once per property of the decision.
+
+**The change.** A triple term counts as holding a blank node only when one is in it, at any
+depth. A ground one goes through the set like any other term.
+
+### CONSTRUCT remembers what it emitted past a million triples
+
+`src/eval.rs`: `ConstructIterator`'s set, and three items placed before `holds_blank_node`:
+`CONSTRUCT_REMEMBERED`, `construct_fingerprint` and `remember` (pwin/SemopsSystem#156).
+
+**The problem.** Upstream kept the emitted triples whole and, to bound the memory, emptied the
+set once it passed 1,048,576 of them. After that, a triple emitted before could come out again.
+A CONSTRUCT of 1,170,451 triples over a persistent store returned one of them twice.
+
+**The change.** The set keeps a 128-bit fingerprint of each triple, from two differently seeded
+`SipHash` hashes, rather than the triple, and is never emptied. It stops growing at
+`CONSTRUCT_REMEMBERED`, 2²⁴ fingerprints, about the memory upstream's million whole triples
+took. Past that, a triple already remembered is still never repeated; only one first seen after
+the limit could be. Two distinct triples share a fingerprint with a chance of about `n² / 2¹²⁹`.
+
 ## Tests
 
 `crates/holos-engine/tests/strdt.rs`, through the whole engine:
@@ -83,6 +115,12 @@ Everywhere else nothing changes:
 - `IF` and `COALESCE`;
 - arithmetic, comparison, and a bound variable read back as its value;
 - a projected expression.
+
+`crates/holos-engine/tests/construct_dedup.rs`: a constant reifier, a constant triple term and a
+triple term built from a variable each come out once over two solutions; a triple term holding a
+template blank node still comes out once per solution, as a fresh node each time; and a constant
+triple comes out once over 1.21 million solutions, past the million at which upstream emptied its
+set.
 
 `crates/holos-engine/tests/date_arithmetic.rs` adds the thirty pairs in both orders through the
 whole engine, optimizer included, and compares each sum with `oxsdatatypes` computing it directly;
