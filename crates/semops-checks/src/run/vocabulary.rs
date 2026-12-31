@@ -15,6 +15,11 @@
 //! - Only namespaces the graph already declares a term in, so an external vocabulary that
 //!   was never loaded (`dcterms:`, or `gist:` when it isn't imported) is left alone, and
 //!   `rdf:`, `rdfs:`, `owl:`, `xsd:` and `sh:` with it, since no ontology declares their terms.
+//! - [`BUILT_IN`] counts as declared wherever it is used: RDF's and OWL 2's datatypes, and the
+//!   few classes the standard vocabularies define, which no ontology declares either. A
+//!   vocabulary that declares one XSD datatype (`xsd:date a rdfs:Datatype`, say) makes `xsd:`
+//!   a namespace the graph knows, and every `rdfs:range xsd:string` used to be reported (#186).
+//!   A misspelt datatype, `xsd:integr`, still is.
 //!
 //! One difference: the extension skips a triple whose subject is a blank node, and so never
 //! reads `owl:onProperty`, `owl:someValuesFrom` and the other restriction predicates, nor
@@ -49,6 +54,78 @@ pub const TERM_REFERENCING: [&str; 14] = [
     "http://www.w3.org/ns/shacl#class",
     "http://www.w3.org/ns/shacl#path",
 ];
+
+const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
+const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+
+/// The XSD datatypes RDF 1.2 Concepts (section 5.1) lists as usable in RDF, which take in
+/// OWL 2's datatype map.
+const XSD_DATATYPES: [&str; 37] = [
+    "string",
+    "boolean",
+    "decimal",
+    "integer",
+    "double",
+    "float",
+    "date",
+    "time",
+    "dateTime",
+    "dateTimeStamp",
+    "gYear",
+    "gMonth",
+    "gDay",
+    "gYearMonth",
+    "gMonthDay",
+    "duration",
+    "yearMonthDuration",
+    "dayTimeDuration",
+    "byte",
+    "short",
+    "int",
+    "long",
+    "unsignedByte",
+    "unsignedShort",
+    "unsignedInt",
+    "unsignedLong",
+    "positiveInteger",
+    "nonNegativeInteger",
+    "negativeInteger",
+    "nonPositiveInteger",
+    "hexBinary",
+    "base64Binary",
+    "anyURI",
+    "language",
+    "normalizedString",
+    "token",
+    "NMTOKEN",
+];
+
+/// Built in, so declared without being declared: RDF's own datatypes, OWL 2's, and the classes
+/// the standard vocabularies define that ontologies point at.
+const BUILT_IN: [&str; 14] = [
+    "http://www.w3.org/2001/XMLSchema#Name",
+    "http://www.w3.org/2001/XMLSchema#NCName",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#dirLangString",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#HTML",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#JSON",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral",
+    "http://www.w3.org/2000/01/rdf-schema#Literal",
+    "http://www.w3.org/2000/01/rdf-schema#Resource",
+    "http://www.w3.org/2002/07/owl#real",
+    "http://www.w3.org/2002/07/owl#rational",
+    "http://www.w3.org/2002/07/owl#Thing",
+    "http://www.w3.org/2002/07/owl#Nothing",
+];
+
+/// Whether `iri` is built into RDF, RDFS or OWL 2, so nothing has to declare it.
+pub(crate) fn built_in(iri: &str) -> bool {
+    BUILT_IN.contains(&iri)
+        || iri
+            .strip_prefix(XSD)
+            .is_some_and(|local| XSD_DATATYPES.contains(&local))
+}
 
 /// Everything up to and including the last `#` or `/`, as the extension has it.
 pub(crate) fn namespace(iri: &str) -> &str {
@@ -92,7 +169,10 @@ pub fn check(triples: &[Triple]) -> Graph {
         let Term::NamedNode(used) = &triple.object else {
             continue;
         };
-        if declared.contains(used.as_str()) || !known.contains(namespace(used.as_str())) {
+        if declared.contains(used.as_str())
+            || built_in(used.as_str())
+            || !known.contains(namespace(used.as_str()))
+        {
             continue;
         }
         if !seen.insert((
@@ -231,6 +311,31 @@ ex:age a owl:DatatypeProperty ; rdfs:range xsd:integer .
             findings("ex:count a owl:DatatypeProperty ; rdfs:range xsd:integer ."),
             []
         );
+    }
+
+    #[test]
+    fn built_in_datatypes_count_as_declared_when_the_graph_declares_an_xsd_term() {
+        // #186: a vocabulary that declares one XSD datatype makes `xsd:` a namespace the graph
+        // knows. The datatypes RDF and OWL 2 build in still need no declaration.
+        let text = "xsd:date a rdfs:Datatype .
+ex:born a owl:DatatypeProperty ; rdfs:range xsd:date .
+ex:name a owl:DatatypeProperty ; rdfs:range xsd:string .
+ex:label a owl:DatatypeProperty ; rdfs:range rdf:langString .
+ex:any a owl:DatatypeProperty ; rdfs:range rdfs:Literal .
+ex:Dog rdfs:subClassOf owl:Thing .";
+        assert_eq!(
+            findings(&format!("@prefix rdf: <{}> .\n{text}", super::RDF)),
+            []
+        );
+    }
+
+    #[test]
+    fn a_misspelt_datatype_is_still_flagged() {
+        let found = findings(
+            "xsd:date a rdfs:Datatype .\nex:count a owl:DatatypeProperty ; rdfs:range xsd:integr .",
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].2.ends_with("XMLSchema#integr"), "{found:?}");
     }
 
     #[test]

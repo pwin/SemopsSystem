@@ -3,6 +3,10 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **VOC-001 counts the built-in datatypes as declared (#186).** RDF's and OWL 2's datatypes (the XSD datatypes RDF 1.2 Concepts lists, `rdf:langString`, `rdf:dirLangString`, `rdf:HTML`, `rdf:XMLLiteral`, `rdf:JSON`, `rdf:PlainLiteral`, `owl:real` and `owl:rational`), and `rdfs:Literal`, `rdfs:Resource`, `owl:Thing` and `owl:Nothing`, need no declaration. A vocabulary that declared one XSD datatype made `xsd:` a namespace the graph knew, and then every `rdfs:range xsd:string` was reported. On gist 14.1, PROV-O, DCAT 3 and their neighbours with a small extension, VOC-001 gave 227 findings, 143 of them on XSD datatypes and 48 on `rdfs:Literal` and `rdfs:Resource`; it now gives 36. A misspelt datatype, `xsd:integr`, is still reported.
+
 ## 0.39.1, 31 December 2026
 
 A patch release with two fixes, both found while measuring the SemOps Manual on the Ontology
