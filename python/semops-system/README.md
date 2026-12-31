@@ -125,6 +125,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.39.1: with a project's own registry, the findings of two checks it does not list, both
+  `UNMAPPED`, are no longer merged into one when they share a focus node, path and value (#187).
+  REA-020 to REA-022's titles, descriptions and remediation describe SemOps System's own OWL 2
+  reasoning as well as a DL reasoner's (#188).
 - 0.39.0: `check` and `check_text` take three new parameters:
   - `checks=[...]`, which runs only those checks; the others are not run, and `not_run` lists
     them as not asked for;
