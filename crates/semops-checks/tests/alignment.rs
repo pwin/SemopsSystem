@@ -247,3 +247,97 @@ fn an_ontology_read_from_texts_reports_as_one_read_from_files() {
     );
     assert_eq!(a.is_clean, b.is_clean);
 }
+
+/// #184: five kinds of item a project's aligned mappings reported, none of them a misalignment.
+#[test]
+fn five_kinds_of_false_positive_are_not_reported() {
+    let ontology = Ontology::from_texts(&[
+        (
+            "scx.ttl",
+            "@prefix scx: <https://example.org/scx/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+scx:Link a owl:Class .
+scx:suppliesTo a owl:ObjectProperty .
+scx:rows a owl:DatatypeProperty .
+xsd:date a rdfs:Datatype .
+",
+        ),
+        // A vocabulary written with its own namespace as the empty prefix, which says what it
+        // prefers to be called.
+        (
+            "geo.ttl",
+            "@prefix : <http://www.opengis.net/ont/geosparql#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+<http://www.opengis.net/ont/geosparql> a owl:Ontology ;
+  vann:preferredNamespacePrefix \"geo\" ;
+  vann:preferredNamespaceUri \"http://www.opengis.net/ont/geosparql#\" .
+:Feature a owl:Class .
+",
+        ),
+        // And one that says nothing about a prefix.
+        (
+            "spdx.ttl",
+            "@prefix : <http://spdx.org/rdf/terms#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+:Checksum a owl:Class .
+",
+        ),
+    ])
+    .expect("ontology");
+    let query = source(
+        "PREFIX scx: <https://example.org/scx/>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX spdx: <http://spdx.org/rdf/terms#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+CONSTRUCT {
+  ?s scx:suppliesTo ?c ~ ?link .
+  ?link a ?class ; ?property ?value ; scx:rows ?n .
+  ?f a geo:Feature . ?k a spdx:Checksum .
+}
+WHERE {
+  BIND (IRI(CONCAT(STR(scx:), ?slug)) AS ?link)
+  BIND (STRDT(?bytes, xsd:nonNegativeInteger) AS ?n)
+}",
+    );
+    let report = alignment::check(&[query], &ontology, &alignment::ignored(&[])).expect("report");
+    assert!(report.prefix_misalignments.is_empty(), "{}", report.text());
+    assert!(report.undeclared_terms.is_empty(), "{}", report.text());
+    assert!(report.undeclared_iris.is_empty(), "{}", report.text());
+}
+
+#[test]
+fn a_vocabulary_s_preferred_prefix_is_compared_and_a_real_typo_still_reported() {
+    let ontology = Ontology::from_texts(&[(
+        "geo.ttl",
+        "@prefix : <http://www.opengis.net/ont/geosparql#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix vann: <http://purl.org/vocab/vann/> .
+<http://www.opengis.net/ont/geosparql> a owl:Ontology ;
+  vann:preferredNamespacePrefix \"geo\" ;
+  vann:preferredNamespaceUri \"http://www.opengis.net/ont/geosparql#\" .
+:Feature a owl:Class .
+",
+    )])
+    .expect("ontology");
+    let query = source(
+        "PREFIX gs: <http://www.opengis.net/ont/geosparql#>
+CONSTRUCT { ?f a gs:Feature } WHERE { ?f gs:hasGeometrie ?g }",
+    );
+    let report = alignment::check(&[query], &ontology, &alignment::ignored(&[])).expect("report");
+    let kinds: Vec<&str> = report.prefix_misalignments.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, ["prefix_name_mismatch"], "{}", report.text());
+    assert!(
+        report.prefix_misalignments[0]
+            .detail
+            .contains("prefers 'geo:'")
+    );
+    let iris: Vec<&str> = report
+        .undeclared_iris
+        .iter()
+        .map(|i| i.iri.as_str())
+        .collect();
+    assert_eq!(iris, ["http://www.opengis.net/ont/geosparql#hasGeometrie"]);
+}

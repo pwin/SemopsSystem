@@ -6,6 +6,14 @@ and `tarka/`, for their history before the workspace.
 ## Unreleased
 
 - **VOC-001 counts the built-in datatypes as declared (#186).** RDF's and OWL 2's datatypes (the XSD datatypes RDF 1.2 Concepts lists, `rdf:langString`, `rdf:dirLangString`, `rdf:HTML`, `rdf:XMLLiteral`, `rdf:JSON`, `rdf:PlainLiteral`, `owl:real` and `owl:rational`), and `rdfs:Literal`, `rdfs:Resource`, `owl:Thing` and `owl:Nothing`, need no declaration. A vocabulary that declared one XSD datatype made `xsd:` a namespace the graph knew, and then every `rdfs:range xsd:string` was reported. On gist 14.1, PROV-O, DCAT 3 and their neighbours with a small extension, VOC-001 gave 227 findings, 143 of them on XSD datatypes and 48 on `rdfs:Literal` and `rdfs:Resource`; it now gives 36. A misspelt datatype, `xsd:integr`, is still reported.
+- **prefix-alignment reports misalignments, not five kinds of false positive (#184).** On a project's aligned mappings it reported:
+  - **a vocabulary's own empty prefix as the ontology set's name for its namespace.** The empty prefix is now left out; where the vocabulary declares a `vann:preferredNamespacePrefix`, as GeoSPARQL does, that name is compared instead;
+  - **the sketch's placeholder for a variable as an undeclared term** (`?link a ?class`, `?s ?p ?o`): not reported;
+  - **`rdf:reifies`**, from RDF 1.2's `s p o ~ r` in a template: terms in rdf, rdfs, owl, xsd and xml are not reported, as their prefixes are left out of the comparison;
+  - **a namespace named in a WHERE clause to build IRIs in it** (`STR(scx:)`): not reported;
+  - **an XSD datatype given as an argument** (`STRDT(?n, xsd:nonNegativeInteger)`): not reported.
+
+  On the 24 mappings of a supply-chain knowledge graph, 0.39.0 reported 15 items and this reports none; a misspelt term in a WHERE clause is still reported.
 - **CONSTRUCT writes a triple with a triple term once (#183).** A CONSTRUCT result is a graph, a set of triples, and the engine kept a triple it had already written from coming out again, but not one whose object is a triple term: `:r rdf:reifies <<( :a :p :b )>>` from `:a :p :b ~ :r`, or `:r :says <<( :a :p :b )>>`, came out once per solution. Now a triple term is skipped only when it holds a blank node, which a template mints afresh for each solution. The vendored `spareval` carries the change (`vendor/spareval/PROVENANCE.md`).
 - **CONSTRUCT writes each triple once past a million (#156).** To bound its memory, the engine emptied its set of the triples it had written once the set passed 1,048,576, so a triple written before could come out again: a CONSTRUCT of 1,170,451 triples returned one twice. The set now keeps a 128-bit fingerprint of each triple and is never emptied. It stops growing at 16,777,216 fingerprints, about the memory the million whole triples took, and past that only a triple first seen after the limit could repeat.
 
