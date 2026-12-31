@@ -679,6 +679,7 @@ fn row(
         grounds: None,
         source_file,
         line: None,
+        unmapped_as: None,
     }
 }
 

@@ -3,6 +3,10 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **The findings of two checks a project's registry does not list stay two findings (#187).** A finding with no check id (`UNMAPPED`) was merged with any other on the same focus node, path and value, so two unlisted queries reporting one triple came back as one row with one of their messages. Run on the Acme fixture with a one-entry registry and the embedded queries, `semops check` reported 70 findings where the embedded registry reports 84; it now reports 82, all but the two checks that run only with a registry entry. Such a finding is now told apart by the check it names itself by: its query file's stem, or its shape's `oq:checkId` (or the shape's own name). One unlisted check found by both arms is still one finding. In the engine: `Finding::unmapped_as`, not reported, and `shape_check_name`.
+
 ## 0.39.0, 30 December 2026
 
 This release has what the Ontology Quality Suite needs to run its checks through `so.check`

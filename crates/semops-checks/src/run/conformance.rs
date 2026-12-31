@@ -412,6 +412,7 @@ pub fn check_as(ontology: &[Triple], data: &[Triple], label: &str) -> Vec<Findin
         grounds: None,
         source_file: None,
         line: None,
+        unmapped_as: None,
     };
     let by_text = |a: &Term, b: &Term| text(a).cmp(&text(b));
     let mut out = Vec::new();

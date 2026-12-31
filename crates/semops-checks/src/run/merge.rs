@@ -56,6 +56,14 @@ pub struct Finding {
     /// when `None`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    /// When the registry names no check for the finding, the check it names itself by: the
+    /// stem of the query file it came from, or its shape's `oq:checkId` (failing that, the
+    /// shape's own name). [`unify`] keys on it beside `check_id`, so the findings of two
+    /// checks a project's registry does not list stay two findings, while one such check
+    /// found by both arms is still one (#187). `None` when `check_id` is set, or when
+    /// nothing names the check. Not reported.
+    #[serde(skip)]
+    pub unmapped_as: Option<String>,
 }
 
 /// What a message calls a focus node with no name, as the portable queries do.
@@ -254,6 +262,17 @@ pub(super) fn severity_label(iri: &str) -> String {
 
 /// Every `sh:ValidationResult` in a results graph, as findings from one arm.
 pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec<Finding> {
+    extract_named(results, registry, source, |_| None)
+}
+
+/// As [`extract`], with `name_of` giving each result the check it names itself by when the
+/// registry has none for it: [`Finding::unmapped_as`].
+pub(super) fn extract_named(
+    results: &Graph,
+    registry: &crate::Registry,
+    source: &str,
+    name_of: impl Fn(NamedOrBlankNodeRef<'_>) -> Option<String>,
+) -> Vec<Finding> {
     let mut subjects: Vec<NamedOrBlankNodeRef<'_>> = Vec::new();
     for triple in results.triples_for_predicate(sh("resultSeverity")) {
         if !subjects.contains(&triple.subject) {
@@ -285,6 +304,11 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 .resolve_check_id(component.as_deref(), shape.as_deref())
                 .map(str::to_owned);
             let check = check_id.as_deref().and_then(|id| registry.get(id));
+            let unmapped_as = if check_id.is_none() {
+                name_of(result)
+            } else {
+                None
+            };
             Finding {
                 category: check.map(|c| c.category.clone()),
                 title: check.map(|c| c.title.clone()),
@@ -325,20 +349,25 @@ pub fn extract(results: &Graph, registry: &crate::Registry, source: &str) -> Vec
                 line: results
                     .object_for_subject_predicate(result, NamedNodeRef::new_unchecked(SOURCE_LINE))
                     .and_then(|l| text(l).parse().ok()),
+                unmapped_as,
             }
         })
         .collect()
 }
 
-/// An arm, a check id, a path and a value: where anonymous findings are counted.
-type Bucket = (String, Option<String>, Option<String>, Option<String>);
+/// Which check a finding is: its check id, or when the registry names none, the check it
+/// names itself by ([`Finding::unmapped_as`]).
+type Check = (Option<String>, Option<String>);
+
+/// An arm, a check, a path and a value: where anonymous findings are counted.
+type Bucket = (String, Check, Option<String>, Option<String>);
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Key {
-    Named(Option<String>, String, Option<String>, Option<String>),
+    Named(Check, String, Option<String>, Option<String>),
     /// A blank focus node's label is not comparable between arms, so the nth anonymous
     /// finding an arm reports for a (check, path, value) pairs with the nth another reports.
-    Anonymous(Option<String>, Option<String>, Option<String>, usize),
+    Anonymous(Check, Option<String>, Option<String>, usize),
 }
 
 /// Merges several arms' findings: one finding reached by two arms is one finding listing
@@ -349,26 +378,22 @@ pub fn unify(arms: Vec<Vec<Finding>>) -> Vec<Finding> {
     let mut index: HashMap<Key, usize> = HashMap::new();
     let mut anonymous: HashMap<Bucket, usize> = HashMap::new();
     for finding in arms.into_iter().flatten() {
+        let check: Check = (finding.check_id.clone(), finding.unmapped_as.clone());
         let key = if finding.focus_is_blank {
             let arm = finding.sources.first().cloned().unwrap_or_default();
             let bucket = (
                 arm,
-                finding.check_id.clone(),
+                check.clone(),
                 finding.path.clone(),
                 finding.value.clone(),
             );
             let ordinal = anonymous.entry(bucket).or_insert(0);
-            let key = Key::Anonymous(
-                finding.check_id.clone(),
-                finding.path.clone(),
-                finding.value.clone(),
-                *ordinal,
-            );
+            let key = Key::Anonymous(check, finding.path.clone(), finding.value.clone(), *ordinal);
             *ordinal += 1;
             key
         } else {
             Key::Named(
-                finding.check_id.clone(),
+                check,
                 finding.focus_node.clone(),
                 finding.path.clone(),
                 finding.value.clone(),
@@ -445,5 +470,54 @@ mod tests {
             substitute("{$maxCount} left alone", Some("x"), None, None, false),
             "{$maxCount} left alone"
         );
+    }
+
+    fn unmapped(arm: &str, name: Option<&str>, message: &str) -> Finding {
+        Finding {
+            check_id: None,
+            category: None,
+            title: None,
+            severity: "Violation".to_owned(),
+            declared_severity: None,
+            focus_node: "http://x/e1".to_owned(),
+            path: Some("http://x/worksIn".to_owned()),
+            value: Some("http://x/ENG".to_owned()),
+            message: message.to_owned(),
+            remediation: None,
+            sources: vec![arm.to_owned()],
+            focus_is_blank: false,
+            origins: Vec::new(),
+            basis: None,
+            grounds: None,
+            source_file: None,
+            line: None,
+            unmapped_as: name.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn two_unmapped_checks_on_one_triple_stay_two_findings() {
+        // #187: STR-006 and DAT-002 both report an employee's worksIn target; with no
+        // registry entry for either, both are UNMAPPED, and used to merge into one.
+        let merged = unify(vec![vec![
+            unmapped("sparql", Some("STR-006"), "Object is never given a type"),
+            unmapped(
+                "sparql",
+                Some("DAT-002"),
+                "Reference target is never a subject",
+            ),
+        ]]);
+        assert_eq!(merged.len(), 2);
+    }
+
+    #[test]
+    fn one_unmapped_check_found_by_both_arms_is_one_finding() {
+        let merged = unify(vec![
+            vec![unmapped("shacl", Some("PRJ-001"), "from the shape")],
+            vec![unmapped("sparql", Some("PRJ-001"), "from the query")],
+        ]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].sources, ["shacl", "sparql"]);
+        assert_eq!(merged[0].message, "from the shape");
     }
 }

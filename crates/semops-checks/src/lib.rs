@@ -405,6 +405,45 @@ impl Registry {
     }
 }
 
+/// The check a shape names itself by, whether or not a registry has it: its `oq:checkId`,
+/// failing that its own local name when it has one, failing that the same for the node
+/// shapes that hold it through `sh:property`. What a finding from a shape no registry
+/// entry claims is told apart by (#187).
+#[must_use]
+pub fn shape_check_name(
+    shape: oxrdf::NamedOrBlankNodeRef<'_>,
+    shapes: &oxrdf::Graph,
+) -> Option<String> {
+    fn walk<'a>(
+        shape: oxrdf::NamedOrBlankNodeRef<'a>,
+        shapes: &'a oxrdf::Graph,
+        visited: &mut Vec<oxrdf::NamedOrBlankNodeRef<'a>>,
+    ) -> Option<String> {
+        if visited.contains(&shape) {
+            return None;
+        }
+        visited.push(shape);
+        let check_id =
+            oxrdf::NamedNodeRef::new_unchecked("https://semantechs.co.uk/ontology-quality/checkId");
+        if let Some(oxrdf::TermRef::Literal(l)) =
+            shapes.object_for_subject_predicate(shape, check_id)
+        {
+            return Some(l.value().to_owned());
+        }
+        if let oxrdf::NamedOrBlankNodeRef::NamedNode(n) = shape {
+            return Some(local_name(n.as_str()).to_owned());
+        }
+        let property = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#property");
+        let parents: Vec<_> = shapes
+            .subjects_for_predicate_object(property, shape)
+            .collect();
+        parents
+            .into_iter()
+            .find_map(|parent| walk(parent, shapes, visited))
+    }
+    walk(shape, shapes, &mut Vec::new())
+}
+
 /// The part of an IRI after its last `#`, or failing that its last `/`.
 #[must_use]
 pub fn local_name(iri: &str) -> &str {
