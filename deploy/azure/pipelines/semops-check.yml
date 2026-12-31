@@ -22,7 +22,7 @@ parameters:
   values: [both, sparql, shacl]
 - name: version
   type: string
-  default: ">=0.39.1"
+  default: ">=0.39.2"
 - name: pythonVersion
   type: string
   default: "3.13"
