@@ -3,6 +3,10 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **CONSTRUCT writes a triple with a triple term once (#183).** A CONSTRUCT result is a graph, a set of triples, and the engine kept a triple it had already written from coming out again, but not one whose object is a triple term: `:r rdf:reifies <<( :a :p :b )>>` from `:a :p :b ~ :r`, or `:r :says <<( :a :p :b )>>`, came out once per solution. Now a triple term is skipped only when it holds a blank node, which a template mints afresh for each solution. The vendored `spareval` carries the change (`vendor/spareval/PROVENANCE.md`).
+
 ## 0.39.1, 31 December 2026
 
 A patch release with two fixes, both found while measuring the SemOps Manual on the Ontology

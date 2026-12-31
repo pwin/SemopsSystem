@@ -3988,6 +3988,16 @@ impl<T: Eq> Iterator for ConsecutiveDeduplication<'_, T> {
     }
 }
 
+/// Whether `term` is a blank node, or a triple term with one anywhere inside it.
+#[cfg(feature = "sparql-12")]
+fn holds_blank_node(term: &Term) -> bool {
+    match term {
+        Term::BlankNode(_) => true,
+        Term::Triple(triple) => triple.subject.is_blank_node() || holds_blank_node(&triple.object),
+        _ => false,
+    }
+}
+
 struct ConstructIterator<'a, D: QueryableDataset<'a>> {
     eval: SimpleEvaluator<'a, D>,
     iter: InternalTuplesIterator<'a, D::InternalTerm>,
@@ -4039,11 +4049,12 @@ impl<'a, D: QueryableDataset<'a>> Iterator for ConstructIterator<'a, D> {
                             object,
                         };
                         // We allocate new blank nodes for each solution,
-                        // triples with blank nodes are likely to be new.
+                        // triples with blank nodes are likely to be new. A triple term is
+                        // one only when it holds a blank node: a ground one is deduplicated
+                        // like any other term (pwin/SemopsSystem#183).
                         #[cfg(feature = "sparql-12")]
                         let new_triple = triple.subject.is_blank_node()
-                            || triple.object.is_blank_node()
-                            || triple.object.is_triple()
+                            || holds_blank_node(&triple.object)
                             || self.already_emitted_results.insert(triple.clone());
                         #[cfg(not(feature = "sparql-12"))]
                         let new_triple = triple.subject.is_blank_node()
