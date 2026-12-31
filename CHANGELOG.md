@@ -3,6 +3,10 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **REA-020 to REA-022 describe the reasoning that reports them (#188).** Their titles, descriptions and remediation in the registry were written for an external DL reasoner, so a report from SemOps System's own OWL 2 reasoning, the default in `semops check` and in the Ontology Quality Suite from its 0.35.0, contradicted itself: REA-021 "Found by OWL 2 EL classification" under the title "Class found unsatisfiable by an external DL reasoner", and REA-022's remediation telling a reader to install Java for a run that never needed it. They now hold for both: "Ontology found inconsistent by OWL2 reasoning", "Class found unsatisfiable by OWL2 reasoning" and "OWL2 DL reasoning incomplete -- some questions left undecided", each description saying which reasoning reports it by default, and REA-022's remediation naming `--reasoner hermit` and `robot reason`, with Java only for those. The cucumber scenario names are unchanged, since CI systems key a test's history on them. The suite's and the extension's copies of the registry follow.
+
 ## 0.39.0, 30 December 2026
 
 This release has what the Ontology Quality Suite needs to run its checks through `so.check`
