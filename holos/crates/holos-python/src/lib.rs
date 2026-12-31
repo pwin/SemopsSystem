@@ -29,7 +29,7 @@ use oxrdf::{GraphName, NamedNode, NamedOrBlankNode, Quad, Term};
 use oxrdfio::RdfFormat;
 use pyo3::exceptions::{PyIOError, PyKeyError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
+use pyo3::types::{PyDict, PyInt, PyList};
 use spareval::QueryResults;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
@@ -115,11 +115,23 @@ fn term_to_py(py: Python<'_>, term: &Term) -> PyResult<Py<PyAny>> {
                     .to_owned()
                     .into_any()
                     .unbind()
-            } else if dt == xsd::INTEGER || dt == xsd::LONG || dt == xsd::INT {
-                match l.value().parse::<i64>() {
-                    Ok(v) => v.into_pyobject(py)?.into_any().unbind(),
-                    Err(_) => l.value().into_pyobject(py)?.into_any().unbind(),
-                }
+            } else if matches!(
+                dt,
+                xsd::INTEGER
+                    | xsd::LONG
+                    | xsd::INT
+                    | xsd::SHORT
+                    | xsd::BYTE
+                    | xsd::UNSIGNED_LONG
+                    | xsd::UNSIGNED_INT
+                    | xsd::UNSIGNED_SHORT
+                    | xsd::UNSIGNED_BYTE
+                    | xsd::NON_NEGATIVE_INTEGER
+                    | xsd::POSITIVE_INTEGER
+                    | xsd::NON_POSITIVE_INTEGER
+                    | xsd::NEGATIVE_INTEGER
+            ) {
+                integer_to_py(py, l)?
             } else if dt == xsd::DOUBLE || dt == xsd::FLOAT || dt == xsd::DECIMAL {
                 match l.value().parse::<f64>() {
                     Ok(v) => v.into_pyobject(py)?.into_any().unbind(),
@@ -131,6 +143,38 @@ fn term_to_py(py: Python<'_>, term: &Term) -> PyResult<Py<PyAny>> {
         }
         other => other.to_string().into_pyobject(py)?.into_any().unbind(),
     })
+}
+
+/// Keep ill-typed literals as strings. Python's int alone would accept e.g. "1_000".
+fn integer_to_py(py: Python<'_>, literal: &oxrdf::Literal) -> PyResult<Py<PyAny>> {
+    use oxrdf::vocab::xsd;
+    let text = literal.value();
+    let dt = literal.datatype();
+    let parsed = text.parse::<i64>();
+    // Keep the existing i64 conversion for integer, long and int.
+    let original = matches!(dt, xsd::INTEGER | xsd::LONG | xsd::INT);
+    if original && parsed.is_ok()
+        || text == text.trim() && holos_owl::literal::ill_typed(literal).is_none()
+    {
+        if let Ok(n) = parsed {
+            return Ok(n.into_pyobject(py)?.into_any().unbind());
+        }
+        // unsignedLong can exceed i64, and the sign-restricted integer types
+        // have no fixed width. The OWL range checks stop at i128.
+        let valid_sign = match dt {
+            xsd::POSITIVE_INTEGER | xsd::NON_NEGATIVE_INTEGER => !text.starts_with('-'),
+            xsd::NEGATIVE_INTEGER | xsd::NON_POSITIVE_INTEGER => text.starts_with('-'),
+            _ => true,
+        };
+        if valid_sign {
+            match py.get_type::<PyInt>().call1((text,)) {
+                Ok(n) => return Ok(n.unbind()),
+                Err(e) if e.is_instance_of::<PyValueError>(py) => (), // Python's digit limit
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    Ok(text.into_pyobject(py)?.into_any().unbind())
 }
 
 fn parse_named_node(iri: &str) -> PyResult<NamedNode> {

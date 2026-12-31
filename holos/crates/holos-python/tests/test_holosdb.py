@@ -863,6 +863,49 @@ def test_triples_returns_terms_that_keep_their_kind(tmp_path):
     assert isinstance(homepage, Literal) and homepage != IRI("http://bob.example")
 
 
+@pytest.mark.parametrize(
+    "datatype, lexical",
+    [
+        ("integer", str(10**50 + 1)),
+        ("long", "-9223372036854775808"),
+        ("int", "42"),
+        ("short", "+003"),
+        ("byte", "-128"),
+        ("nonNegativeInteger", "3"),
+        ("positiveInteger", "1"),
+        ("nonPositiveInteger", "0"),
+        ("negativeInteger", "-1"),
+        ("unsignedLong", "18446744073709551615"),
+        ("unsignedInt", "4294967295"),
+        ("unsignedShort", "65535"),
+        ("unsignedByte", "255"),
+    ],
+)
+def test_integer_datatypes_give_python_ints(datatype, lexical):
+    literal = Literal(lexical, datatype=f"{XSD_NS}{datatype}")
+    s = Store()
+    s.load_text(f"<{EX}s> <{EX}n> {literal.n3()} .", format="nquads")
+    row = s.query("SELECT ?n WHERE { ?s ?p ?n }")[0]
+    for value in (row["n"], row[0], row.to_dict()["n"], literal.to_python()):
+        assert type(value) is int and value == int(lexical)
+    assert row.term("n") == literal.n3()
+
+
+@pytest.mark.parametrize(
+    "datatype, lexical",
+    [
+        ("short", "1_2"),
+        ("byte", "128"),
+        ("positiveInteger", "0"),
+        ("nonNegativeInteger", str(-(10**50))),
+        ("unsignedInt", "-1"),
+        ("unsignedLong", str(2**64)),
+    ],
+)
+def test_invalid_integer_literals_keep_their_lexical_form(datatype, lexical):
+    assert Literal(lexical, datatype=f"{XSD_NS}{datatype}").to_python() == lexical
+
+
 def test_an_iri_stands_in_for_its_string_and_a_literal_does_not():
     assert IRI(f"{EX}a") == f"{EX}a" and f"{EX}a" == IRI(f"{EX}a")
     assert f"{EX}a" in {IRI(f"{EX}a")} and IRI(f"{EX}a") in {f"{EX}a"}
