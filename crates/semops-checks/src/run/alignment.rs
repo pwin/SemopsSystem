@@ -11,19 +11,27 @@
 //!   A namespace the ontology set declares under another prefix (`prefix_name_mismatch`) is
 //!   harmless to run but easy to misread. A namespace the ontology set never mentions
 //!   (`undeclared_namespace`) is expected for an outside vocabulary, and otherwise asks
-//!   whether the right ontology was given. `rdf`, `rdfs`, `owl`, `xsd` and `xml` are left out.
+//!   whether the right ontology was given. `rdf`, `rdfs`, `owl`, `xsd` and `xml` are left out,
+//!   and so is the empty prefix, which a published vocabulary often binds to its own namespace
+//!   in its own file and no query could use in its place: where such a vocabulary declares a
+//!   `vann:preferredNamespacePrefix`, that is the name compared (#184).
 //! - **Terms** ([`undeclared_terms`]). The classes (by `rdf:type`) and properties the queries'
 //!   CONSTRUCT templates build and the ontology set never declares, from the
 //!   [`super::tarql::sketch`] and the conformance checks' declarations, as `CNF-001` and
-//!   `CNF-002` find them.
+//!   `CNF-002` find them. A variable in a class or predicate position (`?link a ?class`,
+//!   `?s ?p ?o`) is the sketch's placeholder, not a term, and is not reported; nor is a term in
+//!   `rdf`, `rdfs`, `owl`, `xsd` or `xml`, such as the `rdf:reifies` RDF 1.2's `s p o ~ r`
+//!   writes (#184).
 //! - **IRIs in WHERE clauses** ([`undeclared_iris`]), which the suite's tool does not read:
 //!   each IRI a query's WHERE clause names, in a triple pattern, a property path, a `VALUES`
 //!   table or an expression, that the ontology set does not declare, in a namespace it declares
 //!   other terms in. That is `VOC-001`'s rule, applied to the query: declared means the subject
 //!   of an `rdf:type`, and a namespace the ontology declares nothing in, an outside vocabulary
 //!   such as `tarql:` or `xsd:`, is left alone. A function's name and a literal's datatype are
-//!   not terms the query uses, and are not read. A query that does not parse as SPARQL is
-//!   listed, as not checked.
+//!   not terms the query uses, and are not read. Nor are an IRI that is a namespace itself
+//!   (`STR(scx:)`, to build IRIs in it), or one in `rdf`, `rdfs`, `owl`, `xsd` or `xml`, such
+//!   as the datatype `STRDT(?n, xsd:nonNegativeInteger)` names (#184). A query that does not
+//!   parse as SPARQL is listed, as not checked.
 //!
 //! Imports are not followed: every file to be considered is given, as in the suite.
 
@@ -40,6 +48,47 @@ use std::path::{Path, PathBuf};
 
 /// The prefixes left out of the comparison: the structural vocabularies every query declares.
 pub const IGNORED_PREFIXES: [&str; 5] = ["rdf", "rdfs", "owl", "xsd", "xml"];
+
+/// The namespaces [`IGNORED_PREFIXES`] name. Their terms are built in, so nothing declares
+/// them and neither the terms report nor the WHERE-clause report reads them.
+pub const STANDARD_NAMESPACES: [&str; 5] = [
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "http://www.w3.org/2000/01/rdf-schema#",
+    "http://www.w3.org/2002/07/owl#",
+    "http://www.w3.org/2001/XMLSchema#",
+    "http://www.w3.org/XML/1998/namespace",
+];
+
+/// Whether `iri` is a term of one of the [`STANDARD_NAMESPACES`].
+fn standard(iri: &str) -> bool {
+    STANDARD_NAMESPACES.iter().any(|n| iri.starts_with(n))
+}
+
+const VANN: &str = "http://purl.org/vocab/vann/";
+
+/// The prefix a vocabulary in the ontology set says it prefers for `namespace`
+/// (`vann:preferredNamespacePrefix`, beside a `vann:preferredNamespaceUri` that is
+/// `namespace`), if one does.
+fn preferred_prefix(ontology: &Ontology, namespace: &str) -> Option<String> {
+    let text = |t: &Term| match t {
+        Term::NamedNode(n) => Some(n.as_str().to_owned()),
+        Term::Literal(l) => Some(l.value().to_owned()),
+        _ => None,
+    };
+    let uri = format!("{VANN}preferredNamespaceUri");
+    let prefix = format!("{VANN}preferredNamespacePrefix");
+    let owners: Vec<&NamedOrBlankNode> = ontology
+        .triples
+        .iter()
+        .filter(|t| t.predicate.as_str() == uri && text(&t.object).as_deref() == Some(namespace))
+        .map(|t| &t.subject)
+        .collect();
+    ontology
+        .triples
+        .iter()
+        .find(|t| t.predicate.as_str() == prefix && owners.contains(&&t.subject))
+        .and_then(|t| text(&t.object))
+}
 
 /// The extensions an ontology folder is read for, with `.gz` after any of them: the suite's
 /// `*.ttl`, `*.owl`, `*.rdf`, `*.xml`, `*.n3` and `*.nt`.
@@ -334,7 +383,13 @@ pub fn prefix_misalignments(
                 kind,
                 detail,
             };
-            if let Some(bound) = ontology.by_prefix.get(&prefix) {
+            // A file's empty prefix is that file's own, not a name the set gives a namespace:
+            // a query's ':' is compared by its namespace alone.
+            if let Some(bound) = ontology
+                .by_prefix
+                .get(&prefix)
+                .filter(|_| !prefix.is_empty())
+            {
                 if !bound.iter().any(|(n, _)| *n == namespace) {
                     let known = bound
                         .iter()
@@ -353,7 +408,25 @@ pub fn prefix_misalignments(
             }
             match ontology.by_namespace.get(&namespace) {
                 Some(owners) if !owners.is_empty() => {
-                    let known = owners
+                    let named: Vec<_> = owners.iter().filter(|(p, _)| !p.is_empty()).collect();
+                    if named.is_empty() {
+                        // Bound only to files' empty prefixes: the vocabulary's own preferred
+                        // prefix is the one to compare, if it says.
+                        if let Some(preferred) = preferred_prefix(ontology, &namespace)
+                            && preferred != prefix
+                        {
+                            out.push(misaligned(
+                                "prefix_name_mismatch",
+                                format!(
+                                    "<{namespace}> is abbreviated '{prefix}:' here, but the \
+                                     vocabulary prefers '{preferred}:' \
+                                     (vann:preferredNamespacePrefix)"
+                                ),
+                            ));
+                        }
+                        continue;
+                    }
+                    let known = named
                         .iter()
                         .map(|(p, file)| format!("'{p}:' (in {file})"))
                         .collect::<Vec<_>>()
@@ -391,10 +464,14 @@ pub fn undeclared_terms(
 ) -> Result<Vec<UndeclaredTerm>, Error> {
     let sketch = super::tarql::sketch(queries)?;
     let findings = super::conformance::check_as(&ontology.triples, &sketch, SKETCH);
+    // A variable in a class or predicate position is the sketch's placeholder for it, which
+    // names nothing that could be declared; a standard term is built in.
     let of = |id: &'static str| {
-        findings
-            .iter()
-            .filter(move |f| f.check_id.as_deref() == Some(id))
+        findings.iter().filter(move |f| {
+            f.check_id.as_deref() == Some(id)
+                && !f.focus_node.starts_with(super::tarql::SCRATCH)
+                && !standard(&f.focus_node)
+        })
     };
     let classes = of("CNF-001").map(|f| UndeclaredTerm {
         kind: "class",
@@ -688,7 +765,11 @@ pub fn undeclared_iris(
             Ok(iris) => {
                 for iri in iris {
                     let namespace = super::vocabulary::namespace(&iri);
-                    if declared.contains(iri.as_str()) || !known.contains(namespace) {
+                    if declared.contains(iri.as_str())
+                        || !known.contains(namespace)
+                        || namespace == iri
+                        || standard(&iri)
+                    {
                         continue;
                     }
                     found.push(UndeclaredIri {
