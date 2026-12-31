@@ -3,8 +3,13 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
-## Unreleased
+## 0.39.2, 31 December 2026
 
+A patch release of bug fixes: CONSTRUCT writes each triple once, prefix-alignment and VOC-001 stop
+reporting what is not wrong, and Python gives every XSD integer type as an `int`. No answer changes
+except where it was wrong.
+
+- **Python gives every XSD integer type as an `int` (#154, #163).** `QuerySolution.to_dict()`, a row's values and `Literal.to_python()` turned `xsd:integer`, `xsd:long` and `xsd:int` into `int` but the other integer types into `str`: `xsd:nonNegativeInteger`, `xsd:short`, `xsd:unsignedInt` and the rest. All thirteen built-in integer types now give an `int`, a value beyond 64 bits included. An ill-typed literal, or one past Python's digit limit, keeps its spelling as a `str`. Contributed by KecenLi.
 - **VOC-001 counts the built-in datatypes as declared (#186).** RDF's and OWL 2's datatypes (the XSD datatypes RDF 1.2 Concepts lists, `rdf:langString`, `rdf:dirLangString`, `rdf:HTML`, `rdf:XMLLiteral`, `rdf:JSON`, `rdf:PlainLiteral`, `owl:real` and `owl:rational`), and `rdfs:Literal`, `rdfs:Resource`, `owl:Thing` and `owl:Nothing`, need no declaration. A vocabulary that declared one XSD datatype made `xsd:` a namespace the graph knew, and then every `rdfs:range xsd:string` was reported. On gist 14.1, PROV-O, DCAT 3 and their neighbours with a small extension, VOC-001 gave 227 findings, 143 of them on XSD datatypes and 48 on `rdfs:Literal` and `rdfs:Resource`; it now gives 36. A misspelt datatype, `xsd:integr`, is still reported.
 - **prefix-alignment reports misalignments, not five kinds of false positive (#184).** On a project's aligned mappings it reported:
   - **a vocabulary's own empty prefix as the ontology set's name for its namespace.** The empty prefix is now left out; where the vocabulary declares a `vann:preferredNamespacePrefix`, as GeoSPARQL does, that name is compared instead;

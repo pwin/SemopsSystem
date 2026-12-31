@@ -125,6 +125,10 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.39.2: every XSD integer type comes back as an `int` from `to_dict()`, a row's values and
+  `Literal.to_python()`, not only `xsd:integer`, `xsd:long` and `xsd:int` (#154). A CONSTRUCT
+  writes a triple with a triple term in it once (#183), and each triple once past a million (#156).
+  `prefix_alignment` and VOC-001 no longer report what is not wrong (#184, #186).
 - 0.39.1: with a project's own registry, the findings of two checks it does not list, both
   `UNMAPPED`, are no longer merged into one when they share a focus node, path and value (#187).
   REA-020 to REA-022's titles, descriptions and remediation describe SemOps System's own OWL 2
