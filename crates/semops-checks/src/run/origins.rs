@@ -281,6 +281,7 @@ mod tests {
             grounds: None,
             source_file: None,
             line: None,
+            unmapped_as: None,
         }
     }
 

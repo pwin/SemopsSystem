@@ -786,6 +786,10 @@ pub(crate) fn construct_all(
 
     let mut results = Graph::new();
     let mut outcomes = Vec::new();
+    // Which query made each result: a result the registry has no check for is told apart
+    // from another query's by it (#187).
+    let severity = oxrdf::NamedNodeRef::new_unchecked("http://www.w3.org/ns/shacl#resultSeverity");
+    let mut made_by: HashMap<oxrdf::NamedOrBlankNode, String> = HashMap::new();
     for query in queries {
         let mut outcome = QueryOutcome {
             id: query.id.to_owned(),
@@ -799,6 +803,9 @@ pub(crate) fn construct_all(
             Ok(triples) => {
                 outcome.triples = triples.len();
                 for triple in relabel(triples) {
+                    if triple.predicate.as_ref() == severity {
+                        made_by.insert(triple.subject.clone(), query.id.clone());
+                    }
                     results.insert(&triple);
                 }
             }
@@ -806,7 +813,10 @@ pub(crate) fn construct_all(
         }
         outcomes.push(outcome);
     }
-    Ok((merge::extract(&results, registry, "sparql"), outcomes))
+    let findings = merge::extract_named(&results, registry, "sparql", |result| {
+        made_by.get(&result.into_owned()).cloned()
+    });
+    Ok((findings, outcomes))
 }
 
 fn construct(view: &holos_engine::DatasetView<'_>, query: &str) -> Result<Vec<Triple>, String> {

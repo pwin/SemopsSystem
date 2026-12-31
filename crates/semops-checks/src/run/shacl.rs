@@ -146,6 +146,13 @@ pub fn check_with_shapes(
             )
             .map(str::to_owned);
         let check = check_id.as_deref().and_then(|id| registry.get(id));
+        let unmapped_as = if check_id.is_none() {
+            shape
+                .as_ref()
+                .and_then(|s| crate::shape_check_name(NamedOrBlankNodeRef::from(s), &shapes_ox))
+        } else {
+            None
+        };
         // An IRI bare, a blank node as `_:label`: how the structured results spell them.
         let focus = match store.iri(r.focus_node) {
             Some(iri) => iri.to_owned(),
@@ -190,6 +197,7 @@ pub fn check_with_shapes(
             grounds: None,
             source_file: None,
             line: None,
+            unmapped_as,
         });
     }
     Ok(findings)

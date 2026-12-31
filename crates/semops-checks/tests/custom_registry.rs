@@ -170,3 +170,70 @@ fn a_missing_directory_or_a_bad_registry_is_an_error() {
     assert!(err.contains("registry.json"), "{err}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A house query the registry has no entry for, reporting every class without a comment.
+fn unlisted_query(id: &str) -> String {
+    HOUSE_QUERY
+        .replace("oq:HOU-001", &format!("oq:{id}"))
+        .replace("no comment", &format!("{id}: no comment"))
+}
+
+#[test]
+fn two_unlisted_queries_on_one_triple_stay_two_findings() {
+    // #187: both report ex:Bare's missing rdfs:comment, and neither is in the registry, so
+    // both are UNMAPPED with one focus, path and value. They used to merge into one.
+    let dir = house("unlisted");
+    let sparql = dir.join("sparql");
+    for id in ["HOU-002", "HOU-003"] {
+        std::fs::write(sparql.join(format!("quality/{id}.rq")), unlisted_query(id)).expect("write");
+    }
+    let checks = Checks::from_paths(Some(&dir.join("registry.json")), None, &[sparql.as_path()])
+        .expect("reads");
+    let run = run::check_selected(&triples(), None, &checks, Engine::Sparql, &Selection::all())
+        .expect("runs");
+    let mut unlisted: Vec<(&str, &str)> = run
+        .findings
+        .iter()
+        .filter(|f| f.check_id.is_none())
+        .map(|f| (f.unmapped_as.as_deref().unwrap_or("?"), f.message.as_str()))
+        .collect();
+    unlisted.sort_unstable();
+    assert_eq!(
+        unlisted,
+        [
+            ("HOU-002", "HOU-002: no comment"),
+            ("HOU-003", "HOU-003: no comment")
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn one_unlisted_check_found_by_query_and_shape_is_one_finding() {
+    let dir = house("unlisted-both");
+    let sparql = dir.join("sparql");
+    std::fs::remove_file(sparql.join("quality/HOU-001.rq")).expect("remove");
+    std::fs::write(sparql.join("quality/HOU-009.rq"), unlisted_query("HOU-009")).expect("write");
+    std::fs::write(
+        dir.join("shapes/house.ttl"),
+        HOUSE_SHAPE.replace("oq:HOU-001", "oq:HOU-009"),
+    )
+    .expect("write");
+    let checks = Checks::from_paths(
+        Some(&dir.join("registry.json")),
+        Some(&dir.join("shapes")),
+        &[sparql.as_path()],
+    )
+    .expect("reads");
+    let run = run::check_selected(&triples(), None, &checks, Engine::Both, &Selection::all())
+        .expect("runs");
+    let unlisted: Vec<_> = run
+        .findings
+        .iter()
+        .filter(|f| f.check_id.is_none())
+        .collect();
+    assert_eq!(unlisted.len(), 1, "{unlisted:?}");
+    assert_eq!(unlisted[0].unmapped_as.as_deref(), Some("HOU-009"));
+    assert_eq!(unlisted[0].sources, ["shacl", "sparql"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
