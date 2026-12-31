@@ -25,6 +25,12 @@ The suite has computed that closure on HOLOS since its 0.30.0. Before that copy 
 identical to the suite's at 0.30.0. The other three paths, and `SUITE` in `src/lib.rs`, still
 describe the 0.28.0 copy.
 
+REA-020 to REA-022's metric, title, description and remediation (REA-021's remediation
+excepted) were then rewritten here first (#188). They had described an external DL reasoner,
+where `semops check`, and the suite's `--reasoner auto` from its 0.35.0, report them from
+SemOps System's own OWL 2 reasoning; they now describe both. The suite's copy and the
+extension's follow.
+
 The same files ship inside the VS Code extension
 (`consolidated_ontology_suite_webapp/resources/checks-registry/`). This crate is meant to
 become the one copy the suite, the extension and the `semops` command all read (proposal,

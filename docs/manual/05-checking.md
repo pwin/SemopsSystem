@@ -134,7 +134,8 @@ its complement, disjoint properties both holding, a negative property assertion 
 (REA-006). The VS Code extension ran them, off its own ruleset; the suite does not.
 
 REA-020 to REA-022 were written for an external OWL 2 DL reasoner, which `semops` does not
-have. They now run from HOLOS's own reasoning, under every engine:
+have. They now run from HOLOS's own reasoning, under every engine, and the registry's titles,
+descriptions and remediation for them describe that reasoning as well as a DL reasoner's (#188):
 
 - **REA-020** reports an inconsistent ontology. It is found by the lower OWL 2 bound, which
   derives only what follows (see [OWL 2 bounds](#bounds)), or by OWL 2 EL classification,
