@@ -76,3 +76,36 @@ fn a_triple_term_holding_a_template_blank_node_is_fresh_each_time() {
     );
     assert_ne!(out[0], out[1]);
 }
+
+#[test]
+fn a_constant_triple_comes_out_once_past_a_million_solutions() {
+    // pwin/SemopsSystem#156: upstream emptied its set of emitted triples at 1,048,576, so a
+    // triple emitted before then came out again. 1,100 x 1,100 solutions, each building a
+    // distinct triple, take it past that; the constant triple must still come out once.
+    let values = (0..1100)
+        .map(|i| format!("<http://e/n{i}>"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let query = format!(
+        "CONSTRUCT {{ <http://e/k> <http://e/k> <http://e/k> . ?x <http://e/to> ?y }} \
+         WHERE {{ VALUES ?x {{ {values} }} VALUES ?y {{ {values} }} }}"
+    );
+    let mut e = Engine::new();
+    let session = Session::unrestricted(e.store()).expect("session");
+    let view = e.view(&session);
+    let QueryResults::Graph(triples) = Engine::query(&view, &query, None).expect("query") else {
+        panic!("expected a graph");
+    };
+    let mut constant = 0;
+    let mut total = 0usize;
+    for triple in triples {
+        let triple = triple.expect("triple");
+        total += 1;
+        if triple.subject.to_string() == "<http://e/k>" {
+            constant += 1;
+        }
+    }
+    assert_eq!(total, 1100 * 1100 + 1);
+    assert_eq!(constant, 1);
+    let _ = &mut e;
+}

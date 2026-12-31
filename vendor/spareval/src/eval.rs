@@ -3988,6 +3988,37 @@ impl<T: Eq> Iterator for ConsecutiveDeduplication<'_, T> {
     }
 }
 
+/// How many distinct triples a CONSTRUCT remembers: 16 bytes each, so about the memory the
+/// million whole triples upstream kept (pwin/SemopsSystem#156).
+const CONSTRUCT_REMEMBERED: usize = 1 << 24;
+
+/// A 128-bit fingerprint of `triple`, from two differently seeded `SipHash` hashes: what a
+/// CONSTRUCT remembers of a triple it has emitted. Two distinct triples share one with a
+/// chance of about `n² / 2¹²⁹` among `n`, nothing at any size a query reaches.
+fn construct_fingerprint(triple: &Triple) -> u128 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut first = DefaultHasher::new();
+    triple.hash(&mut first);
+    let mut second = DefaultHasher::new();
+    0x9e37_79b9_7f4a_7c15_u64.hash(&mut second);
+    triple.hash(&mut second);
+    (u128::from(first.finish()) << 64) | u128::from(second.finish())
+}
+
+/// Whether `triple` is new to `emitted`, remembering it while there is room. Upstream kept whole
+/// triples and emptied the set at a million, after which a triple emitted before could come
+/// out again (pwin/SemopsSystem#156). The set is never emptied now: past
+/// [`CONSTRUCT_REMEMBERED`] it stops growing, so only a triple first seen after that could
+/// repeat.
+fn remember(emitted: &mut FxHashSet<u128>, triple: &Triple) -> bool {
+    let fingerprint = construct_fingerprint(triple);
+    if emitted.len() < CONSTRUCT_REMEMBERED {
+        emitted.insert(fingerprint)
+    } else {
+        !emitted.contains(&fingerprint)
+    }
+}
+
 /// Whether `term` is a blank node, or a triple term with one anywhere inside it.
 #[cfg(feature = "sparql-12")]
 fn holds_blank_node(term: &Term) -> bool {
@@ -4003,7 +4034,8 @@ struct ConstructIterator<'a, D: QueryableDataset<'a>> {
     iter: InternalTuplesIterator<'a, D::InternalTerm>,
     template: Vec<TripleTemplate>,
     buffered_results: Vec<Result<Triple, QueryEvaluationError>>,
-    already_emitted_results: FxHashSet<Triple>,
+    /// Fingerprints of the triples emitted (`construct_fingerprint`), never emptied.
+    already_emitted_results: FxHashSet<u128>,
     bnodes: Vec<BlankNode>,
 }
 
@@ -4055,17 +4087,13 @@ impl<'a, D: QueryableDataset<'a>> Iterator for ConstructIterator<'a, D> {
                         #[cfg(feature = "sparql-12")]
                         let new_triple = triple.subject.is_blank_node()
                             || holds_blank_node(&triple.object)
-                            || self.already_emitted_results.insert(triple.clone());
+                            || remember(&mut self.already_emitted_results, &triple);
                         #[cfg(not(feature = "sparql-12"))]
                         let new_triple = triple.subject.is_blank_node()
                             || triple.object.is_blank_node()
-                            || self.already_emitted_results.insert(triple.clone());
+                            || remember(&mut self.already_emitted_results, &triple);
                         if new_triple {
                             self.buffered_results.push(Ok(triple));
-                            if self.already_emitted_results.len() > 1024 * 1024 {
-                                // We don't want to have a too big memory impact
-                                self.already_emitted_results.clear();
-                            }
                         }
                     }
                 }

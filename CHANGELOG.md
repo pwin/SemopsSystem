@@ -6,6 +6,7 @@ and `tarka/`, for their history before the workspace.
 ## Unreleased
 
 - **CONSTRUCT writes a triple with a triple term once (#183).** A CONSTRUCT result is a graph, a set of triples, and the engine kept a triple it had already written from coming out again, but not one whose object is a triple term: `:r rdf:reifies <<( :a :p :b )>>` from `:a :p :b ~ :r`, or `:r :says <<( :a :p :b )>>`, came out once per solution. Now a triple term is skipped only when it holds a blank node, which a template mints afresh for each solution. The vendored `spareval` carries the change (`vendor/spareval/PROVENANCE.md`).
+- **CONSTRUCT writes each triple once past a million (#156).** To bound its memory, the engine emptied its set of the triples it had written once the set passed 1,048,576, so a triple written before could come out again: a CONSTRUCT of 1,170,451 triples returned one twice. The set now keeps a 128-bit fingerprint of each triple and is never emptied. It stops growing at 16,777,216 fingerprints, about the memory the million whole triples took, and past that only a triple first seen after the limit could repeat.
 
 ## 0.39.1, 31 December 2026
 
