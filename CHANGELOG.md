@@ -3,6 +3,17 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **prefix-alignment reports misalignments, not five kinds of false positive (#184).** On a project's aligned mappings it reported:
+  - **a vocabulary's own empty prefix as the ontology set's name for its namespace.** The empty prefix is now left out; where the vocabulary declares a `vann:preferredNamespacePrefix`, as GeoSPARQL does, that name is compared instead;
+  - **the sketch's placeholder for a variable as an undeclared term** (`?link a ?class`, `?s ?p ?o`): not reported;
+  - **`rdf:reifies`**, from RDF 1.2's `s p o ~ r` in a template: terms in rdf, rdfs, owl, xsd and xml are not reported, as their prefixes are left out of the comparison;
+  - **a namespace named in a WHERE clause to build IRIs in it** (`STR(scx:)`): not reported;
+  - **an XSD datatype given as an argument** (`STRDT(?n, xsd:nonNegativeInteger)`): not reported.
+
+  On the 24 mappings of a supply-chain knowledge graph, 0.39.0 reported 15 items and this reports none; a misspelt term in a WHERE clause is still reported.
+
 ## 0.39.1, 31 December 2026
 
 A patch release with two fixes, both found while measuring the SemOps Manual on the Ontology
