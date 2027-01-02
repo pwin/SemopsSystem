@@ -125,6 +125,9 @@ INSERT { ?s ?p ?o {| ex:source ex:spreadsheet |} } WHERE { ?s ?p ?o }
 
 ## Releases
 
+- 0.39.3: `check` gives one REA-010 to REA-012 finding for each OWL 2 profile violation. Two on
+  one property, its domain and its range, were merged into one, which kept one of the two messages
+  at random (#198).
 - 0.39.2: every XSD integer type comes back as an `int` from `to_dict()`, a row's values and
   `Literal.to_python()`, not only `xsd:integer`, `xsd:long` and `xsd:int` (#154). A CONSTRUCT
   writes a triple with a triple term in it once (#183), and each triple once past a million (#156).
