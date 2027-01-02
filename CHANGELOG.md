@@ -3,6 +3,10 @@
 SemOps System's own releases. The engines keep their own changelogs, in `holos/`, `shacl/`
 and `tarka/`, for their history before the workspace.
 
+## Unreleased
+
+- **Each OWL 2 profile violation is one finding, and the same graph gives the same report on every run (#198).** `semops check` merged findings of one check on one focus node, path and value, so when a property's domain and range were both outside OWL 2 RL as the same construct (`rdfs:domain owl:Thing` and `rdfs:range owl:Thing`), REA-012 reported one of them. Which one depended on the order the results came in, which followed their blank nodes' random labels, so it changed from run to run. A reader who fixed the axiom named would find REA-012 still there for the other. A REA-010 to REA-012 finding is now also told apart by its message, which names the construct and quotes the axiom, as `semops profile` lists them. An arm's findings are merged in a fixed order, so where two still merge, the message kept is the same on every run, and findings that tie in the sort stay in the same order. On the SemOps Manual's Acme ontology with `--inference owl-rl`, `semops check` gave 69 findings, and six runs gave five different reports; it now gives 71, the same on every run. The two new findings are the ranges of `acme:worksIn` and `skos:inScheme`. No other finding changes.
+
 ## 0.39.2, 31 December 2026
 
 A patch release of bug fixes: CONSTRUCT writes each triple once, prefix-alignment and VOC-001 stop
