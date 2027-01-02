@@ -522,8 +522,8 @@ a datatype outside the OWL 2 datatype map, such as `xsd:date`, takes an ontology
 even when it is declared, as it does for a DL reasoner such as HermiT; so does
 `owl:topDataProperty` outside a subproperty axiom, and an anonymous individual in
 `owl:sameAs` or in a cycle of property assertions. The same report runs as checks REA-010 to
-REA-012 in `semops check`, and as `owl_profile()` in Python and `owlProfile()` in
-`semops-wasm`.
+REA-012 in `semops check`, one finding for each violation, and as `owl_profile()` in Python
+and `owlProfile()` in `semops-wasm`.
 
 ## OWL 2 EL classification {#classify}
 

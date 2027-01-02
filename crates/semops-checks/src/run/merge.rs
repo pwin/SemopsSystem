@@ -364,20 +364,61 @@ type Bucket = (String, Check, Option<String>, Option<String>);
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Key {
-    Named(Check, String, Option<String>, Option<String>),
+    /// A check, a focus node, a path and a value, and for a profile finding its message
+    /// ([`apart`]).
+    Named(
+        Check,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
     /// A blank focus node's label is not comparable between arms, so the nth anonymous
     /// finding an arm reports for a (check, path, value) pairs with the nth another reports.
     Anonymous(Check, Option<String>, Option<String>, usize),
 }
 
+/// What keeps two findings of one check on one focus node, path and value apart, when the
+/// check knows: a profile finding's message, which names the construct and quotes the axiom
+/// it is in. A property's domain and range can both be outside OWL 2 RL as the same
+/// construct, and the two findings differ only there (#198). Only the profile checks report
+/// REA-010 to REA-012, so no other arm's finding has to pair with them. `None` for the rest,
+/// which merge on the four alone, as the suite's do.
+fn apart(finding: &Finding) -> Option<String> {
+    matches!(finding.grounds, Some(("axiom", _))).then(|| finding.message.clone())
+}
+
+/// The order an arm's findings are merged in, which decides the message kept where two merge:
+/// what the finding says, and never a blank node's label, which differs between runs. Without
+/// it, the order is the results graph's, which follows its result nodes' random labels (#198).
+fn arrival(f: &Finding) -> impl Ord + '_ {
+    (
+        (&f.check_id, &f.unmapped_as),
+        f.focus_is_blank,
+        if f.focus_is_blank {
+            ""
+        } else {
+            f.focus_node.as_str()
+        },
+        (&f.path, &f.value),
+        &f.message,
+        (&f.source_file, f.line),
+    )
+}
+
 /// Merges several arms' findings: one finding reached by two arms is one finding listing
 /// both, keeping the first arm's message; then orders them by severity, category, check id
-/// and focus node.
+/// and focus node. Each arm's findings are taken in a fixed order ([`arrival`]), so the same
+/// findings always merge the same way.
 pub fn unify(arms: Vec<Vec<Finding>>) -> Vec<Finding> {
     let mut merged: Vec<Finding> = Vec::new();
     let mut index: HashMap<Key, usize> = HashMap::new();
     let mut anonymous: HashMap<Bucket, usize> = HashMap::new();
-    for finding in arms.into_iter().flatten() {
+    let arms = arms.into_iter().map(|mut arm| {
+        arm.sort_by(|a, b| arrival(a).cmp(&arrival(b)));
+        arm
+    });
+    for finding in arms.flatten() {
         let check: Check = (finding.check_id.clone(), finding.unmapped_as.clone());
         let key = if finding.focus_is_blank {
             let arm = finding.sources.first().cloned().unwrap_or_default();
@@ -397,6 +438,7 @@ pub fn unify(arms: Vec<Vec<Finding>>) -> Vec<Finding> {
                 finding.focus_node.clone(),
                 finding.path.clone(),
                 finding.value.clone(),
+                apart(&finding),
             )
         };
         match index.get(&key) {
@@ -508,6 +550,65 @@ mod tests {
             ),
         ]]);
         assert_eq!(merged.len(), 2);
+    }
+
+    /// A REA-012 finding on `ex:knows`, as the profile check makes it: its axiom's triples
+    /// are its grounds, and the value names the construct.
+    fn outside_rl(message: &str) -> Finding {
+        Finding {
+            check_id: Some("REA-012".to_owned()),
+            severity: "Info".to_owned(),
+            focus_node: "https://example.org/knows".to_owned(),
+            path: None,
+            value: Some("superclass".to_owned()),
+            grounds: Some(("axiom", Vec::new())),
+            ..unmapped("owl-profile", None, message)
+        }
+    }
+
+    const DOMAIN: &str = "owl:Thing is not a superclass expression in OWL 2 RL \
+                          [ObjectPropertyDomain(<https://example.org/knows> owl:Thing)]";
+    const RANGE: &str = "owl:Thing is not a superclass expression in OWL 2 RL \
+                         [ObjectPropertyRange(<https://example.org/knows> owl:Thing)]";
+
+    #[test]
+    fn a_propertys_domain_and_range_outside_a_profile_stay_two_findings() {
+        // #198: one value and one focus node, two axioms; the two used to merge into one,
+        // keeping whichever message the results graph gave first.
+        for arm in [
+            vec![outside_rl(DOMAIN), outside_rl(RANGE)],
+            vec![outside_rl(RANGE), outside_rl(DOMAIN)],
+        ] {
+            let merged = unify(vec![arm]);
+            let messages: Vec<&str> = merged.iter().map(|f| f.message.as_str()).collect();
+            assert_eq!(messages, [DOMAIN, RANGE]);
+        }
+    }
+
+    #[test]
+    fn one_profile_violation_reported_twice_is_one_finding() {
+        let merged = unify(vec![vec![outside_rl(DOMAIN), outside_rl(DOMAIN)]]);
+        assert_eq!(merged.len(), 1);
+    }
+
+    #[test]
+    fn findings_that_merge_keep_one_message_whatever_order_they_come_in() {
+        // Two results of one check on one triple in one arm are one finding, as the suite
+        // has them; the message kept no longer follows the results graph's order.
+        for arm in [
+            vec![
+                unmapped("sparql", Some("PRJ-001"), "second"),
+                unmapped("sparql", Some("PRJ-001"), "first"),
+            ],
+            vec![
+                unmapped("sparql", Some("PRJ-001"), "first"),
+                unmapped("sparql", Some("PRJ-001"), "second"),
+            ],
+        ] {
+            let merged = unify(vec![arm]);
+            assert_eq!(merged.len(), 1);
+            assert_eq!(merged[0].message, "first");
+        }
     }
 
     #[test]
